@@ -43,7 +43,7 @@ function getMaterial(target, modifier) {
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: IDENT_VERTEX_SHADER,
-      fragmentShader: glslModifier(splatGenerate, modifier, "Work", uniforms),
+      fragmentShader: glslModifier(splatGenerate, modifier, "Mesh", uniforms),
       // Built-in values are shared; modifier parameters belong to their binding.
       uniforms,
       defines: {

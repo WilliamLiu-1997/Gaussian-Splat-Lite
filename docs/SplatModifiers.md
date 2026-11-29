@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Move, resize, rotate, or recolor individual Splats as they are drawn. Use `mesh.setWorkBufferModifier(options)` for one model or `splatRenderer.setRenderModifier(options)` for every model it draws. If you use both, the mesh modifier runs first. Pass `null` to either method to remove its modifier.
+Move, resize, rotate, or recolor individual Splats as they are drawn. Use `mesh.setMeshModifier(options)` for one model or `splatRenderer.setRenderModifier(options)` for every model it draws. If you use both, the mesh modifier runs first. Pass `null` to either method to remove its modifier.
 
 ## Animate a wave
 

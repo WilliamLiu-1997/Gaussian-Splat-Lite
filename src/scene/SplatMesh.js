@@ -76,7 +76,7 @@ export class SplatMesh extends THREE.Object3D {
       throw new Error("maxSh must be an integer between 0 and 4");
     this.edits = null;
     this.sdfEdits = null;
-    this.workBufferModifier = null;
+    this.meshModifier = null;
     this.version = 0;
     this.sortVersion = 0;
     this.centerVersion = 0;
@@ -115,17 +115,17 @@ export class SplatMesh extends THREE.Object3D {
   forEachSplat(callback) {
     this.splats?.forEachSplat(callback);
   }
-  setWorkBufferModifier(options) {
-    if (!options && !this.workBufferModifier) return null;
+  setMeshModifier(options) {
+    if (!options && !this.meshModifier) return null;
     const next = options
-      ? new SplatModifier(options, () => this.workBufferModifierChanged())
+      ? new SplatModifier(options, () => this.meshModifierChanged())
       : null;
-    this.workBufferModifier?.dispose();
-    this.workBufferModifier = next;
-    this.workBufferModifierChanged();
+    this.meshModifier?.dispose();
+    this.meshModifier = next;
+    this.meshModifierChanged();
     return next;
   }
-  workBufferModifierChanged() {
+  meshModifierChanged() {
     this.updateVersion({ sort: false });
     this.traverseAncestors((parent) => {
       if (parent.isScene)
@@ -133,7 +133,7 @@ export class SplatMesh extends THREE.Object3D {
     });
   }
   dispose() {
-    this.workBufferModifier?.dispose();
+    this.meshModifier?.dispose();
     super.dispose();
     this.sdfEdits?.dispose();
     this.sdfEdits = null;

@@ -180,7 +180,7 @@ export class SplatAccumulator {
     // THREE.Vector3 and Matrix4 use JS numbers, so this subtraction happens
     // before the value is narrowed to a float32 WebGL uniform.
     uniforms.objectOffset.value.sub(this.viewOrigin);
-    // Match PlayCanvas' work-buffer transform: centers use the complete affine
+    // Apply the mesh transform: centers use the complete affine
     // basis, while splat shape uses the decomposed rotation and positive
     // per-axis scale. This is intentionally an approximation for non-uniform
     // transforms while preserving ordinary scale/quaternion storage and zero
@@ -224,7 +224,7 @@ export class SplatAccumulator {
       if (!this.fallbackGenerator)
         throw new Error("WebGL fallback accumulator is not initialized");
       const needsSeeds = !!this.target.textures[2];
-      const modifier = mesh.workBufferModifier;
+      const modifier = mesh.meshModifier;
       const generator = modifier
         ? modifier.resource(
             `fallback-${Number(needsSeeds)}`,
@@ -238,7 +238,7 @@ export class SplatAccumulator {
     this.prepareUniforms(mesh, getWebGLGenerateUniforms());
     generateWebGLAccumulator({
       renderer,
-      modifier: mesh.workBufferModifier,
+      modifier: mesh.meshModifier,
       target: this.target,
       base,
       count,

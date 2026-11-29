@@ -81,7 +81,7 @@ mesh.forEachSplat((index, center, scales, quaternion, opacity, color) => {});
 mesh.dispose();
 ```
 
-Use `mesh.setWorkBufferModifier(options)` to apply a [shader modifier](SplatModifiers.md) to this model. Pass `null` to remove it.
+Use `mesh.setMeshModifier(options)` to apply a [shader modifier](SplatModifiers.md) to this model. Pass `null` to remove it.
 
 ### Bounding box
 

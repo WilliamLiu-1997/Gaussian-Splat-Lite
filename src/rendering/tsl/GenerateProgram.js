@@ -289,7 +289,7 @@ export function createGenerateProgram({
   modifier,
   language = "glsl",
 }) {
-  const modify = nodeModifier(modifier, "Work", language, uniforms);
+  const modify = nodeModifier(modifier, "Mesh", language, uniforms);
   const sampleBlind = createBlindSelection(uniforms);
   const bindUniform = (name, type) => uniformBinding(uniforms, name, type);
   const bindTexture = (name) => textureBinding(uniforms, name, true);

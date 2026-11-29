@@ -91,13 +91,13 @@ export declare class SplatMesh extends THREE.Object3D {
       color: THREE.Color,
     ) => void,
   ): void;
-  readonly workBufferModifier: SplatModifier | null;
-  private workBufferModifierChanged;
-  setWorkBufferModifier<U extends SplatModifierUniforms>(
+  readonly meshModifier: SplatModifier | null;
+  private meshModifierChanged;
+  setMeshModifier<U extends SplatModifierUniforms>(
     options: SplatModifierOptions<U>,
   ): SplatModifier;
-  setWorkBufferModifier(options: null): null;
-  setWorkBufferModifier<U extends SplatModifierUniforms>(
+  setMeshModifier(options: null): null;
+  setMeshModifier<U extends SplatModifierUniforms>(
     options: SplatModifierOptions<U> | null,
   ): SplatModifier | null;
   dispose(): void;

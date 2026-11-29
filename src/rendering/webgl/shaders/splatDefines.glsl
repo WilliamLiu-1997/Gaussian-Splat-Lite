@@ -51,7 +51,7 @@ vec3 decodeSplatCenter(uvec4 splatData) {
     );
 }
 
-void encodeWorkSplat(
+void encodeMeshSplat(
     out uvec4 splatData, out uvec4 splatData2,
     vec3 center, vec3 lnScales, vec4 quaternion, vec4 rgba, float shapeAmount
 ) {

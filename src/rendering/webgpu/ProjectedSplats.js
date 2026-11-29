@@ -166,7 +166,7 @@ export class ProjectedSplats {
       });
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
-  createSlot(eyeCount, workModifier, renderModifier) {
+  createSlot(eyeCount, meshModifier, renderModifier) {
     const uniforms = {
       ...this.state,
       ...makeGenerateUniforms(),
@@ -185,7 +185,7 @@ export class ProjectedSplats {
       node: createProjectionKernel({
         uniforms,
         eyeCount,
-        workModifier,
+        meshModifier,
         renderModifier,
         keys,
         seeds,
@@ -266,7 +266,7 @@ export class ProjectedSplats {
       const batch = this.getSlots(views);
       const keep = new Set();
       for (const [index, { node }] of accumulator.mapping.entries()) {
-        const key = node.workBufferModifier ?? batch[index % batch.length];
+        const key = node.meshModifier ?? batch[index % batch.length];
         if (this.modifierSlots.get(key)?.eyes === views) keep.add(key);
       }
       this.clearModifierSlots(keep);
@@ -568,9 +568,9 @@ export class ProjectedSplats {
         slotCount = 0;
       }
       let slot = slots[slotCount++];
-      if (drawn && (node.workBufferModifier || this.renderModifier)) {
+      if (drawn && (node.meshModifier || this.renderModifier)) {
         // Global-only draws share the normal batch width, including across streamed meshes.
-        const key = node.workBufferModifier ?? slot;
+        const key = node.meshModifier ?? slot;
         let entry = this.modifierSlots.get(key);
         if (entry?.eyes !== views.length) {
           if (entry) this.releaseModifierSlot(key);
@@ -578,7 +578,7 @@ export class ProjectedSplats {
             eyes: views.length,
             slot: this.createSlot(
               views.length,
-              node.workBufferModifier,
+              node.meshModifier,
               this.renderModifier,
             ),
           };

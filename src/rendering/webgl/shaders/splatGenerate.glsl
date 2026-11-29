@@ -500,7 +500,7 @@ void produceSplat(int index) {
     vec4 rgba = decodeSplatRgba(sourceSplat2, alphaShapeAmount.x);
     float shapeAmount = alphaShapeAmount.y;
 
-    // Match PlayCanvas' work-buffer transform. Centers retain the complete
+    // Apply the mesh transform. Centers retain the complete
     // affine transform, while Gaussian shape is approximated by composing the
     // model rotation and its positive per-axis scale with each splat.
     center = objectBasis * center;
@@ -568,7 +568,7 @@ void produceSplat(int index) {
     rgba = modified[3];
 #endif
 
-    encodeWorkSplat(
+    encodeMeshSplat(
         target,
         target2,
         center,
