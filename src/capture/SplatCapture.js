@@ -120,6 +120,7 @@ export class SplatCapture {
       encodeLinear: source.encodeLinear,
       sortRadial: radial || source.sortRadial,
     });
+    captureRenderer.bindRenderModifier(source.renderModifier);
     // Stencil masking is set on the Splat material, not on the renderer.
     const sourceMaterial = source.material;
     const captureMaterial = captureRenderer.material;
@@ -141,16 +142,19 @@ export class SplatCapture {
     // Models and their edits are shared with the display, so every capture
     // checks them. Version checks reuse generated data and ordering while valid.
     await captureRenderer.update(request);
+    this.assertActive();
     // The display can update shared models while a WebGL sort is pending.
     // Appearance changes refresh the data without repeating that sort.
     if (
+      captureRenderer.renderModifier !== source.renderModifier ||
       captureRenderer.display.mapping.some(
         ({ node, version }) => node.version !== version,
       )
     ) {
+      captureRenderer.bindRenderModifier(source.renderModifier);
       await captureRenderer.update(request);
+      this.assertActive();
     }
-    this.assertActive();
     // Suppress only other Splat draws, preserving their children's visibility.
     const layers = new Map();
     scene.traverse((object) => {

@@ -5,6 +5,7 @@ import type {
 } from "three/webgpu";
 import type { SplatAccumulator } from "../SplatAccumulator.js";
 import type { SplatGeometry } from "../SplatGeometry.js";
+import type { SplatModifier } from "../SplatModifier.js";
 import type { ProjectedVertexData } from "../tsl/SplatMaterial.js";
 import type { Uniforms } from "../uniforms.js";
 /** Fixed compute graph. Source mappings and storage may change without rebuilding shaders. */
@@ -19,7 +20,7 @@ export declare class ProjectedSplats {
    * Compact storage and refresh existing bindings without compiling or
    * stopping draws. Reads the Splat count once startup slots have compiled.
    */
-  shrinkResources(getCount: () => number): Promise<void>;
+  shrinkResources(getAccumulator: () => SplatAccumulator): Promise<void>;
   /** Requests a redraw when an XR session ends and eye storage can shrink. */
   onViewsReleased?: () => void;
   private readonly limits;
@@ -29,6 +30,10 @@ export declare class ProjectedSplats {
   private readonly seeds;
   private readonly sorter;
   private readonly slotSets;
+  private readonly modifierSlots;
+  renderModifier: SplatModifier | null;
+  private releaseModifierSlot;
+  clearModifierSlots(keep?: ReadonlySet<unknown>): void;
   private readonly nodes;
   private kernelWork;
   private shrinkViews;

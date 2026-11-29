@@ -1,6 +1,7 @@
 import { SPLAT_TEX_WIDTH, SPLAT_TEX_WIDTH_BITS } from "../../data/defines.js";
 import { EDIT_BLIND } from "../../scene/SplatEdit.js";
 import { BLIND_ACTIVE } from "../../scene/SplatEditBlindField.js";
+import { nodeModifier } from "../SplatModifier.js";
 import { createBlindSelection } from "./BlindSelection.js";
 import {
   decodeQuatSmallestThree32,
@@ -283,7 +284,12 @@ const evaluateSH4 = N.Fn(([previous, first, second, direction]) => {
     { name: "direction", type: "vec3" },
   ],
 });
-export function createGenerateProgram({ uniforms }) {
+export function createGenerateProgram({
+  uniforms,
+  modifier,
+  language = "glsl",
+}) {
+  const modify = nodeModifier(modifier, "Work", language, uniforms);
   const sampleBlind = createBlindSelection(uniforms);
   const bindUniform = (name, type) => uniformBinding(uniforms, name, type);
   const bindTexture = (name) => textureBinding(uniforms, name, true);
@@ -763,6 +769,11 @@ export function createGenerateProgram({ uniforms }) {
                 shapeAmount.assign(encodeWideSemanticOpacity(semanticOpacity));
               });
             });
+            if (modify) {
+              modify({ center, lnScales, quaternion, rgba }, stochasticSeed);
+              rgba.a.assign(rgba.a.clamp(0, 1));
+              quaternion.assign(quaternion.normalize());
+            }
           });
         });
       });
@@ -779,7 +790,8 @@ export function createGenerateProgram({ uniforms }) {
     };
   };
   const packAccumulator = (generated) => {
-    const accumulatorA = N.uvec4(0).toVar();
+    // Reserve half-float alpha -1 for padding, deleted Splats and inactive LOD records.
+    const accumulatorA = N.uvec4(0, 0, 0, 0xbc00).toVar();
     const accumulatorB = N.uvec4(0).toVar();
     N.If(generated.valid, () => {
       accumulatorA.assign(
@@ -809,7 +821,11 @@ export function createGenerateProgram({ uniforms }) {
   // SDFs update alpha and compose RGB scale/offset in one traversal. Apply the
   // composed color transform after visibility and SH. Composition preserves
   // the affine edit semantics, but can change float32 rounding between edits.
-  const prepare = (index, isVisible) => {
+  const prepare = (index, isVisible, eagerColor = false) => {
+    if (modify || eagerColor) {
+      const generated = generateValues(index);
+      return { ...generated, resolveRgb: () => generated.rgba.rgb.max(0) };
+    }
     const color = {
       coord: N.ivec3(0).toVar(),
       center: N.vec3(0).toVar(),

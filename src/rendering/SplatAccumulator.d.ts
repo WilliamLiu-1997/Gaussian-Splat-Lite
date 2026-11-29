@@ -37,7 +37,7 @@ export declare class SplatAccumulator {
   getTextures(): SplatDataTextures;
   getStochasticSeeds(): THREE.Texture;
   /** Whether this accumulator was generated for stochastic rendering. */
-  get hasStochasticSeeds(): boolean;
+  readonly hasStochasticSeeds: boolean;
   /**
    * Regenerate moved meshes in place, without changing the source ranges used
    * by an in-flight sort. WebGL backends only.
@@ -48,11 +48,13 @@ export declare class SplatAccumulator {
     renderer,
     shrinkResources,
     stochasticSeeds,
+    needsSeeds,
   }: {
     maxSplats: number;
     renderer?: GaussianSplatCompatibleRenderer;
     shrinkResources?: boolean;
     stochasticSeeds?: boolean;
+    needsSeeds?: boolean;
   }): boolean;
   prepareUniforms(
     mesh: SplatMesh,
@@ -94,7 +96,11 @@ export declare class SplatAccumulator {
     version: number;
     sortUpdated: boolean;
     requiredMaxSplats: number;
-    generate: (shrinkResources?: boolean, stochasticSeeds?: boolean) => void;
+    generate: (
+      shrinkResources?: boolean,
+      stochasticSeeds?: boolean,
+      needsSeeds?: boolean,
+    ) => void;
   };
   static emptyTexture: THREE.DataArrayTexture;
   static emptyTextures: SplatDataTextures;

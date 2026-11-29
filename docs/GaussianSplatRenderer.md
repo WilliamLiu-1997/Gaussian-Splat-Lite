@@ -70,6 +70,7 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | --- | --- |
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
+| `setRenderModifier(options)` | Apply a [shader modifier](SplatModifiers.md) to every Splat drawn by this renderer. Pass `null` to remove it |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
 | `stochasticActive` | Read-only. Whether stochastic rendering is currently being drawn; it changes shortly after you set `stochastic` |

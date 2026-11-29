@@ -5,18 +5,22 @@ import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { makeGenerateUniforms } from "../uniforms.js";
 import { renderAccumulatorLayers } from "../webgl/AccumulatorGenerator.js";
+
 /**
  * Rasterizes Splat records, and for stochastic targets stable sampling seeds,
  * into integer arrays.
  */
 export class WebGLFallbackAccumulatorGenerator {
-  constructor(stochasticSeeds) {
+  constructor(needsSeeds, modifier = null) {
     this.uniforms = makeGenerateUniforms();
     this.material = new NodeMaterial();
     this.quad = new QuadMesh(this.material);
     const targetBase = uniformBinding(this.uniforms, "targetBase", "uint");
     const targetLayer = uniformBinding(this.uniforms, "targetLayer", "uint");
-    const generate = createGenerateProgram({ uniforms: this.uniforms });
+    const generate = createGenerateProgram({
+      uniforms: this.uniforms,
+      modifier,
+    });
     const second = N.property("uvec4", "gslAccumulatorB");
     const seed = N.property("uint", "gslAccumulatorSeed");
     const first = N.Fn(() => {
@@ -29,10 +33,10 @@ export class WebGLFallbackAccumulatorGenerator {
         .sub(targetBase);
       const { accumulatorA, accumulatorB, stochasticSeed } = generate(index);
       second.assign(accumulatorB);
-      if (stochasticSeeds) seed.assign(stochasticSeed);
+      if (needsSeeds) seed.assign(stochasticSeed);
       return accumulatorA;
     })();
-    this.material.fragmentNode = stochasticSeeds
+    this.material.fragmentNode = needsSeeds
       ? N.outputStruct(first, second, seed)
       : N.outputStruct(first, second);
     this.material.depthTest = false;

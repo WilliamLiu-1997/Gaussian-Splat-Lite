@@ -458,6 +458,7 @@ bool applySdfEdits(
     return semanticOpacityDecoded;
 }
 
+#define GSL_MODIFIER_HOOK
 void produceSplat(int index) {
     uint sourceIndex = uint(index);
     if (sourceIndexed) {
@@ -556,6 +557,17 @@ void produceSplat(int index) {
         }
     }
 
+#ifdef GSL_MODIFIER
+    mat4 modified = GSL_APPLY(center, exp(lnScales), quaternion, rgba, sourceIndex ^ stochasticSeedBase);
+    center = modified[0].xyz;
+    vec3 scale = modified[1].xyz;
+    bvec3 positive = greaterThan(scale, vec3(0.0));
+    vec3 safeScale = mix(vec3(1.0), scale, positive);
+    lnScales = mix(vec3(uintBitsToFloat(0xff800000u)), log(safeScale), positive);
+    quaternion = normalize(modified[2]);
+    rgba = modified[3];
+#endif
+
     encodeWorkSplat(
         target,
         target2,
@@ -573,7 +585,8 @@ void main() {
         + int(gl_FragCoord.x);
     int index = targetIndex - targetBase;
 
-    target = uvec4(0u);
+    // A negative half-float alpha marks an unused record. A live Splat can have zero alpha.
+    target = uvec4(0u, 0u, 0u, 0xbc00u);
     target2 = uvec4(0u);
     #if GSL_STOCHASTIC_SEEDS
     targetSeed = 0u;

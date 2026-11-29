@@ -1,24 +1,20 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "../../data/defines.js";
+import { glslModifier } from "../SplatModifier.js";
 import { isWebGPURenderer } from "../rendererUtils.js";
 import { makeGenerateUniforms } from "../uniforms.js";
 import { getShaders } from "./shaders.js";
 import splatGenerate from "./shaders/splatGenerate.glsl";
 import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
-// Generate materials without and with the stochastic seed output.
+// Default generate programs, keyed by their output attachments.
 const webGLMaterials = [];
 let webGLUniforms = null;
 const fullScreenQuad = new FullScreenQuad(
   new THREE.RawShaderMaterial({ visible: false }),
 );
-/** Sorted rendering needs no seed layer; stochastic draws read one per Splat. */
-export function createWebGLAccumulatorTarget(
-  width,
-  height,
-  depth,
-  stochasticSeeds,
-) {
+/** Stochastic draws and seed-reading modifiers share a single R32UI attachment. */
+export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
     depthBuffer: false,
     stencilBuffer: false,
@@ -31,7 +27,7 @@ export function createWebGLAccumulatorTarget(
   target.scissorTest = true;
   const second = target.texture.clone();
   target.textures = [target.texture, second];
-  if (stochasticSeeds) {
+  if (needsSeeds) {
     const seeds = target.texture.clone();
     seeds.format = THREE.RedIntegerFormat;
     seeds.name = "SplatAccumulator.stochasticSeeds";
@@ -39,35 +35,34 @@ export function createWebGLAccumulatorTarget(
   }
   return target;
 }
-/** Whether an accumulator target stores stochastic sampling seeds. */
-export function hasStochasticSeeds(target) {
-  return target.textures.length > 2;
-}
-function getMaterial(stochasticSeeds) {
-  const index = Number(stochasticSeeds);
-  let material = webGLMaterials[index];
-  if (!material) {
+function getMaterial(target, modifier) {
+  const index = Number(target.textures.length > 2);
+  const create = () => {
     getShaders();
-    material = new THREE.RawShaderMaterial({
+    const uniforms = { ...getWebGLGenerateUniforms() };
+    return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: IDENT_VERTEX_SHADER,
-      fragmentShader: splatGenerate,
-      // Both variants share one uniform set.
-      uniforms: getWebGLGenerateUniforms(),
-      defines: { GSL_STOCHASTIC_SEEDS: index },
+      fragmentShader: glslModifier(splatGenerate, modifier, "Work", uniforms),
+      // Built-in values are shared; modifier parameters belong to their binding.
+      uniforms,
+      defines: {
+        GSL_STOCHASTIC_SEEDS: index,
+      },
       depthTest: false,
       depthWrite: false,
     });
-    webGLMaterials[index] = material;
-  }
-  return material;
+  };
+  if (modifier) return modifier.resource(`classic-${index}`, create);
+  webGLMaterials[index] ??= create();
+  return webGLMaterials[index];
 }
 export function getWebGLGenerateUniforms() {
   webGLUniforms ??= makeGenerateUniforms();
   return webGLUniforms;
 }
 export function generateWebGLAccumulator(options) {
-  const material = getMaterial(hasStochasticSeeds(options.target));
+  const material = getMaterial(options.target, options.modifier);
   fullScreenQuad.material = material;
   renderAccumulatorLayers(options, material.uniforms, () =>
     fullScreenQuad.render(options.renderer),

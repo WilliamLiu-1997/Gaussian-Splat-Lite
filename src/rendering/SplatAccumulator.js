@@ -17,7 +17,6 @@ import {
   createWebGLAccumulatorTarget,
   generateWebGLAccumulator,
   getWebGLGenerateUniforms,
-  hasStochasticSeeds,
 } from "./webgl/AccumulatorGenerator.js";
 export class SplatAccumulator {
   constructor() {
@@ -28,6 +27,7 @@ export class SplatAccumulator {
     this.viewDirection = new THREE.Vector3();
     this.maxSplats = 0;
     this.numSplats = 0;
+    this.hasStochasticSeeds = false;
     this.target = null;
     this.mapping = [];
     this.version = -1;
@@ -66,6 +66,7 @@ export class SplatAccumulator {
     nodes.meshCount = nodes.shownCount = nodes.editCount = 0;
     nodes.excludedObjects = undefined;
     this.numSplats = 0;
+    this.hasStochasticSeeds = false;
     this.version = -1;
     this.mappingVersion = -1;
   }
@@ -84,10 +85,6 @@ export class SplatAccumulator {
   }
   getStochasticSeeds() {
     return this.target?.textures[2] ?? SplatAccumulator.emptyTexture;
-  }
-  /** Whether this accumulator was generated for stochastic rendering. */
-  get hasStochasticSeeds() {
-    return this.target !== null && hasStochasticSeeds(this.target);
   }
   /**
    * Regenerate moved meshes in place, without changing the source ranges used
@@ -119,6 +116,7 @@ export class SplatAccumulator {
     renderer,
     shrinkResources = false,
     stochasticSeeds = false,
+    needsSeeds = stochasticSeeds,
   }) {
     if (renderer && usesNativeWebGPU(renderer)) {
       throw new Error(
@@ -135,11 +133,12 @@ export class SplatAccumulator {
       ? capacity === this.maxSplats
       : capacity <= this.maxSplats;
     const fallback = renderer !== undefined && isWebGPURenderer(renderer);
+    this.hasStochasticSeeds = stochasticSeeds;
     if (
       this.target &&
       reusable &&
       fallback === (this.fallbackGenerator !== null) &&
-      stochasticSeeds === hasStochasticSeeds(this.target)
+      needsSeeds === !!this.target.textures[2]
     ) {
       return false;
     }
@@ -151,11 +150,11 @@ export class SplatAccumulator {
       width,
       height,
       depth,
-      stochasticSeeds,
+      needsSeeds,
     );
     if (fallback)
       this.fallbackGenerator = new WebGLFallbackAccumulatorGenerator(
-        stochasticSeeds,
+        needsSeeds,
       );
     return true;
   }
@@ -165,6 +164,7 @@ export class SplatAccumulator {
       throw new Error("SplatMesh has no source");
     }
     source.setTextureUniforms(uniforms);
+    uniforms.renderOrigin.value.copy(this.viewOrigin);
     // A mesh keeps its seed when other meshes enter/leave the packed mapping.
     // Combine it on the GPU with the physical source index, before LOD compaction.
     uniforms.stochasticSeedBase.value =
@@ -223,17 +223,26 @@ export class SplatAccumulator {
     if (isWebGPURenderer(renderer)) {
       if (!this.fallbackGenerator)
         throw new Error("WebGL fallback accumulator is not initialized");
-      this.prepareUniforms(mesh, this.fallbackGenerator.uniforms);
-      this.fallbackGenerator.generate({
-        renderer,
-        target: this.target,
-        base,
-        count,
-      });
+      const needsSeeds = !!this.target.textures[2];
+      const modifier = mesh.workBufferModifier;
+      const generator = modifier
+        ? modifier.resource(
+            `fallback-${Number(needsSeeds)}`,
+            () => new WebGLFallbackAccumulatorGenerator(needsSeeds, modifier),
+          )
+        : this.fallbackGenerator;
+      this.prepareUniforms(mesh, generator.uniforms);
+      generator.generate({ renderer, target: this.target, base, count });
       return;
     }
     this.prepareUniforms(mesh, getWebGLGenerateUniforms());
-    generateWebGLAccumulator({ renderer, target: this.target, base, count });
+    generateWebGLAccumulator({
+      renderer,
+      modifier: mesh.workBufferModifier,
+      target: this.target,
+      base,
+      count,
+    });
   }
   prepareGenerate({
     renderer,
@@ -370,12 +379,17 @@ export class SplatAccumulator {
         Math.max(1, maxSplats),
         native ? 256 : 1,
       ).maxSplats,
-      generate: (shrinkResources = false, stochasticSeeds = false) => {
+      generate: (
+        shrinkResources = false,
+        stochasticSeeds = false,
+        needsSeeds = stochasticSeeds,
+      ) => {
         this.ensureGenerate({
           maxSplats,
           renderer,
           shrinkResources,
           stochasticSeeds,
+          needsSeeds,
         });
         for (const { node, base, count } of this.mapping) {
           this.generate({ mesh: node, base, count, renderer });

@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Added world-space shader modifiers for one model or all rendered Splats, with `worldPosition` uniforms for precise placement in GIS/ECEF scenes.
+
 ## [1.11.1] - 2026-11-28
 
 ### Added

@@ -71,6 +71,7 @@ export function makeSplatUniforms() {
 }
 export function makeGenerateUniforms() {
   return {
+    renderOrigin: { value: new THREE.Vector3() },
     targetLayer: { value: 0 },
     targetBase: { value: 0 },
     targetCount: { value: 0 },

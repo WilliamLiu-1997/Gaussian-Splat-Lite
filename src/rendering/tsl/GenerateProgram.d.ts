@@ -1,9 +1,14 @@
 import type { Node } from "three/webgpu";
+import type { SplatModifier } from "../SplatModifier.js";
 import type { Uniforms } from "../uniforms.js";
 export declare function createGenerateProgram({
   uniforms,
+  modifier,
+  language,
 }: {
   uniforms: Uniforms;
+  modifier?: SplatModifier | null;
+  language?: "glsl" | "wgsl";
 }): ((index: Node<"uint">) => {
   accumulatorA: Node<"uvec4">;
   accumulatorB: Node<"uvec4">;
@@ -13,6 +18,7 @@ export declare function createGenerateProgram({
   prepare: (
     index: Node<"uint">,
     isVisible?: (center: Node<"vec3">) => Node<"bool">,
+    eagerColor?: boolean,
   ) => {
     resolveRgb: () => Node<"vec3">;
     valid: Node<"bool">;
