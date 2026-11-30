@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>3D Tiles · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="./tiles.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">tileset.json</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Loading the tileset…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Tileset</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="tile-detail">Level of detail</label></div>
+          <div class="option-control">
+            <div class="detail-labels" aria-hidden="true"><span>Low</span><span>High</span></div>
+            <input class="range-input" id="tile-detail" type="range" min="0" max="100" step="10" value="50" />
+          </div>
+        </div>
+      </section>
+    </template>
+    <div class="tile-credits">
+      <span>JastrebiaGora</span> ·
+      <span><span class="original-count"></span> splats</span> ·
+      <span>Scan by <a href="https://www.linkedin.com/in/andrii-shramko/" target="_blank" rel="noreferrer">Andrii Shramko</a>, <a href="https://teleportour.com" target="_blank" rel="noreferrer">Teleportour</a></span> ·
+      <span>Terrain by Cesium</span> · <span>Imagery by Esri</span>
+    </div>
+    <script type="module" src="./tiles.js"></script>
+  </body>
+</html>

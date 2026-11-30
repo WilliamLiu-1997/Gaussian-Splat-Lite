@@ -28,4 +28,10 @@ export const examples = [
     thumbnail: new URL("./examples/reveal/thumbnail.webp", import.meta.url)
       .href,
   },
+  {
+    id: "3d-tiles",
+    title: "3D Tiles",
+    thumbnail: new URL("./examples/3d-tiles/thumbnail.webp", import.meta.url)
+      .href,
+  },
 ];

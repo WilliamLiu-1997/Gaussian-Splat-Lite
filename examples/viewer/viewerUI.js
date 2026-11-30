@@ -1,5 +1,5 @@
 import { createCameraHelp } from "../shared/cameraHelp.js";
-import { formatBytes, showFileMeta } from "../shared/fileMeta.js";
+import { formatStreamStats, showFileMeta } from "../shared/fileMeta.js";
 import { createLoadingProgress } from "../shared/loadingPanel.js";
 import { createPerformanceStats } from "../shared/performanceStats.js";
 
@@ -41,7 +41,6 @@ export function createViewerUI({
   let toastTimer;
   let toastHideTimer;
   const events = new window.AbortController();
-  const formatNumber = new Intl.NumberFormat();
 
   function setRenderOptionsOpen(open) {
     renderOptionsPanel.hidden = !open;
@@ -212,12 +211,7 @@ export function createViewerUI({
     updateStats(time, rendered, stream) {
       if (!stats.update(time, rendered) || !stream) return;
       const streamStats = stream.stats;
-      const percent = Math.floor(streamStats.loadProgress * 100);
-      const progress =
-        percent === 100
-          ? "Current view ready"
-          : `Loading current view ${percent}%`;
-      fileStats.textContent = `${formatNumber.format(streamStats.visibleSplats)} visible splats · ${formatNumber.format(streamStats.visibleMeshes)} meshes · ${formatBytes(streamStats.residentCpuBytes)} CPU cached · ${formatBytes(streamStats.residentGpuBytes)} GPU cached · ${progress}`;
+      fileStats.textContent = formatStreamStats(streamStats);
       if (!loadingPanel.hidden)
         loadingProgress.update(streamStats.loadProgress, 1, "stream");
     },

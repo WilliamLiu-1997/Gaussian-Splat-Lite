@@ -82,6 +82,8 @@ export declare class Splats {
   get blindFields(): SplatBlindField[][];
   /** @internal Packed SOG application data. */
   getBlindTexture(): THREE.DataArrayTexture | undefined;
+  /** Estimated GPU storage for this source's cached textures. */
+  getTextureByteLength(): number;
   /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */

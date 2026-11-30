@@ -253,6 +253,19 @@ export class Splats {
     }
     return this.blindTexture;
   }
+  /** Estimated GPU storage for this source's cached textures. */
+  getTextureByteLength() {
+    let bytes = this.blindTexture?.image.data.byteLength ?? 0;
+    for (const texture of this.textures) {
+      if (texture !== Splats.emptyTexture)
+        bytes += texture.image.data.byteLength;
+    }
+    for (const texture of Object.values(this.shTextures)) {
+      if (texture) bytes += texture.image.data.byteLength;
+    }
+    if (this.shTextures.shLabels) bytes += this.palette?.byteLength ?? 0;
+    return bytes;
+  }
   /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
   getByteLength() {
     return (

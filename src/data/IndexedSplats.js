@@ -360,7 +360,7 @@ export class IndexedSplats extends Splats {
     return this.numSh;
   }
   /** Estimated GPU storage for packed records, render indices and opacity tables. */
-  get textureByteLength() {
+  getTextureByteLength() {
     let bytes = this.sourceIndices.byteLength;
     // A view's records and opacity groups count toward its storage.
     if (!this.storage) {
@@ -372,7 +372,7 @@ export class IndexedSplats extends Splats {
   }
   getByteLength() {
     return (
-      this.textureByteLength +
+      this.getTextureByteLength() +
       this.centerOnlyBounds.byteLength +
       this.bounds.byteLength +
       this.chunkBytes

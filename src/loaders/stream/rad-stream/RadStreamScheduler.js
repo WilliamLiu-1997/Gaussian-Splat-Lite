@@ -264,12 +264,12 @@ export class RadStreamScheduler {
       stats.allocatedPages += pool.slots.length;
       for (const page of pool.slots) if (!page) stats.freePages++;
       stats.residentCpuBytes += pool.storage.getByteLength();
-      stats.residentGpuBytes += pool.storage.textureByteLength;
+      stats.residentGpuBytes += pool.storage.getTextureByteLength();
     }
     for (const batch of this.pools.views()) {
       stats.residentMeshes++;
       stats.residentCpuBytes += batch.source.getByteLength();
-      stats.residentGpuBytes += batch.source.textureByteLength;
+      stats.residentGpuBytes += batch.source.getTextureByteLength();
       if (this.shown && batch.numSplats > 0) {
         stats.visibleSplats += batch.numSplats;
         stats.visibleMeshes++;

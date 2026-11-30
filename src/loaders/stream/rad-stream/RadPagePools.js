@@ -126,7 +126,7 @@ export class RadPagePools {
     );
   }
   get pendingGpuBytes() {
-    return this.allocation?.storage?.textureByteLength ?? 0;
+    return this.allocation?.storage?.getTextureByteLength() ?? 0;
   }
   /** Every page holding a slot, written or awaiting its write. */
   *pages() {

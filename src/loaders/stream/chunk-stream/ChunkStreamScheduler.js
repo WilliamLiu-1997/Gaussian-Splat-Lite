@@ -354,7 +354,7 @@ export class ChunkStreamScheduler {
       if (batch) {
         stats.residentMeshes++;
         stats.residentCpuBytes += batch.source.getByteLength();
-        stats.residentGpuBytes += batch.source.textureByteLength;
+        stats.residentGpuBytes += batch.source.getTextureByteLength();
         if (this.shown && batch.numSplats > 0) {
           stats.visibleMeshes++;
           stats.visibleSplats += batch.numSplats;

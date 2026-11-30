@@ -6,11 +6,13 @@ import glsl from "vite-plugin-glsl";
 import { examples } from "./examples/catalog.js";
 import { converterPages } from "./examples/converter/vite.js";
 import { converterAliases } from "./scripts/converter-aliases.js";
+import { blobAssets } from "./scripts/vite-blob.js";
 
 export default defineConfig({
   appType: "mpa",
   plugins: [
     converterPages(),
+    blobAssets(),
     arraybuffer(),
     glsl({
       include: ["**/*.glsl"],
@@ -54,7 +56,12 @@ export default defineConfig({
       "@jspm/core/nodelibs/path",
       "@jspm/core/nodelibs/buffer",
     ],
-    exclude: ["three", "three/webgpu", "three/tsl"],
+    exclude: [
+      "3d-tiles-rendererjs-3dgs-plugin",
+      "three",
+      "three/webgpu",
+      "three/tsl",
+    ],
   },
 
   worker: {

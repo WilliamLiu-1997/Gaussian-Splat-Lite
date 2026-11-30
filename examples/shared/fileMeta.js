@@ -26,3 +26,13 @@ export function showFileMeta(
     : `${numSplats.toLocaleString()} splats${size}`;
   element.hidden = false;
 }
+
+const formatNumber = new Intl.NumberFormat();
+
+export function formatStreamStats(stats) {
+  const percent = Math.floor(stats.loadProgress * 100);
+  const progress =
+    percent === 100 ? "Current view ready" : `Loading current view ${percent}%`;
+  const meshLabel = stats.visibleMeshes === 1 ? "mesh" : "meshes";
+  return `${formatNumber.format(stats.visibleSplats)} visible splats · ${formatNumber.format(stats.visibleMeshes)} ${meshLabel} · ${formatBytes(stats.residentCpuBytes)} CPU cached · ${formatBytes(stats.residentGpuBytes)} GPU cached · ${progress}`;
+}

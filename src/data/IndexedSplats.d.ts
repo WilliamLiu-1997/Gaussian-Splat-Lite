@@ -99,7 +99,7 @@ export declare abstract class IndexedSplats extends Splats {
   private checkVisibleRange;
   getNumSh(): 0 | 1 | 2 | 3 | 4;
   /** Estimated GPU storage for packed records, render indices and opacity tables. */
-  get textureByteLength(): number;
+  getTextureByteLength(): number;
   getByteLength(): number;
   protected copySortCenters(
     target: Float32Array,

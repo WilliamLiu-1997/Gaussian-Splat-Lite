@@ -12,3 +12,4 @@ site-repo/
 npm-debug.log*
 *.zip
 *.gltf
+.env.local
