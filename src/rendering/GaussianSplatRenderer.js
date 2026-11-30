@@ -251,8 +251,11 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.applyMaterialState(this.stochasticFrame, material);
     this.material = material;
     this.materialState = new MaterialState(material);
-    oldSorted.dispose();
-    oldStochastic.dispose();
+    // Three can still draw these materials from the current render list.
+    queueMicrotask(() => {
+      oldSorted.dispose();
+      oldStochastic.dispose();
+    });
     this.setDirty();
   }
   raycast(_raycaster, _intersects) {}
@@ -388,6 +391,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       this.reportRenderError(error);
       this.geometry.setIndirect(null);
       this.geometry.instanceCount = 0;
+      this.dirty = false;
     } finally {
       // Generation can render nested quads, advancing Three's render counter.
       this.lastFrame = getRenderFrame(renderer);
