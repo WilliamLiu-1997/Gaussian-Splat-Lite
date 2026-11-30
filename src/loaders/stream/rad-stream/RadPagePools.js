@@ -395,20 +395,13 @@ export class RadPagePools {
     const allocation = this.allocation;
     const { storage, arrays } = allocation;
     if (!arrays) return false;
-    // Uploads drain only when the scene renders.
-    if (storage.pendingUploadBytes) return true;
+    // Publish the pool after the renderer has allocated its texture storage.
+    if (this.scheduler.uploads.has(storage)) return true;
     if (arrays.length) {
-      const bytes = getSplatTextureBytes(
-        RAD_PAGE_SIZE,
-        storage.numSh,
-        storage.indexedSh,
-      );
-      if (!this.scheduler.uploads.canAdd(bytes)) return true;
-      // Initialize all packed textures together, even before the pool has a view.
       for (const array of arrays) {
         const texture = storage.allocateTexture(array);
         allocation.bytes -= array.byteLength;
-        texture.addLayerUpdate(0);
+        texture.source.dataReady = false;
         texture.needsUpdate = true;
       }
       arrays.length = 0;

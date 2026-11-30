@@ -318,10 +318,14 @@ export class IndexedSplats extends Splats {
       )
     );
   }
-  /** Upload written layers now, including storage not yet in the scene. */
+  /** Allocate empty pool textures and upload written layers before drawing. */
   uploadPending(renderer) {
-    for (const texture of [...this.sourceTextures, this.blindTexture])
-      if (texture?.layerUpdates.size) renderer.initTexture(texture);
+    for (const texture of [...this.sourceTextures, this.blindTexture]) {
+      if (texture && (!texture.source.dataReady || texture.layerUpdates.size)) {
+        renderer.initTexture(texture);
+        texture.source.dataReady = true;
+      }
+    }
   }
   setIndexRanges(ranges) {
     this.storageRanges = ranges.sort((a, b) => a.start - b.start);

@@ -3,6 +3,7 @@ import {
   IndirectStorageBufferAttribute,
   StorageBufferAttribute,
 } from "three/webgpu";
+import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 /** Values of the GPU mode uniform. */
 export const RADIX_SORT_MODE_IDS = {
   full: 0,
@@ -327,6 +328,7 @@ function makeReorderTask({
  */
 export class WebGPURadixSort {
   constructor(capacity, inputKeys, options) {
+    this.backend = options.backend;
     this.elementCount = N.uniform(0, "uint");
     // Count, padded histogram workgroups, and item count for each prefix level.
     this.counts = makeBufferRef(PREFIX_LEVELS + 2);
@@ -488,16 +490,6 @@ export class WebGPURadixSort {
       .compute(1, [1])
       .setName(name);
   }
-  replaceBuffer(buffer, count) {
-    const attribute = buffer.value;
-    if (attribute.count === count) return;
-    const array = new Uint32Array(count);
-    // Idle sort passes keep this attribute. Reuse it so they release the old
-    // CPU array too; dispose makes Three recreate the GPU buffer and bindings.
-    attribute.dispose();
-    attribute.array = array;
-    attribute.count = count;
-  }
   createPrefixLevels(itemCount, counts) {
     let items = this.blockSums;
     let currentCount = itemCount;
@@ -528,16 +520,16 @@ export class WebGPURadixSort {
     const requiredCapacity = this.validateCapacity(capacity);
     if (!shrinkResources && requiredCapacity <= this.capacity) return;
     if (requiredCapacity === this.capacity) return;
-    this.replaceBuffer(this.keys[1], requiredCapacity);
+    resizeGpuUintBuffer(this.backend, this.keys[1].value, requiredCapacity);
     for (const buffer of this.values)
-      this.replaceBuffer(buffer, requiredCapacity);
+      resizeGpuUintBuffer(this.backend, buffer.value, requiredCapacity);
     let itemCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(requiredCapacity, ELEMENTS_PER_WORKGROUP);
-    this.replaceBuffer(this.blockSums, itemCount);
+    resizeGpuUintBuffer(this.backend, this.blockSums.value, itemCount);
     for (const level of this.prefixLevels) {
       itemCount = this.paddedWorkgroups(itemCount, PREFIX_ITEMS_PER_WORKGROUP);
-      this.replaceBuffer(level.blockSums, itemCount);
+      resizeGpuUintBuffer(this.backend, level.blockSums.value, itemCount);
     }
     this.capacity = requiredCapacity;
   }

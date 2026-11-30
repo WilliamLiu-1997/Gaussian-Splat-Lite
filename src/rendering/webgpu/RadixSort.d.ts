@@ -1,4 +1,9 @@
-import type { ComputeNode, Node, StorageBufferAttribute } from "three/webgpu";
+import type {
+  ComputeNode,
+  Node,
+  StorageBufferAttribute,
+  WebGPUBackend,
+} from "three/webgpu";
 /**
  * Key layout of one sort: full 32-bit or fast 24-bit back-to-front keys, or
  * 16-bit front-to-back keys for stochastic ordering.
@@ -19,6 +24,7 @@ type BufferRef = {
   value: StorageBufferAttribute;
 };
 type WebGPURadixSortOptions = {
+  backend: WebGPUBackend;
   /** GPU count of input keys other than INVALID_SORT_KEY. */
   count: Node<"uint">;
   /** RADIX_SORT_MODE_IDS value matching the input key encoding. */
@@ -35,6 +41,7 @@ export declare class WebGPURadixSort {
   capacity: number;
   readonly maxCapacity: number;
   readonly nodes: ComputeNode[];
+  private readonly backend;
   private readonly elementCount;
   private readonly keys;
   private readonly values;
@@ -56,7 +63,6 @@ export declare class WebGPURadixSort {
   private validateCapacity;
   private paddedWorkgroups;
   private makeSetupTask;
-  private replaceBuffer;
   private createPrefixLevels;
   resize(capacity: number, shrinkResources?: boolean): void;
   /**

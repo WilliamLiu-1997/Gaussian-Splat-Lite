@@ -12,6 +12,7 @@ import { makeGenerateUniforms } from "../uniforms.js";
 import { ProjectionCache, getProjectionCacheSize } from "./ProjectionCache.js";
 import { createProjectionKernel } from "./ProjectionKernel.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
+import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 const PROJECT_SLOTS = 8;
 const emptyGenerateTextures = Object.entries(makeGenerateUniforms()).filter(
   ([, uniform]) => uniform.value?.isTexture,
@@ -107,6 +108,7 @@ export class ProjectedSplats {
       .toReadOnly()
       .element(0);
     this.sorter = new WebGPURadixSort(1, this.keys, {
+      backend: renderer.backend,
       count,
       mode: uniformBinding(this.state, "sortMode", "uint"),
       maxComputeWorkgroupsPerDimension:
@@ -253,8 +255,9 @@ export class ProjectedSplats {
     const { xr } = this.renderer;
     const views = xr.isPresenting ? getViews(xr.getCamera()).length : 1;
     const resized = this.resize(accumulator.numSplats, views, true);
-    const seedsResized = this.resizeBuffer(
-      this.seeds,
+    const seedsResized = resizeGpuUintBuffer(
+      this.renderer.backend,
+      this.seeds.value,
       this.uniforms.stochastic.value ? this.capacity : 1,
     );
     const buffersChanged = resized || seedsResized;
@@ -363,17 +366,6 @@ export class ProjectedSplats {
       viewportOrigin: view.viewportOrigin,
     };
   }
-  resizeBuffer(ref, count) {
-    const attribute = ref.value;
-    if (attribute.count === count) return false;
-    const array = new Uint32Array(count);
-    // Projection slots and draw materials may be idle during a resize. Keep
-    // their shared attribute so none retains the old CPU array.
-    attribute.dispose();
-    attribute.array = array;
-    attribute.count = count;
-    return true;
-  }
   resize(count, views, shrink = false) {
     const required = Math.max(1, count);
     const bytes = required * 4;
@@ -406,7 +398,7 @@ export class ProjectedSplats {
     if (capacity === this.capacity && viewCapacity === this.viewCapacity)
       return false;
     const size = getProjectionCacheSize(capacity * viewCapacity, this.limits);
-    this.resizeBuffer(this.keys, capacity);
+    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, capacity);
     this.sorter.resize(capacity, shrink);
     this.cache.resize(size);
     this.capacity = capacity;
@@ -431,7 +423,11 @@ export class ProjectedSplats {
     const { uniforms } = this;
     const stochastic = uniforms.stochastic.value;
     // Only stochastic draws read seeds; sorted rendering keeps one entry.
-    this.resizeBuffer(this.seeds, stochastic ? this.capacity : 1);
+    resizeGpuUintBuffer(
+      this.renderer.backend,
+      this.seeds.value,
+      stochastic ? this.capacity : 1,
+    );
     // Unsorted stochastic draws need no keys or sort.
     const sortMode = !stochastic
       ? fastSort

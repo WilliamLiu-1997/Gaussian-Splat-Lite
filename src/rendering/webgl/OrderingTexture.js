@@ -33,14 +33,18 @@ export class OrderingTexture {
         THREE.RGBAIntegerFormat,
         THREE.UnsignedIntType,
       );
+      // The first row upload initializes storage before copying its active rows.
+      this.texture.source.dataReady = false;
       this.texture.needsUpdate = true;
     } else {
       this.texture.image.data = ordering;
-      if (activeSplats > 0)
-        uploadRows(
-          this.texture,
-          Math.ceil(activeSplats / SPLATS_PER_ORDERING_ROW),
-        );
+    }
+    if (activeSplats > 0) {
+      uploadRows(
+        this.texture,
+        Math.ceil(activeSplats / SPLATS_PER_ORDERING_ROW),
+      );
+      this.texture.source.dataReady = true;
     }
     return this.texture;
   }

@@ -61,7 +61,6 @@ export declare class ProjectedSplats {
   private getSlots;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
-  private resizeBuffer;
   private resize;
   render(
     accumulator: SplatAccumulator,

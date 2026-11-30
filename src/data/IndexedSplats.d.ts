@@ -93,7 +93,7 @@ export declare abstract class IndexedSplats extends Splats {
   get pendingUploadBytes(): number;
   /** Additional upload bytes for layers in [firstLayer, lastLayer). */
   getUploadBytes(firstLayer: number, lastLayer: number): number;
-  /** Upload written layers now, including storage not yet in the scene. */
+  /** Allocate empty pool textures and upload written layers before drawing. */
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
   protected getStorageIndex(index: number): number | undefined;
   private checkVisibleRange;
