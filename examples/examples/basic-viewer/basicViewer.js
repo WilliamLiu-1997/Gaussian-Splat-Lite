@@ -1,6 +1,6 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
-import { createCameraModeSelector } from "../../shared/cameraMode.js";
+import { createExampleCameraModeSelector } from "../../shared/cameraMode.js";
 import {
   createRenderer,
   getStorageLimits,
@@ -18,7 +18,7 @@ const toolbar = document.querySelector(".toolbar-actions");
 const renderOptionsContent = document.querySelector("#render-options-content");
 const renderOptionsReset = document.querySelector("#render-options-reset");
 
-const bindCameraMode = createCameraModeSelector(
+const bindCameraMode = createExampleCameraModeSelector(
   document.querySelector(".toolbar"),
 );
 

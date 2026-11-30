@@ -2,28 +2,33 @@ import { issueSignedToken, presignUrl } from "@vercel/blob";
 
 const minute = 60_000;
 // A trailing slash exposes a directory. Other entries expose one file.
-const publicPaths = ["JastrebiaGora/"];
-let delegation;
-let refreshAt = 0;
+const stores = {
+  GS_TILES_READ_WRITE_TOKEN: ["JastrebiaGora/"],
+  GS_DATA_READ_WRITE_TOKEN: [
+    "JastrebiaGora-SOG/",
+    "JastrebiaGora-LCC2/",
+    "JastrebiaGora-RAD.rad",
+  ],
+};
+const delegations = new Map();
 
-// Concurrent requests can share the same read-only signing delegation.
 function getDelegation(token) {
-  if (Date.now() >= refreshAt) {
-    const validUntil = Date.now() + 55 * minute;
-    refreshAt = validUntil - minute;
-    delegation = issueSignedToken({
-      token,
-      operations: ["get", "head"],
-      validUntil,
-    }).catch((error) => {
-      refreshAt = 0;
-      throw error;
-    });
-  }
-  return delegation;
+  const cached = delegations.get(token);
+  if (cached && Date.now() < cached.refreshAt) return cached.promise;
+  const validUntil = Date.now() + 55 * minute;
+  const promise = issueSignedToken({
+    token,
+    operations: ["get", "head"],
+    validUntil,
+  }).catch((error) => {
+    if (delegations.get(token)?.promise === promise) delegations.delete(token);
+    throw error;
+  });
+  delegations.set(token, { promise, refreshAt: validUntil - minute });
+  return promise;
 }
 
-export async function serveBlob(req, res, path, token) {
+export async function serveBlob(req, res, path, env) {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.setHeader("Allow", "GET, HEAD");
     res.writeHead(405).end();
@@ -33,16 +38,23 @@ export async function serveBlob(req, res, path, token) {
     typeof path !== "string" ||
     !path
       .split("/")
-      .every((part) => /^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_. -]*$/u.test(part)) ||
-    !publicPaths.some((entry) =>
-      entry.endsWith("/") ? path.startsWith(entry) : path === entry,
-    )
+      .every((part) => /^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_. -]*$/u.test(part))
   ) {
     res.writeHead(404).end();
     return;
   }
+  const store = Object.keys(stores).find((key) =>
+    stores[key].some((entry) =>
+      entry.endsWith("/") ? path.startsWith(entry) : path === entry,
+    ),
+  );
+  if (!store) {
+    res.writeHead(404).end();
+    return;
+  }
+  const token = env[store];
   if (!token) {
-    res.writeHead(503).end("Missing GS_TILES_READ_WRITE_TOKEN");
+    res.writeHead(503).end(`Missing ${store}`);
     return;
   }
 
@@ -66,10 +78,5 @@ export async function serveBlob(req, res, path, token) {
 }
 
 export default function handler(req, res) {
-  return serveBlob(
-    req,
-    res,
-    req.query.path,
-    process.env.GS_TILES_READ_WRITE_TOKEN,
-  );
+  return serveBlob(req, res, req.query.path, process.env);
 }

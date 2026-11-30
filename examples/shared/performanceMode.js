@@ -1,7 +1,9 @@
 const storageKey = "gsl.examples.performance";
 
-export function bindPerformanceMode(onChange) {
-  const row = document.querySelector("#backend").closest(".option-row");
+export function bindPerformanceMode(
+  onChange,
+  row = document.querySelector("#backend").closest(".option-row"),
+) {
   row.insertAdjacentHTML(
     "afterend",
     `<div class="option-row option-row-toggle">

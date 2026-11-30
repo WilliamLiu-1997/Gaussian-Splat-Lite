@@ -2,26 +2,27 @@
 
 .camera-help-toggle {
   position: fixed;
-  left: 12px;
+  left: var(--corner-inset);
+  bottom: var(--corner-inset);
   pointer-events: auto;
 }
 
-.statusbar .file-meta {
-  width: auto;
-  margin-inline: var(--corner-button-size);
+.statusbar {
+  padding-inline: calc(var(--camera-mode-width) + var(--camera-mode-right));
+}
+
+@media (max-width: 640px) {
+  .statusbar {
+    padding-inline: 0;
+    padding-bottom: var(--camera-mode-clearance);
+  }
 }
 
 #camera-help {
   position: fixed;
-  inset: auto auto
-    calc(var(--corner-bottom, 12px) + var(--corner-button-size) + 6px) 12px;
+  inset: auto auto var(--camera-mode-clearance) var(--corner-inset);
   width: min(14rem, calc(100% - 24px));
-  max-height: calc(
-    100dvh -
-    var(--corner-bottom, 12px) -
-    var(--corner-button-size) -
-    18px
-  );
+  max-height: calc(100dvh - var(--camera-mode-clearance) - var(--corner-inset));
   overflow-y: auto;
   margin: 0;
   padding: 0.75rem 0.9rem;

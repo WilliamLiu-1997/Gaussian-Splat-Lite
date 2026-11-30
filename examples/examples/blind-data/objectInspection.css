@@ -1,16 +1,7 @@
 .blind-panel {
   top: calc(var(--example-inset) + 2.35rem + 6px);
   left: var(--example-inset);
-  width: min(
-    22rem,
-    calc(
-      100vw -
-      2 *
-      var(--example-inset) -
-      var(--camera-mode-width) -
-      var(--panel-gap)
-    )
-  );
+  width: min(22rem, calc(100vw - 2 * var(--example-inset)));
 }
 
 .blind-panel-content {
@@ -49,6 +40,12 @@
   }
 
   body:has(.blind-panel:not([hidden])) .options-panel:popover-open {
-    top: calc(var(--example-inset) + 2.35rem + var(--inspection-height) + 6px);
+    --options-top: calc(
+      var(--example-inset) +
+      2.35rem +
+      var(--inspection-height) +
+      2 *
+      var(--panel-gap)
+    );
   }
 }

@@ -1,8 +1,7 @@
 .options-panel {
-  bottom: clamp(4.2rem, 8vw, 5rem);
   z-index: 5;
   display: grid;
-  width: min(24rem, calc(100vw - 1.5rem));
+  width: min(22rem, calc(100vw - 1.5rem));
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   border: 1px solid var(--viewer-border);
@@ -252,12 +251,6 @@
 @keyframes options-enter {
   from {
     opacity: 0;
-  }
-}
-
-@media (max-width: 640px) {
-  .options-panel {
-    bottom: 5.3rem;
   }
 }
 

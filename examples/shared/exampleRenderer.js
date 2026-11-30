@@ -28,7 +28,7 @@ export async function createRenderer(
   scene,
   camera,
   onDirty,
-  { alpha, requiredLimits, onFirstFrameComplete = onDirty } = {},
+  { alpha, requiredLimits, onFirstFrameComplete = onDirty, beforeDraw } = {},
 ) {
   const options = {
     alpha,
@@ -131,6 +131,7 @@ export async function createRenderer(
     draw(postProcess = performanceDenoiser) {
       // Changes reported during this draw still need another frame.
       needsFrame = false;
+      beforeDraw?.();
       if (postProcess) postProcess.render();
       else renderer.render(scene, camera);
       if (controls.indicator.visible) {

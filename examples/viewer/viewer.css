@@ -1,3 +1,4 @@
+@import "../shared/rangeInput.css";
 @import "../theme.css";
 @import "../shared/blindPanel.css";
 @import "../shared/cameraMode.css";
@@ -66,7 +67,7 @@ button {
 .blind-panel {
   top: 7rem;
   left: clamp(0.75rem, 2vw, 1.5rem);
-  width: min(22rem, calc(100vw - 2rem - var(--camera-mode-width)));
+  width: min(22rem, calc(100vw - 2rem));
 }
 
 @media (min-width: 60rem) {
@@ -193,68 +194,18 @@ button {
   display: grid;
   align-self: stretch;
   justify-self: stretch;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--camera-mode-width);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   gap: var(--panel-gap);
-  padding-block: var(--panel-gap) 0.75rem;
+  padding-block: var(--panel-gap) var(--camera-mode-clearance);
 }
 
 .options-panel {
   grid-area: 2 / 1;
   position: relative;
-  bottom: auto;
-  width: min(24rem, 100%);
+  align-self: start;
+  max-height: 100%;
   min-height: 0;
   justify-self: end;
-}
-
-.range-value {
-  min-height: 1rem;
-  color: #cfff58;
-  font-size: 0.65rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.range-input {
-  width: 100%;
-  height: 1rem;
-  margin: 0;
-  appearance: none;
-  background: transparent;
-  cursor: ew-resize;
-}
-
-.range-input::-webkit-slider-runnable-track {
-  height: 0.2rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
-}
-
-.range-input::-webkit-slider-thumb {
-  width: 0.78rem;
-  height: 0.78rem;
-  margin-top: -0.29rem;
-  appearance: none;
-  border: 2px solid #171b21;
-  border-radius: 50%;
-  background: #cfff58;
-  box-shadow: 0 0 0 1px rgb(207 255 88 / 45%);
-}
-
-.range-input::-moz-range-track {
-  height: 0.2rem;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
-}
-
-.range-input::-moz-range-thumb {
-  width: 0.78rem;
-  height: 0.78rem;
-  border: 2px solid #171b21;
-  border-radius: 50%;
-  background: #cfff58;
-  box-shadow: 0 0 0 1px rgb(207 255 88 / 45%);
 }
 
 .toolbar-select {
@@ -461,6 +412,12 @@ button {
   margin: 0.5rem 0 0;
   color: #5f6672;
   font-size: 0.61rem;
+}
+
+.camera-mode {
+  position: fixed;
+  right: var(--corner-inset);
+  bottom: var(--corner-inset);
 }
 
 .model-controls {

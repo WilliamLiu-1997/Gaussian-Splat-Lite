@@ -3,8 +3,7 @@ import { serveBlob } from "../api/blob.js";
 
 export function blobAssets() {
   function configure(server) {
-    const key = "GS_TILES_READ_WRITE_TOKEN";
-    const token = loadEnv(server.config.mode, server.config.envDir, key)[key];
+    const env = loadEnv(server.config.mode, server.config.envDir, "GS_");
     server.middlewares.use("/api/blob", (req, res) => {
       let path;
       try {
@@ -13,7 +12,7 @@ export function blobAssets() {
         res.writeHead(400).end("Invalid Blob path");
         return;
       }
-      return serveBlob(req, res, path, token);
+      return serveBlob(req, res, path, env);
     });
   }
   return {

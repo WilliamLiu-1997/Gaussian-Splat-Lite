@@ -2,7 +2,6 @@ import { examples } from "./catalog.js";
 
 const list = document.querySelector("#example-list");
 const stage = document.querySelector("#example-stage");
-const sourceLink = document.querySelector("#example-source");
 const toggle = document.querySelector("#sidebar-toggle");
 const compact = window.matchMedia("(max-width: 640px)");
 const sidebarKey = "gsl.examples.sidebarExpanded";
@@ -58,10 +57,8 @@ function showExample() {
   document.title = `${example.title} · Examples · Gaussian Splat Lite`;
   const frame = document.createElement("iframe");
   frame.title = example.title;
-  const directory = `examples/${example.id}`;
-  frame.src = `./${directory}/`;
-  sourceLink.href = `https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/tree/main/examples/${directory}`;
-  stage.replaceChildren(frame, sourceLink);
+  frame.src = `./examples/${example.id}/`;
+  stage.replaceChildren(frame);
 }
 
 toggle.addEventListener("click", () => {

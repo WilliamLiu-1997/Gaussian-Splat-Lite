@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LCC2 · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../../shared/globe/globe.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">meta.lcc2</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Loading the model…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-controls"></template>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

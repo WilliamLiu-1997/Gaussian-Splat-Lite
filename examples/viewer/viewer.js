@@ -9,13 +9,13 @@ import * as THREE from "three";
 import { createCameraModeSelector } from "../shared/cameraMode.js";
 import { createRenderer, getStorageLimits } from "../shared/exampleRenderer.js";
 import { flySpeedForRadius } from "../shared/frameBounds.js";
+import { createRenderOptionsPanel } from "../shared/renderOptionsPanel.js";
 import { createViewerDenoise } from "../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../shared/viewerHalfFloat.js";
 import { getModelRotationX } from "./modelOrientation.js";
 import { detectFileType, fileTypeFor } from "./modelSource.js";
 import { createReferenceHelpers } from "./referenceHelpers.js";
 import { renderOptionGroups } from "./renderOptions.js";
-import { createRenderOptionsPanel } from "./renderOptionsPanel.js";
 import { createSplatInspection } from "./splatInspection.js";
 import { getLcc2FrameBounds, getSogFrameBounds } from "./streamFrameBounds.js";
 import { createViewerUI } from "./viewerUI.js";
@@ -392,6 +392,15 @@ const optionsPanel = createRenderOptionsPanel({
   container: renderOptionsContent,
   groups: renderOptionGroups,
   onChange: applyRenderOption,
+  syncDependencies(getValue, setHidden) {
+    const nativeWebGPU = getValue("rendererBackend") === "webgpu";
+    const stochastic = getValue("stochastic");
+    const denoise = stochastic && getValue("denoiseEnabled");
+    setHidden("minSortIntervalMs", nativeWebGPU);
+    setHidden("denoiseEnabled", !stochastic);
+    setHidden("denoiserQuality", !denoise);
+    setHidden("msaa", !denoise);
+  },
 });
 for (const [control, property] of [
   ["stochastic-control", "stochastic"],

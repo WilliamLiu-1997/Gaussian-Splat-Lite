@@ -1,10 +1,9 @@
 :root {
-  --corner-button-size: 40px;
+  --corner-button-size: 2.25rem;
+  --corner-inset: 12px;
 }
 
 .corner-button {
-  position: absolute;
-  bottom: var(--corner-bottom, 12px);
   display: grid;
   width: var(--corner-button-size);
   height: var(--corner-button-size);

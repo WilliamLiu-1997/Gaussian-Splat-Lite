@@ -1,4 +1,9 @@
-export function createRenderOptionsPanel({ container, groups, onChange }) {
+export function createRenderOptionsPanel({
+  container,
+  groups,
+  onChange,
+  syncDependencies,
+}) {
   const document = container.ownerDocument;
   const entries = new Map();
 
@@ -41,21 +46,11 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
     const entry = entries.get(property);
     entry.setValue(value);
     if (emit) emitChange(entry);
-    syncDependencies();
+    syncDependencies?.(getValue, setHidden);
   }
 
   function setHidden(property, hidden) {
     entries.get(property).row.hidden = hidden;
-  }
-
-  function syncDependencies() {
-    const nativeWebGPU = getValue("rendererBackend") === "webgpu";
-    const stochastic = getValue("stochastic");
-    const denoise = stochastic && getValue("denoiseEnabled");
-    setHidden("minSortIntervalMs", nativeWebGPU);
-    setHidden("denoiseEnabled", !stochastic);
-    setHidden("denoiserQuality", !denoise);
-    setHidden("msaa", !denoise);
   }
 
   function createRow(option) {
@@ -154,7 +149,7 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
     for (const option of group.options) section.append(createRow(option));
     container.append(section);
   }
-  syncDependencies();
+  syncDependencies?.(getValue, setHidden);
 
   return {
     getValue,
@@ -182,7 +177,7 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
       for (const property of order) {
         const entry = entries.get(property);
         emitChange(entry, !restoreSaved);
-        syncDependencies();
+        syncDependencies?.(getValue, setHidden);
       }
     },
   };

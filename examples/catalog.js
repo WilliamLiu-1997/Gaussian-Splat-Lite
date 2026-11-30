@@ -29,6 +29,24 @@ export const examples = [
       .href,
   },
   {
+    id: "streaming-sog",
+    title: "Streaming SOG",
+    thumbnail: new URL(
+      "./examples/streaming-sog/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "lcc2",
+    title: "LCC2",
+    thumbnail: new URL("./examples/lcc2/thumbnail.webp", import.meta.url).href,
+  },
+  {
+    id: "rad",
+    title: "RAD",
+    thumbnail: new URL("./examples/rad/thumbnail.webp", import.meta.url).href,
+  },
+  {
     id: "3d-tiles",
     title: "3D Tiles",
     thumbnail: new URL("./examples/3d-tiles/thumbnail.webp", import.meta.url)

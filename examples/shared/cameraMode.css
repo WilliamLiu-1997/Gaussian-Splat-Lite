@@ -1,14 +1,20 @@
 :root {
-  --camera-mode-width: 2.25rem;
+  --camera-mode-width: 4.25rem;
+  --camera-mode-right: var(--corner-inset);
+  --camera-mode-clearance: calc(
+    var(--corner-inset) +
+    var(--corner-button-size) +
+    var(--panel-gap)
+  );
   --panel-gap: 6px;
 }
 
 .camera-mode {
-  position: absolute;
-  top: calc(100% + var(--panel-gap));
-  right: 0;
+  position: relative;
   display: grid;
+  grid-template-columns: 1fr 1fr;
   width: var(--camera-mode-width);
+  height: var(--corner-button-size);
   gap: 0.125rem;
   padding: 0.1875rem;
   isolation: isolate;

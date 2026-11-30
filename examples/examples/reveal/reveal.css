@@ -1,10 +1,5 @@
 @import "../../shared/exampleLayout.css";
 
-#controls-panel {
-  bottom: auto;
-  max-height: calc(100dvh - 4rem);
-}
-
 .playback {
   display: flex;
   gap: 0.6rem;

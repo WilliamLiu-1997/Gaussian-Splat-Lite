@@ -1,5 +1,5 @@
 import { createCameraHelp } from "./cameraHelp.js";
-import { createCameraModeSelector } from "./cameraMode.js";
+import { createExampleCameraModeSelector } from "./cameraMode.js";
 import { restoreControlsPopover } from "./controlsPreference.js";
 import { showFileMeta } from "./fileMeta.js";
 import { createLoadingProgress } from "./loadingPanel.js";
@@ -133,7 +133,7 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
 
   return {
     viewport,
-    bindCameraMode: createCameraModeSelector(find(".example-header")),
+    bindCameraMode: createExampleCameraModeSelector(find(".example-header")),
     toolbar: find(".toolbar-actions"),
     controlsReset: find("#controls-reset"),
     resetViewButton: find("#reset-view"),
