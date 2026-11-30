@@ -44,26 +44,19 @@ export const radCacheOptions = [
   },
 ];
 
+export const splatBudgetModeOption = {
+  property: "splatBudgetMode",
+  label: "LOD budget mode",
+  description:
+    "Target fills the budget. Limit keeps distant detail coarse even when budget remains.",
+  defaultValue: "target",
+  choices: [
+    ["target", "Target"],
+    ["limit", "Limit"],
+  ],
+};
+
 export const chunkLodOptions = [
-  {
-    property: "environment",
-    label: "Environment",
-    description: "Show the scene environment, if included.",
-    defaultValue: false,
-    falseLabel: "Off",
-    trueLabel: "On",
-  },
-  {
-    property: "splatBudgetMode",
-    label: "LOD budget mode",
-    description:
-      "Target fills the budget. Limit keeps distant detail coarse even when budget remains.",
-    defaultValue: "target",
-    choices: [
-      ["target", "Target"],
-      ["limit", "Limit"],
-    ],
-  },
   {
     property: "lodBaseDistance",
     label: "Base LOD distance",

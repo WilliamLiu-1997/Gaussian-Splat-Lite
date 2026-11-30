@@ -47,9 +47,6 @@ export function mountJasStream(title, Scheduler, path) {
             queueMicrotask(() => {
               if (stream && stream[key] !== value) void load().catch(showError);
             });
-          } else if (key === "environment") {
-            for (const id of stream.sourceIds)
-              stream.setSourceSettings(id, { environment: value });
           } else {
             stream[key] = value;
           }
@@ -74,9 +71,8 @@ export function mountJasStream(title, Scheduler, path) {
       }
       async function load() {
         dispose();
-        const { environment, ...settings } = readOptions();
         const next = new Scheduler({
-          ...settings,
+          ...readOptions(),
           onChange: requestFrame,
         });
         stream = next;
@@ -89,7 +85,6 @@ export function mountJasStream(title, Scheduler, path) {
         try {
           await next.addSource({
             url: new URL(`/api/blob/${path}`, document.baseURI).href,
-            environment,
             manager,
           });
           await next.firstRenderable;

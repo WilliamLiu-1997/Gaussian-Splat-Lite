@@ -1,6 +1,7 @@
 import {
   chunkLodOptions,
   radCacheOptions,
+  splatBudgetModeOption,
   splatBudgetOption,
 } from "../shared/streamOptions.js";
 
@@ -32,6 +33,15 @@ export const renderOptionGroups = [
       },
       splatBudgetOption,
       ...radCacheOptions,
+      {
+        property: "environment",
+        label: "Environment",
+        description: "Show the scene environment, if included.",
+        defaultValue: false,
+        falseLabel: "Off",
+        trueLabel: "On",
+      },
+      splatBudgetModeOption,
       ...chunkLodOptions,
       {
         property: "renderOnDemand",

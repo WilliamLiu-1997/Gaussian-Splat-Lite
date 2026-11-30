@@ -2,13 +2,19 @@ import { createRenderOptionsPanel } from "../renderOptionsPanel.js";
 import {
   chunkLodOptions,
   radCacheOptions,
+  splatBudgetModeOption,
   splatBudgetOption,
 } from "../streamOptions.js";
 
 export function createStreamControls(isRad, resetButton, onChange) {
   const options = [
     splatBudgetOption,
-    ...(isRad ? radCacheOptions : chunkLodOptions),
+    ...(isRad
+      ? radCacheOptions
+      : [
+          { ...splatBudgetModeOption, defaultValue: "limit" },
+          ...chunkLodOptions,
+        ]),
   ];
   const panel = createRenderOptionsPanel({
     container: document.querySelector(".options-content"),
