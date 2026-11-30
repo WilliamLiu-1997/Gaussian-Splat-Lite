@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reveal · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="./reveal.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">splat file</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Preparing decoder…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <!-- shared/exampleShell.js builds the page around these Controls groups. -->
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Performance &amp; diagnostics</h3>
+        </div>
+        <div class="option-row">
+          <div class="option-copy">
+            <label for="backend">Renderer</label>
+          </div>
+          <div class="option-control">
+            <select class="select-input" id="backend" disabled>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+              <option value="webgl">WebGLRenderer</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Playback</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="mode">Reveal mode</label></div>
+          <select class="select-input" id="mode" disabled>
+            <option value="single" selected>Bloom</option>
+            <option value="dual">Stardust</option>
+          </select>
+        </div>
+        <div class="playback">
+          <button class="button" id="play" type="button" aria-label="Play" title="Play" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="m7 4 13 8-13 8z" />
+            </svg>
+          </button>
+          <input id="timeline" type="range" min="0" max="6" step="0.01" value="0" aria-label="Animation time in seconds" disabled />
+          <span id="clock" aria-hidden="true">0.0 / 6 s</span>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./reveal.js"></script>
+  </body>
+</html>

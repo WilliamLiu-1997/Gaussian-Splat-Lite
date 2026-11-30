@@ -1,5 +1,5 @@
 import type { Node } from "three/webgpu";
-import type { SplatModifier } from "../SplatModifier.js";
+import type { SplatModifierStack } from "../SplatModifierStack.js";
 import type { Uniforms } from "../uniforms.js";
 export declare function createGenerateProgram({
   uniforms,
@@ -7,7 +7,7 @@ export declare function createGenerateProgram({
   language,
 }: {
   uniforms: Uniforms;
-  modifier?: SplatModifier | null;
+  modifier?: SplatModifierStack | null;
   language?: "glsl" | "wgsl";
 }): ((index: Node<"uint">) => {
   accumulatorA: Node<"uvec4">;

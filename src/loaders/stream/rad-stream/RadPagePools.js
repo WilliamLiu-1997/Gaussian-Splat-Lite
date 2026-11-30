@@ -273,7 +273,7 @@ export class RadPagePools {
       const { pool, slot } = storage;
       const bytes = pool.storage.getUploadBytes(slot, slot + 1);
       if (!this.scheduler.uploads.canAdd(bytes)) break;
-      pool.storage.writePage(slot, storage.data, pool.storage.numSh);
+      pool.storage.writePage(slot, page.base, storage.data, pool.storage.numSh);
       page.storage = { phase: "resident", pool, slot };
       page.expiresAt = undefined;
       changed = true;
@@ -434,7 +434,11 @@ export class RadPagePools {
         const { page, pool, slot } = move;
         const bytes = pool.storage.getUploadBytes(slot, slot + 1);
         if (!this.scheduler.uploads.canAdd(bytes)) return true;
-        pool.storage.copyPage(merge.from.storage, page.storage.slot, slot);
+        pool.storage.copyPageTextures(
+          merge.from.storage,
+          page.storage.slot,
+          slot,
+        );
         move.copied = true;
       }
     } catch (error) {
@@ -447,6 +451,7 @@ export class RadPagePools {
     if (!merge.result || uploading) return uploading;
     // Publish locations and views together; preserve chunk caches and page expiry.
     for (const { page, pool, slot } of merge.moves.values()) {
+      pool.storage.movePageIndex(merge.from.storage, page.storage.slot, slot);
       merge.from.slots[page.storage.slot] = undefined;
       pool.slots[slot] = page;
       page.storage = { phase: "resident", pool, slot };
@@ -467,8 +472,6 @@ export class RadPagePools {
     const merge = this.merge;
     if (merge) {
       merge.cancelled = true;
-      for (const { pool, slot } of merge.moves.values())
-        pool.storage.releasePage(slot);
       if (merge.result) this.merge = undefined;
     }
   }

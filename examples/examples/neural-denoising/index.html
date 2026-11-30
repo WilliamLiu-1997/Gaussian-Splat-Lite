@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Neural Denoising for Stochastic Rendering · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="./comparison.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">splat file</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Preparing decoder…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <div class="comparison" hidden>
+      <input id="split" type="range" min="0" max="100" value="50" step="0.1"
+        aria-label="Comparison divider" aria-valuetext="50% without denoising" />
+      <div class="divider" aria-hidden="true">
+        <span class="divider-label before">Unfiltered</span>
+        <span class="divider-grip">‹ ›</span>
+        <span class="divider-label after">Denoised</span>
+      </div>
+    </div>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Rendering</h3></div>
+        <div class="option-row option-row-toggle">
+          <div class="option-copy">
+            <label for="render-on-demand">Render on demand</label>
+            <p>Stop drawing once the denoised image settles.</p>
+          </div>
+          <div class="option-control">
+            <output class="toggle-value" for="render-on-demand">On</output>
+            <input class="toggle-input" id="render-on-demand" type="checkbox" role="switch" checked />
+            <label class="toggle-track" for="render-on-demand" aria-hidden="true"></label>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Neural denoising</h3>
+          <p>Both sides use stochastic rendering. Neural denoising is applied on the right.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="mode">Mode</label></div>
+          <select class="select-input" id="mode">
+            <option value="quality">Quality</option>
+            <option value="performance" selected>Performance</option>
+          </select>
+        </div>
+        <div class="option-row option-row-toggle">
+          <div class="option-copy">
+            <label for="stabilize">Temporal stabilization</label>
+            <p>Reduce flicker by blending with previous frames.</p>
+          </div>
+          <div class="option-control">
+            <output class="toggle-value" for="stabilize">On</output>
+            <input class="toggle-input" id="stabilize" type="checkbox" role="switch" checked />
+            <label class="toggle-track" for="stabilize" aria-hidden="true"></label>
+          </div>
+        </div>
+        <div class="option-row option-row-toggle">
+          <div class="option-copy">
+            <label for="msaa">4× MSAA</label>
+            <p>Use four samples per pixel to reduce noise during motion.</p>
+          </div>
+          <div class="option-control">
+            <output class="toggle-value" for="msaa">Off</output>
+            <input class="toggle-input" id="msaa" type="checkbox" role="switch" />
+            <label class="toggle-track" for="msaa" aria-hidden="true"></label>
+          </div>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./neuralDenoising.js"></script>
+  </body>
+</html>

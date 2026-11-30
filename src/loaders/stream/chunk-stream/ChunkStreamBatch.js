@@ -11,10 +11,10 @@ export class ChunkStreamBatch extends SplatMesh {
     this.source = source;
     this.name = "sog-batch";
   }
-  writeRegion(start, data) {
+  writeRegion(start, fileStart, data) {
     const count = data.numSplats;
     // The scheduler assigns disjoint fixed slots; only occupancy changes.
-    this.source.write(start, data);
+    this.source.write(start, fileStart, data);
     this.slots.set(start, count);
   }
   setRegionOpacity(start, opacity) {
@@ -37,8 +37,18 @@ export class ChunkStreamBatch extends SplatMesh {
     this.source.release(start);
     this.slots.delete(start);
     if (!this.slots.size) {
+      const onEmpty = this.onEmpty;
       this.dispose();
-      this.onEmpty();
+      onEmpty();
     }
+  }
+  dispose() {
+    this.removeFromParent();
+    this.group = undefined;
+    this.onEmpty = undefined;
+    this.slots.clear();
+    super.dispose();
+    // Old raycast hits can still query the retired source.
+    this.splats = this.source;
   }
 }

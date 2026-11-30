@@ -2,8 +2,8 @@ import { RadPageView } from "../../../data/RadPagedSplats.js";
 import { SplatMesh } from "../../../scene/SplatMesh.js";
 /** One input's pages in a pool, drawn with that input's transform. */
 export class RadStreamBatch extends SplatMesh {
-  constructor(storage, maxSh, palette) {
-    const source = new RadPageView(storage, palette);
+  constructor(storage, maxSh, palette, resolveView) {
+    const source = new RadPageView(storage, palette, resolveView);
     super({ splats: source, maxSh });
     this.source = source;
     this.name = "rad-batch";
@@ -29,6 +29,7 @@ export class RadStreamBatch extends SplatMesh {
   dispose() {
     this.removeFromParent();
     super.dispose();
-    this.numSplats = 0;
+    // Old raycast hits can still query the retired source.
+    this.splats = this.source;
   }
 }

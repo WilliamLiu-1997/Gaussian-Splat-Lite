@@ -1,5 +1,5 @@
+import { createBlindHover } from "../../shared/blindHover.js";
 import { createBlindHighlight } from "./blindHighlight.js";
-import { createBlindHover } from "./blindHover.js";
 
 export function createObjectInspection(context) {
   const fields = document.createElement("dl");

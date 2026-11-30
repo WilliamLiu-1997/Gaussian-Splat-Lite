@@ -9,7 +9,12 @@ import { SplatMesh } from "../../../scene/SplatMesh.js";
 /** One input's pages in a pool, drawn with that input's transform. */
 export declare class RadStreamBatch extends SplatMesh {
   readonly source: RadPageView;
-  constructor(storage: RadPagedSplats, maxSh: number, palette?: ShPalette);
+  constructor(
+    storage: RadPagedSplats,
+    maxSh: number,
+    palette?: ShPalette,
+    resolveView?: (index: number) => RadPageView | undefined,
+  );
   /** Redraw after the pool's fade coefficients change. */
   fadeChanged(): boolean;
   commitSelection(cut: RadPreparedViewCut): void;

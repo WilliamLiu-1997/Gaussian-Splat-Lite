@@ -1,0 +1,87 @@
+@import "../../shared/exampleLayout.css";
+
+#controls-panel {
+  bottom: auto;
+  max-height: calc(100dvh - 4rem);
+}
+
+.comparison {
+  --split: 50%;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#split {
+  position: absolute;
+  inset: 0 -1rem;
+  width: calc(100% + 2rem);
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  touch-action: none;
+}
+
+#split::-webkit-slider-thumb {
+  width: 2rem;
+  height: 100dvh;
+  appearance: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+#split::-moz-range-thumb {
+  width: 2rem;
+  height: 100dvh;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.divider {
+  position: absolute;
+  inset: 0 auto 0 var(--split);
+  width: 2px;
+  background: white;
+  box-shadow: 0 0 4px #000a;
+  transform: translateX(-50%);
+}
+
+.divider-grip,
+.divider-label {
+  position: absolute;
+  top: 50%;
+  padding: 0.28rem 0.55rem;
+  border-radius: 1rem;
+  background: rgb(18 20 24 / 85%);
+  color: white;
+  white-space: nowrap;
+}
+
+.divider-grip {
+  left: 50%;
+  border: 1px solid white;
+  transform: translate(-50%, -50%);
+  font: bold 1.1rem / 1 sans-serif;
+}
+
+#split:focus-visible + .divider .divider-grip {
+  outline: 2px solid var(--viewer-accent);
+  outline-offset: 2px;
+}
+
+.divider-label {
+  transform: translateY(-50%);
+  font-size: 0.7rem;
+}
+
+.before {
+  right: 1.4rem;
+}
+
+.after {
+  left: 1.4rem;
+}

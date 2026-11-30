@@ -1,0 +1,77 @@
+# ProceduralSplats
+
+[Back to documentation](../README.md#documentation)
+
+Build a model from your own numbers instead of a file: particles, point clouds, generated shapes, or effects. `ProceduralSplats` is a [Splats](Splats.md) object, so you give it to a `SplatMesh` and transforms, [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md), and [picking](SplatMesh.md#raycasting) work as for a loaded file.
+
+```js
+import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";
+
+const splats = new ProceduralSplats({
+  centers: new Float32Array([0, 0, 0, 1, 0, 0]),
+  scales: new Float32Array([0.2, 0.1, 0.1, 0.1, 0.1, 0.1]),
+  colors: new Float32Array([1, 0.6, 0.2, 0.2, 0.6, 1]),
+});
+const mesh = new SplatMesh({ splats });
+scene.add(mesh);
+await mesh.initialized;
+```
+
+## Input arrays
+
+Each array is a `Float32Array` with one entry per Splat, in the same order. Only `centers` is required.
+
+| Array | Values per Splat | Default |
+| --- | --- | --- |
+| `centers` | 3: XYZ position | Required |
+| `scales` | 3: size along each of the Splat's axes, 0 or more | `1, 1, 1` |
+| `colors` | 3: RGB | White |
+| `quaternions` | 4: rotation in XYZW order | No rotation |
+| `opacities` | 1: opacity, 0 or more | `1` |
+
+- **The arrays are handed over.** They are empty after the constructor returns. Copy them first if you still need the values.
+- **Indices match your arrays.** Splat `i` is entry `i` of each array, for `getSplat()`, `forEachSplat()`, and raycast hits.
+- **Opacity above 1** makes a Splat solid over a wider area, up to a fixed maximum.
+- **Invalid input fails.** Arrays of the wrong type or length throw from the constructor. A center that is not finite, or a negative scale or opacity, rejects `initialized`.
+
+## Generating in a worker
+
+Filling the arrays for a large model can block the page. Pass a function that creates your worker instead, followed by the value to send it:
+
+```js
+const splats = new ProceduralSplats(
+  () => new Worker(new URL("./generate-splats.js", import.meta.url), { type: "module" }),
+  { count: 1_000_000 },
+);
+const mesh = new SplatMesh({ splats });
+scene.add(mesh);
+await mesh.initialized;
+```
+
+The worker receives that value as its message and replies once with the same object of arrays the constructor accepts. Transfer the buffers to avoid copying them:
+
+```js
+// generate-splats.js
+self.onmessage = ({ data: { count } }) => {
+  const centers = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const scales = new Float32Array(count * 3).fill(0.2);
+
+  for (let i = 0; i < count; i++) {
+    const t = (i % 100) / 99;
+    centers[i * 3] = i % 100;
+    centers[i * 3 + 1] = Math.floor(i / 100) % 100;
+    centers[i * 3 + 2] = Math.floor(i / 10_000);
+    colors[i * 3] = t;
+    colors[i * 3 + 1] = 0.5;
+    colors[i * 3 + 2] = 1 - t;
+  }
+
+  const data = { centers, colors, scales };
+  self.postMessage(data, Object.values(data).map((array) => array.buffer));
+};
+```
+
+- The worker is used once and stopped after its reply. Disposing the mesh while it is still running stops it too.
+- `initialized` resolves when the model is ready, and rejects if the worker throws or its arrays are invalid.
+- To report a failure from asynchronous code, reply with an `Error` object. `initialized` rejects with it.

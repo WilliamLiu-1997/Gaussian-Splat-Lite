@@ -52,10 +52,21 @@ export declare class RadPagedSplats extends IndexedSplats {
   private fadeKinds;
   constructor(options: RadPagedSplatsOptions);
   /** Copies data and zeros SH above numSh; callers retain the packed buffers. */
-  writePage(slot: number, data: ReorderedSplatResult, numSh?: number): void;
+  writePage(
+    slot: number,
+    fileStart: number,
+    data: ReorderedSplatResult,
+    numSh?: number,
+  ): void;
   releasePage(slot: number): void;
-  /** Copy a resident page into a free slot in one pass. */
-  copyPage(source: RadPagedSplats, previous: number, slot: number): void;
+  /** Stage packed textures in a free slot while the original page is displayed. */
+  copyPageTextures(
+    source: RadPagedSplats,
+    previous: number,
+    slot: number,
+  ): void;
+  /** Transfer bounds and file-index maps when the new slot is published. */
+  movePageIndex(source: RadPagedSplats, previous: number, slot: number): void;
   /** Remove the displayed cut when its scheduler becomes hidden. */
   clearSelection(): void;
   /** Never transfer live texture storage to the preparation worker. */
@@ -76,8 +87,14 @@ export declare class RadPagedSplats extends IndexedSplats {
  */
 export declare class RadPageView extends IndexedSplats {
   private finalCut?;
-  constructor(storage: RadPagedSplats, palette?: ShPalette);
-  forEachRaycastRange(
+  private readonly resolveView?;
+  private readSplat;
+  constructor(
+    storage: RadPagedSplats,
+    palette?: ShPalette,
+    resolveView?: (index: number) => RadPageView | undefined,
+  );
+  protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,
   ): void;

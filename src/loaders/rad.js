@@ -30,14 +30,14 @@ function validateRadTree(start, count) {
   }
   if (end !== start.length) throw new Error("RAD: tree contains a cycle");
 }
-function createRadOutput(numSplats, mapAttributes) {
+function createRadOutput(numSplats, hasLod) {
   const capacity = getTextureSize(numSplats).maxSplats;
   return {
     numSplats: 0,
     splat0: new Uint32Array(capacity * 4),
     splat1: new Uint32Array(capacity * 4),
     sortCenters: new Float32Array(numSplats * 3),
-    sourceIds: mapAttributes ? new Uint32Array(numSplats) : undefined,
+    sourceIds: hasLod ? new Uint32Array(numSplats) : undefined,
   };
 }
 /** Copy one chunk without retaining its arrays across reads. */
@@ -175,11 +175,7 @@ export async function loadRad(args) {
           count: new Uint16Array(header.meta.count),
         }
       : undefined;
-    // Only postDecode attributes need original node IDs after leaf filtering.
-    const result = createRadOutput(
-      header.meta.count,
-      tree && args.postDecode?.attributes.length > 0,
-    );
+    const result = createRadOutput(header.meta.count, !!tree);
     let chunkIndex = 0;
     const input = source;
     // Decode in file order: page zero carries the shared SH palette. Bounded reads

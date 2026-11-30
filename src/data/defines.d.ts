@@ -47,8 +47,11 @@ export type SplatResult = {
   numSplats: number;
   splatArrays: [Uint32Array, Uint32Array];
   sortCenters?: Float32Array;
-  /** Internal permutation for restoring custom SOG chunks to decoded record order. */
+  /** Original file indices of retained RAD leaves, in decoded order. */
+  fileIndices?: Uint32Array;
+  /** Morton storage slot to decoded input index. */
   storageOrder?: Uint32Array;
+  inputToStorage?: Uint32Array;
   /** Local finite center bounds: min XYZ followed by max XYZ. */
   centerOnlyBoundingBox?: Float32Array;
   /** Local scale/rotation bounds at source alpha 0.01, including kernel shape. */
@@ -59,6 +62,8 @@ export type SplatResult = {
 };
 /** Spatially reordered records with cached local bounds. */
 export type ReorderedSplatResult = SplatResult & {
+  storageOrder: Uint32Array;
+  inputToStorage: Uint32Array;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
   spatialBounds: Float32Array;

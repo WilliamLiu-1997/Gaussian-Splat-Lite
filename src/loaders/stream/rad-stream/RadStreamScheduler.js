@@ -20,6 +20,16 @@ import {
   selectionIndexBytes,
 } from "./prepareRadSelection.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
+// A retained hit follows its input's published page location without keeping the input alive.
+function resolvePageView(inputRef, index) {
+  const input = inputRef.deref();
+  if (!input || input.controller.signal.aborted) return;
+  const meta = input.metadata.header.meta;
+  if (!Number.isSafeInteger(index) || index < 0 || index >= meta.count) return;
+  const page = input.pages.get(radChunkIndex(meta, index));
+  return page?.storage?.pool?.views.get(input)?.source;
+}
+
 function pendingPageBytes(page) {
   // Registration copies are charged separately once decoding completes.
   if (page.storage?.phase === "decoded")
@@ -108,6 +118,7 @@ export class RadStreamScheduler {
       controller: new AbortController(),
       pages: new Map(),
     };
+    input.resolveView = resolvePageView.bind(null, new WeakRef(input));
     this.inputs.set(input.id, input);
     const ready = this.initializeSource(input, options);
     void ready.catch(() => {});
@@ -956,6 +967,7 @@ export class RadStreamScheduler {
       pool.storage,
       input.numSh,
       pool.storage.indexedSh ? this.loader.palette(input.id) : undefined,
+      input.resolveView,
     );
     batch.matrixAutoUpdate = false;
     batch.matrix.copy(input.transform);

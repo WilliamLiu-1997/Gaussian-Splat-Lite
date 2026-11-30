@@ -7,7 +7,7 @@ import {
 import { packShPalette } from "../../../data/shPaletteData.js";
 import { createSplatTextureArrays } from "../../../data/splatData.js";
 import { wasmCall } from "../../../runtime/wasmCall.js";
-import { invertSplatOrder, reorderSplats } from "../../morton.js";
+import { reorderSplats } from "../../morton.js";
 import { RadSource } from "../../rad/RadSource.js";
 import { getRadChunkSpan, unpackRadChunk } from "../../rad/radFormat.js";
 import { RadSelectionState } from "./RadSelectionState.js";
@@ -153,7 +153,6 @@ export function createRadStreamHandlers() {
         // Page zero carries the input's shared SH palette; other pages only labels.
         const { shPalette } = decoded.extra;
         decoded.extra.shPalette = undefined;
-        // Only packed render records stay on the main thread after registration.
         const data = {
           numSplats: decoded.numSplats,
           splatArrays: decoded.splatArrays,
@@ -164,15 +163,14 @@ export function createRadStreamHandlers() {
         const boundsBlocks = new Float32Array(
           Math.ceil(data.numSplats / SPLAT_BOUNDS_BLOCK_SIZE) * 12,
         );
-        const storageOrder = new Uint32Array(data.numSplats);
-        reorderSplats(data, { boundsBlocks, storageOrder });
-        const sourceToStorage = invertSplatOrder(storageOrder);
+        reorderSplats(data, { boundsBlocks });
         const tree = {
           centers,
           radii,
           childStart,
           childCount,
-          sourceToStorage,
+          // The preparation worker takes ownership of its copy.
+          sourceToStorage: data.inputToStorage.slice(),
           boundsBlocks,
         };
         const palette =

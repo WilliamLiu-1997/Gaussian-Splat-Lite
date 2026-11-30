@@ -1,13 +1,6 @@
 import { formatBytes, showFileMeta } from "../shared/fileMeta.js";
+import { createLoadingProgress } from "../shared/loadingPanel.js";
 import { createPerformanceStats } from "../shared/performanceStats.js";
-
-// Approximate overall progress; reserve completion for model initialization.
-const LOADING_STAGE_RANGES = {
-  download: [0, 0.7],
-  postDecode: [0.7, 0.8],
-  optimize: [0.8, 0.99],
-  stream: [0, 1],
-};
 
 export function createViewerUI({
   document = globalThis.document,
@@ -30,10 +23,7 @@ export function createViewerUI({
   const loadingBackdrop = document.querySelector("#loading-backdrop");
   const loadingPanel = document.querySelector("#loading-panel");
   const loadingCancelButton = document.querySelector("#loading-cancel");
-  const loadingName = document.querySelector("#loading-name");
-  const loadingProgress = document.querySelector("#loading-progress");
-  const loadingProgressFill = document.querySelector("#loading-progress-fill");
-  const loadingDetail = document.querySelector("#loading-detail");
+  const loadingProgress = createLoadingProgress(document);
   const statusText = document.querySelector("#status-text");
   const fileMeta = document.querySelector("#file-meta");
   const fileStats = document.querySelector("#file-stats");
@@ -42,11 +32,9 @@ export function createViewerUI({
   const renderOptionsToggle = document.querySelector("#render-options-toggle");
   const renderOptionsPanel = document.querySelector("#render-options");
   const renderOptionsClose = document.querySelector("#render-options-close");
-  const performanceStats = document.querySelector("#performance-stats");
   const stats = createPerformanceStats(document);
 
   let hasModel = false;
-  let loadingRatio = 0;
   let toastFrame;
   let toastTimer;
   let toastHideTimer;
@@ -139,58 +127,15 @@ export function createViewerUI({
     loadingBackdrop.hidden = false;
     loadingPanel.hidden = false;
     syncBackgroundInteractivity();
-    loadingName.textContent = file.name;
     if (wasHidden) loadingCancelButton.focus();
-    updateLoadingProgress(loaded, total, stage);
-  }
-
-  function updateLoadingProgress(loaded, total, stage) {
-    if (stage === "download" && loaded === 0) loadingRatio = 0;
-    if (total > 0 && loaded >= 0) {
-      const ratio = Math.min(loaded / total, 1);
-      const [start, end] = LOADING_STAGE_RANGES[stage];
-      loadingRatio =
-        stage === "stream"
-          ? ratio
-          : Math.max(loadingRatio, start + ratio * (end - start));
-      const percent = Math.floor(loadingRatio * 100);
-      loadingProgress.setAttribute("aria-valuemin", "0");
-      loadingProgress.setAttribute("aria-valuemax", "100");
-      loadingProgress.setAttribute("aria-valuenow", String(percent));
-      if (stage === "download") {
-        loadingDetail.textContent =
-          ratio >= 1
-            ? `File received · ${percent}%`
-            : `${percent}% · ${formatBytes(loaded)} of ${formatBytes(total)}`;
-      } else {
-        const label =
-          stage === "stream"
-            ? "Loading current view"
-            : stage === "postDecode"
-              ? "Post-processing"
-              : "Optimizing";
-        loadingDetail.textContent = `${label} · ${percent}%`;
-      }
-    } else {
-      loadingProgress.removeAttribute("aria-valuenow");
-      loadingDetail.textContent =
-        loaded > 0
-          ? `Downloading… · ${formatBytes(loaded)} received`
-          : "Starting download…";
-    }
-    loadingProgress.classList.toggle(
-      "is-indeterminate",
-      total <= 0 && loadingRatio === 0,
-    );
-    loadingProgressFill.style.transform = `scaleX(${loadingRatio})`;
+    loadingProgress.setName(file.name);
+    loadingProgress.update(loaded, total, stage);
   }
 
   function clearLoading() {
-    loadingRatio = 0;
-    loadingProgress.classList.remove("is-indeterminate");
+    loadingProgress.reset();
     loadingBackdrop.hidden = true;
     loadingPanel.hidden = true;
-    loadingProgressFill.style.transform = "scaleX(0)";
     syncBackgroundInteractivity();
   }
 
@@ -257,9 +202,6 @@ export function createViewerUI({
     setDropOverlayVisible(visible) {
       dropOverlay.hidden = !visible;
     },
-    mountInspector(element) {
-      if (element) performanceStats.before(element);
-    },
     updateStats(time, rendered, stream) {
       if (!stats.update(time, rendered) || !stream) return;
       const streamStats = stream.stats;
@@ -270,7 +212,7 @@ export function createViewerUI({
           : `Loading current view ${percent}%`;
       fileStats.textContent = `${formatNumber.format(streamStats.visibleSplats)} visible splats · ${formatNumber.format(streamStats.visibleMeshes)} meshes · ${formatBytes(streamStats.residentCpuBytes)} CPU cached · ${formatBytes(streamStats.residentGpuBytes)} GPU cached · ${progress}`;
       if (!loadingPanel.hidden)
-        updateLoadingProgress(streamStats.loadProgress, 1, "stream");
+        loadingProgress.update(streamStats.loadProgress, 1, "stream");
     },
     dispose() {
       stats.dispose();

@@ -1,3 +1,4 @@
+import type { loadProceduralSplats } from "../loaders/loadProceduralSplats.js";
 import type {
   loadSplats,
   resolveAsset,
@@ -7,6 +8,7 @@ declare const rpcHandlers: {
   setSortCenterState: typeof setSortCenterState;
   sortCenters32: typeof sortCenters32;
   loadSplats: typeof loadSplats;
+  loadProceduralSplats: typeof loadProceduralSplats;
   resolveAsset: typeof resolveAsset;
   resolveFile: typeof resolveFile;
 };

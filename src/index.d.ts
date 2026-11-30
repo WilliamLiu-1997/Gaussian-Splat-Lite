@@ -1,7 +1,7 @@
-export type {
+export {
   SplatModifier,
-  SplatModifierOptions,
-  SplatModifierUniforms,
+  type SplatModifierOptions,
+  type SplatModifierUniforms,
 } from "./rendering/SplatModifier.js";
 export {
   Lcc2StreamScheduler,
@@ -53,6 +53,10 @@ export {
 export type { SogStreamSourceOptions } from "./loaders/stream/sog-stream/SogStreamScheduler.js";
 export type { SplatWorker } from "./runtime/SplatWorker.js";
 export { Splats, type SplatsOptions } from "./data/Splats.js";
+export {
+  ProceduralSplats,
+  type ProceduralSplatData,
+} from "./data/ProceduralSplats.js";
 export {
   postDecode,
   type SplatPostDecodeProgram,

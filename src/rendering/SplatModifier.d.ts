@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
 import type { Node } from "three/webgpu";
+import type { SplatModifierStack } from "./SplatModifierStack.js";
 import type { Uniforms } from "./uniforms.js";
 
 export type SplatModifierUniforms = Record<
@@ -45,8 +46,12 @@ export interface SplatModifierOptions<
     },
   ) => void;
 }
-export declare class SplatModifier {
-  constructor(options: SplatModifierOptions, onChange: () => void);
+/** Add it to a SplatMesh or a GaussianSplatRenderer. Holders share its uniforms. */
+export declare class SplatModifier<
+  U extends SplatModifierUniforms = SplatModifierUniforms,
+> {
+  constructor(options: SplatModifierOptions<U>);
+  readonly isSplatModifier: true;
   readonly version: number;
   readonly useSeed: boolean;
   /** @internal */ parameters(
@@ -55,20 +60,15 @@ export declare class SplatModifier {
   setUniform(name: string, value: unknown): void;
   /** Request a refresh after changing an external shader input. */
   invalidate(): void;
-  /** @internal */ resource<T extends { dispose(): void }>(
-    key: string,
-    create: () => T,
-  ): T;
-  /** @internal */ dispose(): void;
 }
 export declare function glslModifier(
   shader: string,
-  binding: SplatModifier | null,
+  binding: SplatModifierStack | null,
   stage: string,
   uniforms: Uniforms,
 ): string;
 export declare function nodeModifier(
-  binding: SplatModifier | null,
+  binding: SplatModifierStack | null,
   stage: string,
   language: "glsl" | "wgsl",
   uniforms: Uniforms,

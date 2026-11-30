@@ -40,18 +40,24 @@ export class SogRegionSplats extends IndexedSplats {
     this.boundsDirty = true;
     this.regionBounds = new Map();
   }
-  write(start, data) {
+  write(start, fileStart, data) {
     if (
       data.centerOnlyBoundingBox?.length !== 6 ||
       data.boundingBox?.length !== 6
     )
       throw new Error("SOG region bounds must contain six values");
-    this.writeRecords(start, data, sogBatchAllocationSize(data.numSplats));
+    this.writeRecords(
+      start,
+      fileStart,
+      data,
+      sogBatchAllocationSize(data.numSplats),
+    );
     this.regionBounds.set(start, {
       centers: data.centerOnlyBoundingBox.slice(),
       full: data.boundingBox.slice(),
     });
-    if (this.activeRanges.has(start)) this.boundsDirty = true;
+    if (this.activeRanges.has(start))
+      this.indicesDirty = this.boundsDirty = true;
   }
   setOpacity(start, count, opacity) {
     this.assertLive();
@@ -64,6 +70,7 @@ export class SogRegionSplats extends IndexedSplats {
       if (visible) this.activeRanges.set(start, count);
       else this.activeRanges.delete(start);
       this.numSplats += visible ? count : -count;
+      this.setIndexRanges([]);
       this.indicesDirty = true;
       this.boundsDirty = true;
     }
@@ -73,7 +80,7 @@ export class SogRegionSplats extends IndexedSplats {
   release(start) {
     this.assertLive();
     this.regionBounds.delete(start);
-    this.releaseSpatialBounds(start);
+    this.releaseChunk(start);
   }
   getBoundingBox(centersOnly = true, target = undefined) {
     this.assertLive();
@@ -99,7 +106,7 @@ export class SogRegionSplats extends IndexedSplats {
     // Each active region occupies one consecutive visible-index range.
     let visibleStart = 0;
     for (const [start, count] of this.activeRanges) {
-      const { bounds } = this.spatialChunks.get(start);
+      const { bounds } = this.chunks.get(start);
       query.forEachRange(bounds, count, (base, length) => {
         callback(visibleStart + base, length);
       });
@@ -108,6 +115,9 @@ export class SogRegionSplats extends IndexedSplats {
   }
   ensureIndices() {
     if (!this.indicesDirty) return;
+    this.setIndexRanges(
+      Array.from(this.activeRanges.keys(), (start) => this.chunks.get(start)),
+    );
     const indices = this.prepareIndices(this.numSplats);
     let target = 0;
     for (const [start, count] of this.activeRanges)

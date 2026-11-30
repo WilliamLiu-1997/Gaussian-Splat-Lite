@@ -7,7 +7,7 @@ import {
 import * as THREE from "three";
 import { Splats } from "../data/Splats.js";
 import { SplatRaycastQuery } from "../data/raycast.js";
-import { SplatModifier } from "../rendering/SplatModifier.js";
+import { SplatModifierStack } from "../rendering/SplatModifierStack.js";
 import * as wasm from "../runtime/wasm.js";
 import { SplatEdit, SplatEditSdf, SplatEdits } from "./SplatEdit.js";
 import { SplatEditBlind } from "./SplatEditBlind.js";
@@ -76,7 +76,7 @@ export class SplatMesh extends THREE.Object3D {
       throw new Error("maxSh must be an integer between 0 and 4");
     this.edits = null;
     this.sdfEdits = null;
-    this.meshModifier = null;
+    this.meshModifierStack = null;
     this.version = 0;
     this.sortVersion = 0;
     this.centerVersion = 0;
@@ -112,18 +112,34 @@ export class SplatMesh extends THREE.Object3D {
     this.onLoad = options.onLoad;
     void this.initialized;
   }
-  forEachSplat(callback) {
-    this.splats?.forEachSplat(callback);
+  forEachSplat(callback, step = 1) {
+    this.splats?.forEachSplat(callback, step);
   }
-  setMeshModifier(options) {
-    if (!options && !this.meshModifier) return null;
-    const next = options
-      ? new SplatModifier(options, () => this.meshModifierChanged())
-      : null;
-    this.meshModifier?.dispose();
-    this.meshModifier = next;
+  get meshModifiers() {
+    return [...(this.meshModifierStack?.items ?? [])];
+  }
+  addMeshModifier(modifier) {
+    this.setMeshModifierStack(
+      SplatModifierStack.add(this.meshModifierStack, modifier, () =>
+        this.meshModifierChanged(),
+      ),
+    );
+  }
+  removeMeshModifier(modifier) {
+    this.setMeshModifierStack(
+      SplatModifierStack.remove(this.meshModifierStack, modifier, () =>
+        this.meshModifierChanged(),
+      ),
+    );
+  }
+  clearMeshModifiers() {
+    this.setMeshModifierStack(null);
+  }
+  setMeshModifierStack(next) {
+    if (next === this.meshModifierStack) return;
+    this.meshModifierStack?.dispose();
+    this.meshModifierStack = next;
     this.meshModifierChanged();
-    return next;
   }
   meshModifierChanged() {
     this.updateVersion({ sort: false });
@@ -133,7 +149,8 @@ export class SplatMesh extends THREE.Object3D {
     });
   }
   dispose() {
-    this.meshModifier?.dispose();
+    this.meshModifierStack?.dispose();
+    this.meshModifierStack = null;
     super.dispose();
     this.sdfEdits?.dispose();
     this.sdfEdits = null;
@@ -337,7 +354,7 @@ export class SplatMesh extends THREE.Object3D {
           distance,
           point: ray.at(distance, new THREE.Vector3()),
           object: this,
-          index: splatIndex,
+          index: splats.getFileIndex(splatIndex),
         };
         intersects.push(hit);
       }

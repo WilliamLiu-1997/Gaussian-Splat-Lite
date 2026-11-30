@@ -1,4 +1,7 @@
 .blind-panel {
+  position: fixed;
+  top: calc(var(--example-inset) + 2.35rem + 6px);
+  left: var(--example-inset);
   z-index: 3;
   display: flex;
   width: min(22rem, calc(100vw - 1.5rem));
@@ -73,4 +76,18 @@
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
+}
+
+@media (max-width: 48rem) {
+  body:has(.options-panel:popover-open) {
+    --inspection-height: min(9rem, 25dvh);
+  }
+
+  .blind-panel {
+    max-height: var(--inspection-height, calc(100vh - 12rem));
+  }
+
+  body:has(.blind-panel:not([hidden])) .options-panel:popover-open {
+    top: calc(var(--example-inset) + 2.35rem + var(--inspection-height) + 6px);
+  }
 }

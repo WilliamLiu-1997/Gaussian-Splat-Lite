@@ -64,7 +64,7 @@ export class ProjectedSplats {
     // Mono and WebXR stereo stay compiled for our lifetime.
     this.slotSets = new Map();
     this.modifierSlots = new Map();
-    this.renderModifier = null;
+    this.renderModifierStack = null;
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -166,7 +166,7 @@ export class ProjectedSplats {
       });
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
-  createSlot(eyeCount, meshModifier, renderModifier) {
+  createSlot(eyeCount, meshModifierStack, renderModifierStack) {
     const uniforms = {
       ...this.state,
       ...makeGenerateUniforms(),
@@ -185,8 +185,8 @@ export class ProjectedSplats {
       node: createProjectionKernel({
         uniforms,
         eyeCount,
-        meshModifier,
-        renderModifier,
+        meshModifierStack,
+        renderModifierStack,
         keys,
         seeds,
         sortValues,
@@ -266,7 +266,7 @@ export class ProjectedSplats {
       const batch = this.getSlots(views);
       const keep = new Set();
       for (const [index, { node }] of accumulator.mapping.entries()) {
-        const key = node.meshModifier ?? batch[index % batch.length];
+        const key = node.meshModifierStack ?? batch[index % batch.length];
         if (this.modifierSlots.get(key)?.eyes === views) keep.add(key);
       }
       this.clearModifierSlots(keep);
@@ -480,8 +480,8 @@ export class ProjectedSplats {
     inputs[length++] = uniforms.blurAmount.value;
     inputs[length++] = uniforms.clipXY.value;
     inputs[length++] = uniforms.focalAdjustment.value;
-    inputs[length++] = this.renderModifier;
-    inputs[length++] = this.renderModifier?.version;
+    inputs[length++] = this.renderModifierStack;
+    inputs[length++] = this.renderModifierStack?.version;
     for (const { node } of accumulator.mapping) {
       inputs[length++] = node.layers.mask;
     }
@@ -568,9 +568,9 @@ export class ProjectedSplats {
         slotCount = 0;
       }
       let slot = slots[slotCount++];
-      if (drawn && (node.meshModifier || this.renderModifier)) {
+      if (drawn && (node.meshModifierStack || this.renderModifierStack)) {
         // Global-only draws share the normal batch width, including across streamed meshes.
-        const key = node.meshModifier ?? slot;
+        const key = node.meshModifierStack ?? slot;
         let entry = this.modifierSlots.get(key);
         if (entry?.eyes !== views.length) {
           if (entry) this.releaseModifierSlot(key);
@@ -578,8 +578,8 @@ export class ProjectedSplats {
             eyes: views.length,
             slot: this.createSlot(
               views.length,
-              node.meshModifier,
-              this.renderModifier,
+              node.meshModifierStack,
+              this.renderModifierStack,
             ),
           };
           this.modifierSlots.set(key, entry);

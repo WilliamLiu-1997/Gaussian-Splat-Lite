@@ -2,12 +2,11 @@ import { morton_reorder } from "gaussian-splat-rs";
 import { SPLAT_BOUNDS_BLOCK_SIZE } from "../data/defines.js";
 import { SH_KEYS } from "../data/splatData.js";
 import { wasmCall } from "../runtime/wasmCall.js";
-/** Reorder packed attributes and bounds, optionally writing the storage permutation. */
-export function reorderSplats(
-  data,
-  { boundsBlocks, storageOrder, onProgress } = {},
-) {
+/** Keep both directions of the record permutation when preparing Morton storage. */
+export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
   const { numSplats, splatArrays, sortCenters } = data;
+  const storageOrder = new Uint32Array(numSplats);
+  const inputToStorage = new Uint32Array(numSplats);
   const centerBounds = new Float32Array(6);
   const bounds = new Float32Array(6);
   const spatialBounds = new Float32Array(
@@ -39,8 +38,11 @@ export function reorderSplats(
         ...(data.extra.blind ?? []).map(({ data }) => data),
       ].filter(Boolean),
       onProgress,
+      inputToStorage,
     ),
   );
+  data.storageOrder = storageOrder;
+  data.inputToStorage = inputToStorage;
   data.centerOnlyBoundingBox = centerBounds;
   data.boundingBox = bounds;
   data.spatialBounds = spatialBounds;
@@ -51,7 +53,7 @@ export function restoreSplatOrder(data) {
   data.sortCenters = undefined;
   data.spatialBounds = undefined;
   if (!storageOrder) return;
-  const order = invertSplatOrder(storageOrder.subarray(0, numSplats));
+  const order = data.inputToStorage;
   const [splat0, splat1] = splatArrays;
   const scratch = new Uint32Array(numSplats * 4);
   const permute = (array, stride = 4) => {
@@ -71,15 +73,5 @@ export function restoreSplatOrder(data) {
   if (data.extra.shLabels) permute(data.extra.shLabels, 1);
   for (const { data: array } of data.extra.blind ?? []) permute(array, 1);
   data.storageOrder = undefined;
-}
-/** Original index to storage index; chunk ranges require a complete permutation. */
-export function invertSplatOrder(order) {
-  const inverse = new Uint32Array(order.length).fill(0xffffffff);
-  for (let i = 0; i < order.length; i++) {
-    const source = order[i];
-    if (source >= order.length || inverse[source] !== 0xffffffff)
-      throw new Error("Storage order must form a complete chunk permutation");
-    inverse[source] = i;
-  }
-  return inverse;
+  data.inputToStorage = undefined;
 }

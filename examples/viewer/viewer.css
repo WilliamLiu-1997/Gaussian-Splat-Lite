@@ -3,6 +3,7 @@
 @import "../shared/toolbarControls.css";
 @import "../shared/viewerInspector.css";
 @import "../shared/renderOptions.css";
+@import "../shared/loadingPanel.css";
 
 * {
   box-sizing: border-box;
@@ -478,122 +479,6 @@ button {
   font-size: 0.61rem;
 }
 
-.loading-backdrop {
-  position: fixed;
-  z-index: 16;
-  inset: 0;
-  background: rgb(7 9 13 / 32%);
-  backdrop-filter: blur(6px) saturate(72%);
-  -webkit-backdrop-filter: blur(12px) saturate(72%);
-}
-
-.loading-panel {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 17;
-  width: min(27rem, calc(100vw - 2rem));
-  padding: 1.1rem 1.15rem;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0.85rem;
-  background: rgb(14 17 23 / 88%);
-  box-shadow: 0 24px 80px rgb(0 0 0 / 42%);
-  transform: translate(-50%, -50%);
-  backdrop-filter: blur(22px);
-}
-
-.loading-header {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 0.85rem;
-}
-
-.loading-cancel {
-  position: relative;
-  width: 1.35rem;
-  height: 1.35rem;
-  flex: 0 0 auto;
-  border-radius: 0.38rem;
-}
-
-.loading-cancel::before {
-  position: absolute;
-  inset: -0.25rem;
-  content: "";
-}
-
-.loading-cancel svg {
-  width: 0.65rem;
-  height: 0.65rem;
-}
-
-.loading-copy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.loading-copy span {
-  color: #8f96a2;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.loading-copy strong {
-  overflow: hidden;
-  font-size: 0.82rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.progress-track {
-  position: relative;
-  height: 0.24rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 9%);
-}
-
-.progress-track span {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #7896ff, #cfff58);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-
-.progress-track.is-indeterminate {
-  background: linear-gradient(
-    90deg,
-    rgb(255 255 255 / 7%) 0%,
-    rgb(120 150 255 / 18%) 35%,
-    rgb(207 255 88 / 24%) 50%,
-    rgb(120 150 255 / 18%) 65%,
-    rgb(255 255 255 / 7%) 100%
-  );
-  background-size: 220% 100%;
-  animation: progress-scan 1.2s ease-in-out infinite;
-}
-
-.progress-track.is-indeterminate span {
-  opacity: 0;
-}
-
-.loading-detail {
-  display: block;
-  margin-top: 0.65rem;
-  color: #777f8c;
-  font-size: 0.68rem;
-}
-
 .model-controls {
   position: absolute;
   top: calc(100% + 0.45rem);
@@ -749,16 +634,6 @@ button {
   transform: translateY(0);
 }
 
-@keyframes progress-scan {
-  0% {
-    background-position: 120% 0;
-  }
-
-  100% {
-    background-position: -120% 0;
-  }
-}
-
 @media (max-width: 900px) {
   .toolbar {
     gap: 0.75rem;
@@ -890,10 +765,5 @@ button {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-  }
-
-  .progress-track.is-indeterminate {
-    animation: none !important;
-    background-position: center;
   }
 }

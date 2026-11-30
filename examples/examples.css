@@ -29,7 +29,7 @@ body {
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 282px;
+  width: 260px;
   background: var(--viewer-panel);
 }
 
@@ -74,8 +74,14 @@ h1 {
 }
 
 #example-list {
+  display: grid;
   flex: 1;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 12px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4f5662 transparent;
   padding: 8px;
 }
 
@@ -89,20 +95,27 @@ h1 {
 }
 
 #example-list a {
-  min-height: 41px;
-  padding: 4px 8px;
+  display: block;
+  overflow: hidden;
   border-radius: 7px;
+  background: rgb(255 255 255 / 5%);
   font-weight: 500;
 }
 
 #example-list img {
-  width: 44px;
-  height: 33px;
-  border-radius: 5px;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
 }
 
-.sidebar a:hover,
+#example-list span {
+  display: block;
+  padding: 8px 12px;
+}
+
+#example-list a:hover,
+.viewer-link:hover,
 #sidebar-toggle:hover {
   background: var(--viewer-hover);
   color: #fff;
@@ -114,7 +127,7 @@ h1 {
   font-weight: 600;
 }
 
-#example-list a[aria-current="page"] img {
+.collapsed #example-list a[aria-current="page"] img {
   outline: 1px solid var(--viewer-accent);
   outline-offset: -1px;
 }
@@ -159,12 +172,11 @@ h1 {
 }
 
 .collapsed #example-list {
+  gap: 0;
   padding: 0 2px 3px;
 }
 
 .collapsed #example-list a {
-  min-height: 0;
-  justify-content: center;
   padding: 3px 2px;
   background: transparent;
 }
@@ -183,8 +195,13 @@ h1 {
 
 .collapsed #example-list span {
   overflow: hidden;
+  padding: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.collapsed #example-list img {
+  border-radius: 5px;
 }
 
 .collapsed #sidebar-toggle svg {

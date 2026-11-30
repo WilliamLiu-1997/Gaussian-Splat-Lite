@@ -1,34 +1,22 @@
-import { SplatFileType, SplatMesh } from "gaussian-splat-lite";
+import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
-import { showFileMeta } from "../../shared/fileMeta.js";
+import { bindBackendSelect } from "../../shared/backendSelect.js";
+import { replaceRenderer } from "../../shared/exampleRenderer.js";
+import { mountExampleShell } from "../../shared/exampleShell.js";
 import { frameBounds } from "../../shared/frameBounds.js";
-import { createPerformanceStats } from "../../shared/performanceStats.js";
-import { ViewerInspector } from "../../shared/viewerInspector.js";
+import { junkShop as file } from "../../shared/models.js";
 import { createBlindObjectColors } from "./blindObjectColors.js";
 import { createObjectInspection } from "./objectInspection.js";
-import { createRenderer } from "./renderer.js";
 
-const file = {
-  name: "JunkShop-SH3.sog",
-  size: 16245327,
-  url: new URL("../../JunkShop-SH3.sog", import.meta.url).href,
-};
-
-const viewport = document.querySelector("#viewport");
-const toolbar = document.querySelector(".toolbar-actions");
-const controlsPanel = document.querySelector("#controls-panel");
-const controlsToggle = document.querySelector("#controls-toggle");
-const controlsClose = document.querySelector("#controls-close");
-const controlsReset = document.querySelector("#controls-reset");
-const backend = document.querySelector("#backend");
-const message = document.querySelector("#backend-message");
-const loading = document.querySelector("#loading");
-const loadingLabel = document.querySelector("#loading-label");
-const progress = loading.querySelector("progress");
+const shell = mountExampleShell({
+  title: "Blind Data",
+  viewportLabel: "Interactive model",
+  info: "Hover to see a splat’s object and part IDs. Click or tap to pin the selection.",
+  summary: "Choose a renderer and toggle object colors.",
+});
+const { viewport, toolbar, controlsPanel, stats } = shell;
+const selectBackend = bindBackendSelect(setBackend);
 const objectColors = document.querySelector("#object-colors");
-
-const resetViewButton = document.querySelector("#reset-view");
-const stats = createPerformanceStats(document);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45);
@@ -38,10 +26,9 @@ let model;
 let inspection;
 let colorEdit;
 let disposed = false;
-let dirty = true;
 
 function requestRender() {
-  dirty = true;
+  active?.requestFrame();
   inspection?.invalidate();
 }
 
@@ -52,56 +39,28 @@ function render(time) {
 }
 
 function drawFrame(time = performance.now()) {
-  if (!dirty || !active.frameGate.isReady(drawFrame)) {
+  if (!active.canDraw(drawFrame)) {
     stats.update(time, false);
     return;
   }
-  dirty = false;
   active.draw();
-  active.frameGate.submitted();
   stats.update(time, true);
 }
 
-function resize() {
-  const { clientWidth, clientHeight } = viewport;
-  active.renderer.setSize(clientWidth, clientHeight, false);
-  camera.aspect = clientWidth / Math.max(1, clientHeight);
-  camera.updateProjectionMatrix();
-  requestRender();
-}
-
 async function setBackend(value) {
-  controlsReset.disabled = true;
-  backend.disabled = true;
-  const next = await createRenderer(value, scene, camera, requestRender);
-  if (disposed) {
-    next.dispose();
-    return;
-  }
-  if (active) next.controls.minDistance = active.controls.minDistance;
-  const retired = active?.dispose();
-  active = next;
-  THREE.ColorManagement.workingColorSpace = active.renderer.isWebGPURenderer
-    ? THREE.SRGBColorSpace
-    : THREE.LinearSRGBColorSpace;
-  active.renderer.outputColorSpace = THREE.SRGBColorSpace;
-  viewport.append(active.renderer.domElement);
-  scene.add(active.splats);
-  resize();
-  // The previous Inspector releases its console hook during renderer disposal.
-  await retired;
-  if (disposed) return;
-  if (active.renderer.isWebGPURenderer) {
-    const inspector = new ViewerInspector();
-    toolbar.prepend(inspector.domElement);
-    active.renderer.inspector = inspector;
-  }
-  active.renderer.setAnimationLoop(render);
-  backend.value = active.backend;
-  backend.disabled = false;
-  controlsReset.disabled = false;
-  message.textContent = "WebGPU is unavailable. Using the WebGL2 fallback.";
-  message.hidden = value === active.backend;
+  const next = await replaceRenderer(active, value, {
+    scene,
+    camera,
+    viewport,
+    toolbar,
+    onDirty: requestRender,
+    isDisposed: () => disposed,
+    prepare: (next) => next.renderer.setAnimationLoop(render),
+    activate(next) {
+      active = next;
+    },
+  });
+  return next?.backend;
 }
 
 function resetView() {
@@ -117,17 +76,14 @@ async function loadModel() {
   model = new SplatMesh({
     url: file.url,
     fileName: file.name,
-    fileType: SplatFileType.SOG,
+    fileType: file.fileType,
     blindData: true,
-    onProgress({ loaded, total }) {
-      if (total > 0) progress.value = loaded / total;
-      else progress.removeAttribute("value");
-    },
+    onProgress: shell.loadProgress(file),
   });
   await model.initialized;
   if (disposed) return;
 
-  model.rotation.x = Math.PI;
+  model.rotation.x = file.rotationX;
   model.updateMatrixWorld(true);
   resetView();
 
@@ -142,18 +98,8 @@ async function loadModel() {
     viewport,
     requestRender,
   });
-  loading.hidden = true;
-  resetViewButton.hidden = false;
-  controlsToggle.disabled = false;
-  showFileMeta(document.querySelector("#file-meta"), file, model.numSplats);
+  shell.showReady(file, model.numSplats);
   requestRender();
-}
-
-function setControlsOpen(open) {
-  controlsPanel.hidden = !open;
-  controlsToggle.setAttribute("aria-expanded", String(open));
-  if (open) controlsClose.focus();
-  else controlsToggle.focus();
 }
 
 function setObjectColors(enabled) {
@@ -163,54 +109,16 @@ function setObjectColors(enabled) {
   requestRender();
 }
 
-async function changeBackend(value) {
-  try {
-    await setBackend(value);
-  } catch (error) {
-    backend.value = active.backend;
-    backend.disabled = false;
-    controlsReset.disabled = false;
-    message.textContent = error.message;
-    message.hidden = false;
-  }
-}
-
-resetViewButton.addEventListener("click", resetView);
-controlsToggle.addEventListener("click", () =>
-  setControlsOpen(controlsPanel.hidden),
-);
-controlsClose.addEventListener("click", () => setControlsOpen(false));
-window.addEventListener("keydown", (event) => {
-  if (
-    event.key === "Escape" &&
-    !event.defaultPrevented &&
-    !controlsPanel.hidden
-  ) {
-    setControlsOpen(false);
-  }
-});
-document.addEventListener("pointerdown", (event) => {
-  if (
-    !controlsPanel.hidden &&
-    !controlsPanel.contains(event.target) &&
-    !controlsToggle.contains(event.target)
-  ) {
-    setControlsOpen(false);
-  }
-});
-controlsReset.addEventListener("click", () => {
+shell.resetViewButton.addEventListener("click", resetView);
+shell.controlsReset.addEventListener("click", () => {
   setObjectColors(false);
-  if (active.backend !== "webgpu") void changeBackend("webgpu");
+  void selectBackend("webgpu");
 });
 objectColors.addEventListener("change", () =>
   setObjectColors(objectColors.checked),
 );
-backend.addEventListener("change", () => void changeBackend(backend.value));
-document
-  .querySelector("#retry")
-  .addEventListener("click", () => location.reload());
 window.addEventListener("resize", () => {
-  if (active) resize();
+  active?.resize(viewport);
 });
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
@@ -222,11 +130,9 @@ window.addEventListener("pagehide", (event) => {
 });
 
 try {
-  loadingLabel.textContent = `Loading ${file.name}`;
-  await setBackend("webgpu");
+  shell.showLoading(file);
+  await selectBackend("webgpu");
   if (!disposed) await loadModel();
 } catch (error) {
-  loadingLabel.textContent = error.message;
-  progress.hidden = true;
-  document.querySelector("#retry").hidden = false;
+  shell.showError(error);
 }

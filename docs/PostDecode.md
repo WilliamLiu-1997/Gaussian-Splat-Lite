@@ -27,7 +27,7 @@ Your callback runs once, right away, to record the calculation; it does not run 
 - Build the calculation with the `op` functions. A JavaScript `if` or `+` cannot see individual Splats.
 - Mistakes in the calculation throw immediately from `define()`, not later during loading.
 
-A transform never adds, removes, or reorders Splats. The [reordering done by loading](Splats.md#data-rules) happens afterwards.
+A transform never adds, removes, or reorders Splats, and each Splat keeps its [index](Splats.md#indices) in the file.
 
 To change a model after it has loaded, use [SplatMesh properties](SplatMesh.md#properties) or [SDF edits](SplatEdit.md) instead.
 

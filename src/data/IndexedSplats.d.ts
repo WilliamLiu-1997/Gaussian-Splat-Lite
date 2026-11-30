@@ -11,6 +11,15 @@ import type { PendingUploads } from "./pendingUploads.js";
 import type { ShPalette } from "./shPalette.js";
 import type { decodeSplat } from "./unpack.js";
 
+type IndexRange = {
+  start: number;
+  fileStart: number;
+  count: number;
+  storageOrder: Uint32Array;
+  inputToStorage: Uint32Array;
+  bounds: Float32Array;
+  bytes: number;
+};
 type IndexedSplatsOptions =
   | {
       capacity: number;
@@ -36,7 +45,7 @@ type DecodedSplat = ReturnType<typeof decodeSplat> & {
 type DecodedSplatWithSh = DecodedSplat & {
   sh: THREE.Color[];
 };
-/** Fixed packed storage with one visible-index contract for rendering and CPU reads.
+/** Fixed packed storage with file-indexed reads over the current selection.
  * Fades affect display only: records returned to picking retain their source opacity. */
 export declare abstract class IndexedSplats extends Splats {
   readonly layerSize: number;
@@ -53,17 +62,18 @@ export declare abstract class IndexedSplats extends Splats {
   private disposed;
   /** Owner's pending-upload queue; written layers wait there for the renderer. */
   uploadQueue?: PendingUploads;
-  protected readonly spatialChunks: Map<
-    number,
-    { count: number; bounds: Float32Array }
-  >;
-  private spatialBoundsBytes;
+  protected readonly chunks: Map<number, IndexRange>;
+  protected chunkBytes: number;
+  private fileRanges;
+  private storageRanges;
+  private lastRange?;
+  protected setIndexRanges(ranges: IndexRange[]): void;
   private storage?;
   constructor(options: IndexedSplatsOptions);
   /** Create one packed texture from its array, which may come from a worker. */
   allocateTexture(array: Uint32Array): THREE.DataArrayTexture;
   protected assertLive(): void;
-  initialize(options?: SplatsOptions): Promise<Splats>;
+  initialize(options?: SplatsOptions): Promise<this>;
   /** Range-based sources can materialize their visible map lazily. */
   protected ensureIndices(): void;
   /** Reserve index storage and mark it for upload; fill the first count entries synchronously. */
@@ -74,6 +84,7 @@ export declare abstract class IndexedSplats extends Splats {
   /** Copies packed records. Input buffers remain caller-owned for both formats. */
   protected writeRecords(
     start: number,
+    fileStart: number,
     data: ReorderedSplatResult,
     allocation: number,
     numSh?: number,
@@ -84,45 +95,44 @@ export declare abstract class IndexedSplats extends Splats {
   getUploadBytes(firstLayer: number, lastLayer: number): number;
   /** Upload written layers now, including storage not yet in the scene. */
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
-  private getStorageIndex;
+  protected getStorageIndex(index: number): number | undefined;
   private checkVisibleRange;
   getNumSh(): 0 | 1 | 2 | 3 | 4;
   /** Estimated GPU storage for packed records, render indices and opacity tables. */
   get textureByteLength(): number;
   getByteLength(): number;
-  private center;
-  copySortCenters(
+  protected copySortCenters(
     target: Float32Array,
     targetStart: number,
     count: number,
   ): void;
-  protected releaseSpatialBounds(start: number): void;
-  copySplatRecords(
+  protected releaseChunk(start: number): void;
+  protected copySplatRecords(
     firstTarget: Uint32Array,
     secondTarget: Uint32Array,
     sourceStart: number,
     count: number,
   ): void;
-  getSplat(index: number): DecodedSplatWithSh;
+  getSplat(index: number): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: true | undefined,
     includeBlind?: boolean,
-  ): DecodedSplatWithSh;
+  ): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: false,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   getSplat(
     index: number,
     includeSh: boolean | undefined,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
-  forEachSplat(callback: Parameters<Splats["forEachSplat"]>[0]): void;
+  forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
   takeData(): SplatResult;
   setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
   dispose(): void;

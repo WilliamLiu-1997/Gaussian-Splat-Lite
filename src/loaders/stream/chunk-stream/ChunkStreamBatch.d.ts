@@ -5,8 +5,8 @@ import { SplatMesh } from "../../../scene/SplatMesh.js";
 
 /** Regions share one source, one scene node and one accumulator generation call. */
 export declare class ChunkStreamBatch extends SplatMesh {
-  private readonly group;
-  private readonly onEmpty;
+  private group?;
+  private onEmpty?;
   private readonly source;
   private readonly slots;
   constructor(
@@ -15,7 +15,12 @@ export declare class ChunkStreamBatch extends SplatMesh {
       onEmpty: () => void;
     },
   );
-  writeRegion(start: number, data: ReorderedSplatResult): void;
+  writeRegion(
+    start: number,
+    fileStart: number,
+    data: ReorderedSplatResult,
+  ): void;
   setRegionOpacity(start: number, opacity: number): void;
   releaseRegion(start: number): void;
+  dispose(): void;
 }

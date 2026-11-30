@@ -45,40 +45,59 @@ function getWorkerReuseIndex(workers) {
   }
   return selectedIndex;
 }
+// Remove cancelled waiters immediately so queued jobs release their input buffers.
+function waitInQueue(queue, signal) {
+  return new Promise((resolve, reject) => {
+    const wake = (value) => {
+      signal?.removeEventListener("abort", cancel);
+      resolve(value);
+    };
+    const cancel = () => {
+      queue.splice(queue.indexOf(wake), 1);
+      reject(signal.reason);
+    };
+    queue.push(wake);
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
 class SplatWorkerPool {
   constructor(maxWorkers = 4) {
     this.maxWorkers = maxWorkers;
-    this.heavyJobs = Promise.resolve();
+    this.heavyBusy = false;
+    this.heavyQueue = [];
     this.numWorkers = 0;
     this.freelist = [];
     this.idleWorkerTimeouts = new Map();
     this.queue = [];
   }
-  async withWorker(callback, memoryHeavy = false, signal = undefined) {
+  withWorker(callback, memoryHeavy = false, signal = undefined) {
+    return abortable(this.run(callback, memoryHeavy, signal), signal);
+  }
+  async run(callback, memoryHeavy, signal) {
     signal?.throwIfAborted();
     if (memoryHeavy) {
-      const next = this.heavyJobs.then(() =>
-        this.withWorker(callback, false, signal),
-      );
-      this.heavyJobs = next.then(
-        () => {},
-        () => {},
-      );
-      return abortable(next, signal);
+      if (this.heavyBusy) await waitInQueue(this.heavyQueue, signal);
+      this.heavyBusy = true;
     }
-    return abortable(
-      this.allocWorker().then(async (worker) => {
-        try {
-          signal?.throwIfAborted();
-          return await callback(worker);
-        } finally {
-          this.freeWorker(worker);
-        }
-      }),
-      signal,
-    );
+    try {
+      const worker = await this.allocWorker(signal);
+      try {
+        signal?.throwIfAborted();
+        return await callback(worker);
+      } finally {
+        this.freeWorker(worker);
+      }
+    } finally {
+      if (memoryHeavy) {
+        const next = this.heavyQueue.shift();
+        if (next) next();
+        else this.heavyBusy = false;
+      }
+    }
   }
-  async allocWorker() {
+  async allocWorker(signal) {
+    signal?.throwIfAborted();
     for (let index = this.freelist.length - 1; index >= 0; index--) {
       const worker = this.freelist[index];
       if (!worker.disposed) continue;
@@ -99,9 +118,7 @@ class SplatWorkerPool {
       this.numWorkers += 1;
       return worker;
     }
-    return new Promise((resolve) => {
-      this.queue.push(resolve);
-    });
+    return waitInQueue(this.queue, signal);
   }
   freeWorker(worker) {
     if (worker.disposed) {

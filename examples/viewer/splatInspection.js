@@ -1,4 +1,4 @@
-import { createBlindHover } from "./blindHover.js";
+import { createBlindHover } from "../shared/blindHover.js";
 import { createJsonTree } from "./jsonTree.js";
 
 export function createSplatInspection(context) {

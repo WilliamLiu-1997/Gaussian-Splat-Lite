@@ -753,7 +753,7 @@ export class ChunkStreamScheduler {
         chunk.batch = batch;
         this.activeChunks.add(chunk);
       }
-      batch.writeRegion(start, data);
+      batch.writeRegion(start, range.offset, data);
       written++;
       region.pending = undefined;
       region.current = { batch, start, range, opacity: 0 };
@@ -779,7 +779,8 @@ export class ChunkStreamScheduler {
       const pending = {
         range,
         chunk,
-        bytes: bytes + range.count * (source.info.blindTextureCount ?? 0) * 4,
+        bytes:
+          bytes + range.count * (2 + (source.info.blindTextureCount ?? 0)) * 4,
       };
       region.pending = pending;
       const batch = batches.get(chunk) ?? { source, regions: [] };

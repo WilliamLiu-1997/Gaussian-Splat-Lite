@@ -169,6 +169,7 @@ pub fn morton_reorder(
     spatial_bounds: Float32Array,
     scalar_arrays: Array,
     progress: Option<Function>,
+    input_to_storage: Option<Uint32Array>,
 ) -> Result<(), JsValue> {
     let words = count
         .checked_mul(4)
@@ -204,6 +205,9 @@ pub fn morton_reorder(
             .as_ref()
             .is_some_and(|array| array.length() < count * 3)
         || scalar_arrays.iter().any(|array| array.length() < count)
+        || input_to_storage
+            .as_ref()
+            .is_some_and(|array| array.length() != count)
         || storage_order
             .as_ref()
             .is_some_and(|array| array.length() < count)
@@ -323,6 +327,13 @@ pub fn morton_reorder(
         labels.copy_from(&scratch[..size]);
         completed += work_count;
         report_progress(progress, completed, total)?;
+    }
+    if let Some(inverse) = input_to_storage {
+        let indices = &mut scratch[..count as usize];
+        for (storage, &input) in order.iter().enumerate() {
+            indices[input as usize] = storage as u32;
+        }
+        inverse.copy_from(indices);
     }
     if let Some(storage_order) = storage_order {
         storage_order.subarray(0, count).copy_from(&order);

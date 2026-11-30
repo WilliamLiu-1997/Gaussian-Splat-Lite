@@ -6,11 +6,8 @@ import type {
   SplatProgressEvent,
 } from "../loaders/loadTypes.js";
 import type { SplatPostDecodeProgram } from "../loaders/postDecode/program.js";
-import type {
-  SplatModifier,
-  SplatModifierOptions,
-  SplatModifierUniforms,
-} from "../rendering/SplatModifier.js";
+import type { SplatModifier } from "../rendering/SplatModifier.js";
+import type { SplatModifierStack } from "../rendering/SplatModifierStack.js";
 import type { SplatEdit, SplatEdits } from "./SplatEdit.js";
 import type { SplatEditBlind } from "./SplatEditBlind.js";
 export type SplatMeshOptions = {
@@ -46,7 +43,7 @@ export type SplatMeshFrameContext = {
   shrinkResources?: boolean;
 };
 export type SplatIntersection = THREE.Intersection<SplatMesh> & {
-  /** Current readable index in this mesh's Splats. */
+  /** Original record index in the hit file or procedural input. */
   index: number;
 };
 /** A scene object backed by a fixed encoded splat source and RGBA edits. */
@@ -81,25 +78,18 @@ export declare class SplatMesh extends THREE.Object3D {
   private lastRecolor;
   private sdfCoordinateOrigin;
   constructor(options?: SplatMeshOptions);
-  forEachSplat(
-    callback: (
-      index: number,
-      center: THREE.Vector3,
-      scales: THREE.Vector3,
-      quaternion: THREE.Quaternion,
-      opacity: number,
-      color: THREE.Color,
-    ) => void,
-  ): void;
-  readonly meshModifier: SplatModifier | null;
+  forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
+  /** @internal Ordered shader bindings. */
+  readonly meshModifierStack: SplatModifierStack | null;
+  /** A copy of this mesh's modifiers, in the order they run. */
+  readonly meshModifiers: SplatModifier[];
   private meshModifierChanged;
-  setMeshModifier<U extends SplatModifierUniforms>(
-    options: SplatModifierOptions<U>,
-  ): SplatModifier;
-  setMeshModifier(options: null): null;
-  setMeshModifier<U extends SplatModifierUniforms>(
-    options: SplatModifierOptions<U> | null,
-  ): SplatModifier | null;
+  private setMeshModifierStack;
+  /** Does nothing for a modifier that is already on this mesh. */
+  addMeshModifier(modifier: SplatModifier): void;
+  /** Does nothing for a modifier that is not on this mesh. */
+  removeMeshModifier(modifier: SplatModifier): void;
+  clearMeshModifiers(): void;
   dispose(): void;
   /** Copy cached local bounds; false includes scale/rotation and shape at source alpha 0.01. */
   getBoundingBox(centersOnly?: boolean, target?: THREE.Box3): THREE.Box3;

@@ -25,7 +25,7 @@ await splat.initialized;
 
 `file` accepts a `File` or `Blob`. For data already in memory, use `fileBytes`. The format is detected from the file name; pass `fileName` or [`fileType`](SplatFileType.md) when there is no name to go by.
 
-Splats are reordered while loading, so their indices differ from the order in the file; see [data rules](Splats.md#data-rules).
+Each Splat keeps the index it has in the file; see [indices](Splats.md#indices). To build a model from your own arrays instead of a file, use [ProceduralSplats](ProceduralSplats.md).
 
 For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [SogStreamScheduler](SogStreamScheduler.md), or [Lcc2StreamScheduler](Lcc2StreamScheduler.md).
 
@@ -81,7 +81,9 @@ mesh.forEachSplat((index, center, scales, quaternion, opacity, color) => {});
 mesh.dispose();
 ```
 
-Use `mesh.setMeshModifier(options)` to apply a [shader modifier](SplatModifiers.md) to this model. Pass `null` to remove it.
+`forEachSplat()` takes an optional second argument: `mesh.forEachSplat(callback, 10)` visits every tenth Splat. The `index` passed to the callback is the Splat's [index](Splats.md#indices) in the file.
+
+`mesh.addMeshModifier(modifier)` adds a [shader modifier](SplatModifiers.md) that moves, resizes, or recolors this model's Splats. Modifiers run in the order added. `mesh.removeMeshModifier(modifier)` removes one, `mesh.clearMeshModifiers()` removes them all, and `mesh.meshModifiers` lists those currently on the mesh.
 
 ### Bounding box
 
@@ -131,9 +133,10 @@ if (intersections.length > 0) {
 ```
 
 - The model needs `raycastable: true`, the default. Picking may return nothing while the model is still being set up.
-- Each hit contains `distance`, `point`, `object`, and `index` (`SplatIntersection` in TypeScript). Read the hit Splat with `hit.object.splats.getSplat(hit.index)`. To read its decoded Blind fields without SH, use `hit.object.splats.getSplat(hit.index, false, true).blind`.
+- Each hit contains `distance`, `point`, `object`, and `index` (`SplatIntersection` in TypeScript). `index` is the Splat's [index](Splats.md#indices) in its file. Read the hit Splat with `hit.object.splats.getSplat(hit.index)`. To read its decoded Blind fields without SH, use `hit.object.splats.getSplat(hit.index, false, true)?.blind`.
 - Values of `minRaycastOpacity` below `0.01` have limited effect: areas that transparent may not be pickable.
-- Streamed models can be picked. Hits ignore their display fades. An `index` belongs to the hit object's current data and can change as the shown detail changes; read the Splat before the streaming selection updates.
+- Streamed models can be picked. Hits ignore their display fades. A hit keeps the same `index` when the detail changes, but `getSplat()` returns `undefined` once that Splat is no longer shown, so check the result.
+- Hits use the Splats' original positions, also when a [shader modifier](SplatModifiers.md) moves them.
 
 ## Scene integration
 

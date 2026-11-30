@@ -37,7 +37,7 @@ To display a streamed scene:
 3. Add each input with `streaming.addSource(options)`.
 4. Call `streaming.update()` before every render.
 
-Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only. Read a hit with `hit.object.splats.getSplat(hit.index)` before the streaming selection updates.
+Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only. Read a hit with `hit.object.splats.getSplat(hit.index)`. The [index](Splats.md#indices) is the Splat's position in the chunk file that `hit.object` shows, and stays the same when the detail changes. `getSplat()` returns `undefined` once that Splat is no longer shown.
 
 Use a scene-level [SplatEditBlind](SplatEditBlind.md) edit to select SOG v3 Blind fields throughout the streamed scene. Set `blindData: false` if you do not need them, to reduce memory use.
 

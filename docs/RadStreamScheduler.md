@@ -162,14 +162,14 @@ New data reaches the screen only when you render, so keep rendering while waitin
 
 ### Picking
 
-Hits from a streamed scene refer to the detail that is currently shown. Read the hit Splat before the streaming selection updates, since its index can change:
+`hit.index` is the Splat's [index](Splats.md#indices) in the whole RAD model, and stays the same when the detail changes. You can keep a hit and read its Splat later, for as long as that Splat is shown. `getSplat()` returns `undefined` once it is no longer shown or its input has been removed, so check the result:
 
 ```js
 const hits = raycaster.intersectObject(streaming.group, true);
 if (hits.length && hits[0].index !== undefined) {
   const hit = hits[0];
   const splat = hit.object.splats.getSplat(hit.index);
-  console.log(splat, hit.point);
+  if (splat) console.log(splat, hit.point);
 }
 ```
 

@@ -1,5 +1,5 @@
 import type { ComputeNode, StorageBufferNode } from "three/webgpu";
-import type { SplatModifier } from "../SplatModifier.js";
+import type { SplatModifierStack } from "../SplatModifierStack.js";
 import type { Uniforms } from "../uniforms.js";
 import type { ProjectionCache } from "./ProjectionCache.js";
 
@@ -7,8 +7,8 @@ import type { ProjectionCache } from "./ProjectionCache.js";
 export declare function createProjectionKernel({
   uniforms,
   eyeCount,
-  meshModifier,
-  renderModifier,
+  meshModifierStack,
+  renderModifierStack,
   keys,
   seeds,
   sortValues,
@@ -17,8 +17,8 @@ export declare function createProjectionKernel({
 }: {
   uniforms: Uniforms;
   eyeCount: number;
-  meshModifier?: SplatModifier | null;
-  renderModifier?: SplatModifier | null;
+  meshModifierStack?: SplatModifierStack | null;
+  renderModifierStack?: SplatModifierStack | null;
   keys: StorageBufferNode<"uint">;
   seeds: StorageBufferNode<"uint">;
   sortValues: StorageBufferNode<"uint">;

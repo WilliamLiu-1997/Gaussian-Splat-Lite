@@ -25,7 +25,7 @@ export declare class SogRegionSplats extends IndexedSplats {
   private boundsDirty;
   private readonly regionBounds;
   constructor(options: SogRegionSplatsOptions);
-  write(start: number, data: ReorderedSplatResult): void;
+  write(start: number, fileStart: number, data: ReorderedSplatResult): void;
   setOpacity(
     start: number,
     count: number,
@@ -39,7 +39,7 @@ export declare class SogRegionSplats extends IndexedSplats {
   release(start: number): void;
   getBoundingBox(centersOnly?: boolean, target?: Box3): Box3;
   getByteLength(): number;
-  forEachRaycastRange(
+  protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,
   ): void;

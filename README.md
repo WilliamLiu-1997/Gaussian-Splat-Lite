@@ -34,6 +34,8 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 | **Stochastic rendering** | Optional transparency mode, with an experimental neural denoiser to smooth it |
 | **Offscreen capture** | Render Splats to images, cube maps, and environment maps for reflections |
 | **SDF edits** | Recolor or hide parts of a model without moving Splats |
+| **Shader modifiers** | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL |
+| **Procedural models** | Build a model from your own arrays or generate its attributes in a worker |
 | **Data and precision** | Load URLs, files, or bytes; place local models in large GIS/ECEF scenes |
 
 ## Installation
@@ -201,6 +203,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 - [SplatEdit](docs/SplatEdit.md) — Recolor, fade, or hide parts of a model.
 - [SplatEditBlind](docs/SplatEditBlind.md) — Select SOG v3 Blind fields to recolor, fade, or hide Gaussians.
 - [Splats](docs/Splats.md) — Read a loaded model's data.
+- [ProceduralSplats](docs/ProceduralSplats.md) — Build a model from your own arrays.
 
 **RAD and SOG conversion**
 

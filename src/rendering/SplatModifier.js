@@ -14,15 +14,17 @@ const wgslTypes = {
 };
 const fields = ["center", "renderOrigin", "scale", "rotation", "color", "seed"];
 
-/** A binding belongs to one mesh or renderer. Shader text is immutable. */
+/** Shader text is immutable. Every mesh and renderer holding it shares its uniforms. */
 export class SplatModifier {
-  constructor({ uniforms, useSeed = false, ...options }, onChange) {
+  get isSplatModifier() {
+    return true;
+  }
+  constructor({ uniforms, useSeed = false, ...options }) {
     this.options = options;
     this.useSeed = useSeed;
     this.uniforms = Object.create(null);
-    this.resources = new Map();
+    this.stacks = new Set();
     this.version = 0;
-    this.onChange = onChange;
     for (const [name, spec] of Object.entries(uniforms ?? {})) {
       if (
         !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ||
@@ -45,14 +47,17 @@ export class SplatModifier {
   parameters(origin) {
     return Object.fromEntries(
       Object.entries(this.uniforms).map(([name, spec]) => {
-        if (spec.type !== "worldPosition") return [name, spec];
-        const relative = new Vector3();
+        const worldPosition = spec.type === "worldPosition";
+        if (!worldPosition && spec.type !== "vec3") return [name, spec];
+        const vector = new Vector3();
         return [
           name,
           {
             type: "vec3",
             get value() {
-              return relative.subVectors(spec.value, origin);
+              const value = spec.value;
+              if (worldPosition) return vector.subVectors(value, origin);
+              return value.isColor ? vector.setFromColor(value) : value;
             },
           },
         ];
@@ -72,26 +77,16 @@ export class SplatModifier {
   }
   invalidate() {
     this.version++;
-    this.onChange?.();
-  }
-  resource(key, create) {
-    if (!this.resources.has(key)) this.resources.set(key, create());
-    return this.resources.get(key);
-  }
-  dispose() {
-    this.onChange = null;
-    for (const value of this.resources.values()) value.dispose();
-    this.resources.clear();
+    for (const stack of this.stacks) stack.onChange();
   }
 }
 
-function source(binding, stage, language, params) {
+function source(binding, stage, language, params, name) {
   const body = binding.options[language];
   if (typeof body !== "string")
     throw new Error(
       `The ${stage} splat modifier needs ${language.toUpperCase()} for this backend`,
     );
-  const name = `gsl${stage}Modifier`;
   const glsl = language === "glsl";
   const v3 = glsl ? "vec3" : "vec3f";
   const v4 = glsl ? "vec4" : "vec4f";
@@ -126,19 +121,36 @@ export function glslModifier(shader, binding, stage, uniforms) {
       "#define GSL_MODIFIER_HOOK",
       "#define GSL_RENDER_SEED 0",
     );
-  const params = Object.entries(
-    binding.parameters(uniforms.renderOrigin.value),
-  );
-  for (const [name, spec] of params) uniforms[`gslParam_${name}`] = spec;
+  const declarations = [];
+  const calls = [];
+  for (const [index, item] of binding.items.entries()) {
+    const params = Object.entries(item.parameters(uniforms.renderOrigin.value));
+    const fn = `gsl${stage}Modifier${index}`;
+    const args = [];
+    for (const [name, spec] of params) {
+      const key = `gslParam${index}_${name}`;
+      uniforms[key] = spec;
+      declarations.push(`uniform ${spec.type} ${key};`);
+      args.push(key);
+    }
+    declarations.push(source(item, stage, "glsl", params, fn));
+    const seed = stage === "Mesh" || item.useSeed ? "id" : "0u";
+    calls.push(
+      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${[seed, "renderOrigin", ...args].join(", ")});`,
+    );
+  }
   return shader.replace(
     "#define GSL_MODIFIER_HOOK",
     () => `
     #define GSL_MODIFIER
     #define GSL_RENDER_SEED ${Number(stage === "Render" && binding.useSeed)}
     uniform vec3 renderOrigin;
-    ${params.map(([n, s]) => `uniform ${s.type} gslParam_${n};`).join("\n")}
-    ${source(binding, stage, "glsl", params)}
-    #define GSL_APPLY(c,s,r,col,id) gsl${stage}Modifier(c,s,r,col,id,renderOrigin${params.map(([n]) => `,gslParam_${n}`).join("")})
+    ${declarations.join("\n")}
+    mat4 GSL_APPLY(vec3 c, vec3 s, vec4 r, vec4 col, uint id) {
+      mat4 splat = mat4(vec4(c, 0.0), vec4(s, 0.0), r, col);
+      ${calls.join("\n")}
+      return splat;
+    }
   `,
   );
 }
@@ -146,45 +158,53 @@ export function glslModifier(shader, binding, stage, uniforms) {
 /** The same field contract is used by TSL and native shader bodies. */
 export function nodeModifier(binding, stage, language, uniforms) {
   if (!binding) return null;
-  const parameters = binding.parameters(uniforms.renderOrigin.value);
-  const entries = Object.entries(parameters);
-  const params = Object.fromEntries(
-    entries.map(([name, spec]) => [
-      name,
-      uniformBinding(parameters, name, spec.type),
-    ]),
-  );
   const renderOrigin = uniformBinding(uniforms, "renderOrigin", "vec3");
-  const tsl = binding.options.tsl;
-  const fn = tsl
-    ? null
-    : N[language === "wgsl" ? "wgslFn" : "glslFn"](
-        source(binding, stage, language, entries),
-      );
+  const steps = binding.items.map((item, index) => {
+    const parameters = item.parameters(uniforms.renderOrigin.value);
+    const entries = Object.entries(parameters);
+    const params = Object.fromEntries(
+      entries.map(([name, spec]) => [
+        name,
+        uniformBinding(parameters, name, spec.type),
+      ]),
+    );
+    const tsl = item.options.tsl;
+    const fn = tsl
+      ? null
+      : N[language === "wgsl" ? "wgslFn" : "glslFn"](
+          source(item, stage, language, entries, `gsl${stage}Modifier${index}`),
+        );
+    return (fields, seed) => {
+      const id = stage === "Mesh" || item.useSeed ? seed : N.uint(0);
+      if (tsl) {
+        tsl({ ...fields, renderOrigin, seed: id }, params);
+      } else {
+        const { center, scale, rotation, color } = fields;
+        const result = fn(
+          center,
+          scale,
+          rotation,
+          color,
+          id,
+          renderOrigin,
+          ...Object.values(params),
+        ).toVar();
+        center.assign(result.element(0).xyz);
+        scale.assign(result.element(1).xyz);
+        rotation.assign(result.element(2));
+        color.assign(result.element(3));
+      }
+    };
+  });
   return (record, seed) => {
     const scale = record.lnScales.exp().toVar();
-    const rotation = record.quaternion;
-    const color = record.rgba;
-    if (tsl) {
-      tsl(
-        { center: record.center, renderOrigin, scale, rotation, color, seed },
-        params,
-      );
-    } else {
-      const result = fn(
-        record.center,
-        scale,
-        rotation,
-        color,
-        seed,
-        renderOrigin,
-        ...Object.values(params),
-      ).toVar();
-      record.center.assign(result.element(0).xyz);
-      scale.assign(result.element(1).xyz);
-      rotation.assign(result.element(2));
-      color.assign(result.element(3));
-    }
+    const fields = {
+      center: record.center,
+      scale,
+      rotation: record.quaternion,
+      color: record.rgba,
+    };
+    for (const step of steps) step(fields, seed);
     const positive = scale.greaterThan(0);
     const lnScales = N.select(positive, scale, 1).log();
     // Select the bits first because a constant bitcast to -Infinity is invalid WGSL.

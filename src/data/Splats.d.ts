@@ -42,28 +42,32 @@ export type SplatsOptions = {
 export declare class Splats {
   maxSplats: number;
   numSplats: number;
-  private splatArrays;
-  private sortCenters?;
-  private storageOrder?;
+  private splatArrays: [Uint32Array, Uint32Array];
+  private sortCenters?: Float32Array;
+  private fileIndices?;
+  private storageOrder?: Uint32Array;
+  private inputToStorage?: Uint32Array;
   protected centerOnlyBounds: Float32Array;
   protected bounds: Float32Array;
-  private spatialBounds;
+  private spatialBounds: Float32Array;
   protected splatExtra: SplatExtra;
   protected palette?: ShPalette;
-  initialized: Promise<Splats>;
+  initialized: Promise<this>;
   isInitialized: boolean;
   needsUpdate: boolean;
-  private textures;
+  private textures: [THREE.DataArrayTexture, THREE.DataArrayTexture];
   private shTextures;
   protected blindTexture?: THREE.DataArrayTexture;
   protected blindFieldGroups: SplatBlindField[][];
   private loadController?;
   constructor(options?: SplatsOptions);
-  initialize(options?: SplatsOptions): Promise<Splats>;
+  initialize(options?: SplatsOptions): Promise<this>;
   private commitState;
   /** @internal Adopt a loader result with precomputed bounds. */
   initializeDecoded(data: ReorderedSplatResult): void;
-  private asyncInitialize;
+  protected startInitialization(
+    load?: (signal: AbortSignal) => Promise<ReorderedSplatResult>,
+  ): Promise<this>;
   dispose(): void;
   private disposeTextures;
   getNumSplats(): number;
@@ -82,39 +86,42 @@ export declare class Splats {
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */
   takeData(): SplatResult;
-  getSplat(index: number): DecodedSplatWithSh;
+  protected getStorageIndex(index: number): number | undefined;
+  getSplat(index: number): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: true | undefined,
     includeBlind?: boolean,
-  ): DecodedSplatWithSh;
+  ): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: false,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   getSplat(
     index: number,
     includeSh: boolean | undefined,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   /** @internal Consecutive visible records surviving spatial block picking. */
-  forEachRaycastRange(
+  protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,
   ): void;
-  copySplatRecords(
+  protected copySplatRecords(
     firstTarget: Uint32Array,
     secondTarget: Uint32Array,
     sourceStart: number,
     count: number,
   ): void;
-  copySortCenters(
+  protected copySortCenters(
     target: Float32Array,
     targetStart: number,
     count: number,
   ): void;
   private getSortCenters;
+  /** @internal Convert a draw index to the original file index. */
+  protected getFileIndex(drawIndex: number): number;
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
@@ -127,9 +134,10 @@ export declare class Splats {
       opacity: number,
       color: THREE.Color,
     ) => void,
+    step?: number,
   ): void;
   setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
-  private getSplatTextures;
+  private getSplatTextures(): [THREE.DataArrayTexture, THREE.DataArrayTexture];
   private disposeMainTextures;
   private getShTextures;
   private ensureShTexture;

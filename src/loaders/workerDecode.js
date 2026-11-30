@@ -234,6 +234,7 @@ export async function decodeSplats(args, { sendStatus }) {
     numSplats: decoded.numSplats,
     splatArrays: [decoded.splat0, decoded.splat1],
     sortCenters: decoded.sortCenters,
+    fileIndices: decoded.sourceIds,
     extra: {
       extra: decoded.extra,
       blind: decoded.blindData?.map((data, index) => ({
@@ -256,10 +257,7 @@ export async function decodeSplats(args, { sendStatus }) {
 }
 export async function loadSplats(args, options) {
   const data = await decodeSplats(args, options);
-  // Custom SOG loaders return Splats; retain the permutation for range extraction.
-  data.storageOrder = new Uint32Array(data.numSplats);
   reorderSplats(data, {
-    storageOrder: data.storageOrder,
     onProgress: createStageProgress(
       args.reportProcessingProgress ? options.sendStatus : undefined,
       "optimize",

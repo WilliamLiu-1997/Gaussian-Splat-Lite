@@ -37,9 +37,13 @@ export declare function getSplatTextureBytes(
 export declare function getSplatByteLength(data: {
   splatArrays: readonly Uint32Array[];
   sortCenters?: Float32Array;
+  fileIndices?: Uint32Array;
   storageOrder?: Uint32Array;
+  inputToStorage?: Uint32Array;
   centerOnlyBoundingBox?: Float32Array;
   boundingBox?: Float32Array;
   spatialBounds?: Float32Array;
   extra: SplatExtra;
 }): number;
+
+export declare function lowerBound(values: Uint32Array, value: number): number;

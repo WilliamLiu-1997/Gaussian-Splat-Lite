@@ -1,4 +1,5 @@
 import { set_sort_center_state, sort32_centers } from "gaussian-splat-rs";
+import { loadProceduralSplats } from "../loaders/loadProceduralSplats.js";
 import {
   loadSplats,
   resolveAsset,
@@ -9,6 +10,7 @@ import { startWorker } from "./workerServer.js";
 const rpcHandlers = {
   setSortCenterState,
   sortCenters32,
+  loadProceduralSplats,
   loadSplats,
   resolveAsset,
   resolveFile,

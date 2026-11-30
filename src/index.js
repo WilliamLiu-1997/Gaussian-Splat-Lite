@@ -1,5 +1,6 @@
 export { Lcc2StreamScheduler } from "./loaders/stream/lcc2-stream/Lcc2StreamScheduler.js";
 export { GaussianSplatRenderer } from "./rendering/GaussianSplatRenderer.js";
+export { SplatModifier } from "./rendering/SplatModifier.js";
 export { NeuralDenoiseNode } from "./addons/NeuralDenoiseNode.js";
 export { NeuralDenoisePass } from "./addons/NeuralDenoisePass.js";
 export { NeuralDenoiseXR } from "./addons/NeuralDenoiseXR.js";
@@ -8,6 +9,7 @@ export { SplatLoader } from "./loaders/SplatLoader.js";
 export { RadStreamScheduler } from "./loaders/stream/rad-stream/RadStreamScheduler.js";
 export { SogStreamScheduler } from "./loaders/stream/sog-stream/SogStreamScheduler.js";
 export { Splats } from "./data/Splats.js";
+export { ProceduralSplats } from "./data/ProceduralSplats.js";
 export { postDecode } from "./loaders/postDecode/program.js";
 export {
   SplatEdit,

@@ -87,29 +87,35 @@ export class SplatAccumulator {
     return this.target?.textures[2] ?? SplatAccumulator.emptyTexture;
   }
   /**
-   * Regenerate moved meshes in place, without changing the source ranges used
-   * by an in-flight sort. WebGL backends only.
+   * Regenerate moved meshes and changed mesh appearance in place, without changing the
+   * source ranges used by an in-flight sort. WebGL backends only.
    */
-  refreshTransforms(renderer) {
+  refreshInPlace(renderer) {
     let changed = false;
     for (const entry of this.mapping) {
       const { node, source, base, count } = entry;
-      if (entry.matrixWorld.equals(node.matrixWorld)) continue;
+      if (
+        entry.generatedVersion === node.version &&
+        entry.matrixWorld.equals(node.matrixWorld)
+      )
+        continue;
       // A new source/LOD mapping needs matching indices before it can be shown.
       if (
         !source ||
         source !== node.splats ||
-        source.needsUpdate ||
         source.getNumSplats() !== count ||
-        entry.centerVersion !== node.centerVersion ||
-        entry.mappingVersion !== node.mappingVersion
+        entry.mappingVersion !== node.mappingVersion ||
+        source.needsUpdate ||
+        entry.centerVersion !== node.centerVersion
       )
         continue;
       this.generate({ mesh: node, base, count, renderer });
       entry.matrixWorld.copy(node.matrixWorld);
+      entry.generatedVersion = node.version;
       changed = true;
     }
     if (changed) this.version++;
+    return changed;
   }
   ensureGenerate({
     maxSplats,
@@ -224,7 +230,7 @@ export class SplatAccumulator {
       if (!this.fallbackGenerator)
         throw new Error("WebGL fallback accumulator is not initialized");
       const needsSeeds = !!this.target.textures[2];
-      const modifier = mesh.meshModifier;
+      const modifier = mesh.meshModifierStack;
       const generator = modifier
         ? modifier.resource(
             `fallback-${Number(needsSeeds)}`,
@@ -238,7 +244,7 @@ export class SplatAccumulator {
     this.prepareUniforms(mesh, getWebGLGenerateUniforms());
     generateWebGLAccumulator({
       renderer,
-      modifier: mesh.meshModifier,
+      modifier: mesh.meshModifierStack,
       target: this.target,
       base,
       count,
@@ -356,7 +362,7 @@ export class SplatAccumulator {
       entry.node = node;
       entry.matrixWorld.copy(node.matrixWorld);
       entry.source = node.splats;
-      entry.version = node.version;
+      entry.version = entry.generatedVersion = node.version;
       entry.sortVersion = node.sortVersion;
       entry.centerVersion = node.centerVersion;
       entry.mappingVersion = node.mappingVersion;

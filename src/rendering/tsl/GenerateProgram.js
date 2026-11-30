@@ -760,7 +760,7 @@ export function createGenerateProgram({
                   decodeSemanticOpacity(rgba.a.clamp(0, 1), shapeAmount),
                 );
               });
-              const semanticOpacity = rgba.a.mul(opacityScale);
+              const semanticOpacity = rgba.a.mul(opacityScale).toVar();
               N.If(semanticOpacity.lessThanEqual(1), () => {
                 rgba.a.assign(semanticOpacity.clamp(0, 1));
                 shapeAmount.assign(0);

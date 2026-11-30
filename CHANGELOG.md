@@ -9,7 +9,25 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Added world-space shader modifiers for one model or all rendered Splats, with `worldPosition` uniforms for precise placement in GIS/ECEF scenes.
+- Added shader modifiers that move, resize, rotate, or recolor Splats while they are drawn. Create a `SplatModifier` with GLSL, WGSL, or TSL code, then add it with `mesh.addMeshModifier()` for one model or `splatRenderer.addRenderModifier()` for every model. Several modifiers can run on the same model, and one modifier can be shared by several models; remove one with `removeMeshModifier()` or `removeRenderModifier()`, all of them with `clearMeshModifiers()` or `clearRenderModifiers()`, and list them with `meshModifiers` or `renderModifiers`. `worldPosition` uniforms stay precise in GIS/ECEF scenes. See [Splat shader modifiers](docs/SplatModifiers.md).
+- Added `ProceduralSplats` to build a model from your own arrays of centers, scales, colors, rotations, and opacities, or to generate them in a worker. See [ProceduralSplats](docs/ProceduralSplats.md).
+- `forEachSplat(callback, step)` can visit every `step`-th Splat to sample a large model.
+- Added a Reveal example to the examples gallery, with Bloom and Stardust reveal animations.
+
+### Changed
+
+- **Breaking:** Splat indices now follow the order in the file. `getSplat(index)`, the `forEachSplat()` and `forEachCenter()` callbacks, and raycast `hit.index` all use that index; they used the order after loading before. A RAD model with levels of detail keeps the indices of the whole file, so its indices can have gaps.
+- **Breaking:** In streamed scenes, a hit keeps the same index when the detail changes. `getSplat(index)` returns `undefined` once that Splat is no longer shown, where it could return a different Splat before.
+- **Breaking:** `getSplat(index)` returns `undefined` for an index it cannot read, where it threw before. Its TypeScript return type now includes `undefined`.
+- **Breaking:** `copySplatRecords()` and `copySortCenters()` are no longer public in the TypeScript types of `Splats`.
+- Models keep 4 more bytes per Splat in memory to support file indices. RAD files with levels of detail and streamed scenes keep 8 more for each Splat they hold.
+- Example controls open by default and remember whether you closed them.
+
+### Fixed
+
+- `forEachCenter()` reports the real center of a Splat whose scales are all 0, where it reported `NaN` before.
+- Cancelling a load that is still waiting behind another large load releases its data at once.
+- In the examples, a renderer switch that fails no longer leaves a frozen canvas, and the Blind Data loading bar no longer starts over partway through.
 
 ## [1.11.1] - 2026-11-28
 

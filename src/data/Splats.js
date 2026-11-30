@@ -13,11 +13,15 @@ import {
   SH_KEYS,
   getSplatByteLength,
   getSplatShDegree,
+  lowerBound,
   resetSplatBounds,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { decodeSplat } from "./unpack.js";
 const SH_TEXTURE_KEYS = [...SH_KEYS, "shLabels"];
+function packedCenters(words) {
+  return new Float32Array(words.buffer, words.byteOffset, words.length);
+}
 function validateInitializationInputs(options) {
   if ("splatArrays" in options)
     throw new Error(
@@ -57,8 +61,12 @@ function createDecodedState(data) {
   ) {
     throw new Error("sortCenters is smaller than numSplats");
   }
-  if (data.storageOrder && data.storageOrder.length < numSplats)
-    throw new Error("storageOrder is smaller than numSplats");
+  if (
+    data.storageOrder?.length !== numSplats ||
+    data.inputToStorage?.length !== numSplats ||
+    (data.fileIndices && data.fileIndices.length !== numSplats)
+  )
+    throw new Error("Incomplete splat index mapping");
   if (data.centerOnlyBoundingBox?.length !== 6)
     throw new Error("Decoded center bounds must contain six values");
   if (data.boundingBox?.length !== 6)
@@ -120,9 +128,14 @@ export class Splats {
   }
   initialize(options = {}) {
     const isAsync = validateInitializationInputs(options);
+    return this.startInitialization(
+      isAsync ? (signal) => loadSplatData({ ...options, signal }) : undefined,
+    );
+  }
+  startInitialization(load) {
     const state = createEmptyState();
     this.loadController?.abort();
-    const controller = isAsync ? new AbortController() : undefined;
+    const controller = load ? new AbortController() : undefined;
     this.loadController = controller;
     this.isInitialized = false;
     this.commitState(state);
@@ -131,11 +144,11 @@ export class Splats {
       this.initialized = Promise.resolve()
         .then(() => {
           controller.signal.throwIfAborted();
-          return this.asyncInitialize(options, controller.signal);
+          return load(controller.signal);
         })
-        .then((state) => {
+        .then((decoded) => {
           if (this.loadController === controller) {
-            this.commitState(state);
+            this.commitState(createDecodedState(decoded));
             this.isInitialized = true;
           }
           return this;
@@ -158,7 +171,9 @@ export class Splats {
     this.numSplats = state.numSplats;
     this.splatArrays = state.splatArrays;
     this.sortCenters = state.sortCenters;
+    this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
+    this.inputToStorage = state.inputToStorage;
     this.centerOnlyBounds = state.centerOnlyBoundingBox;
     this.bounds = state.boundingBox;
     this.spatialBounds = state.spatialBounds;
@@ -177,10 +192,6 @@ export class Splats {
     const state = createDecodedState(data);
     this.initialize();
     this.commitState(state);
-  }
-  async asyncInitialize(options, signal) {
-    const decoded = await loadSplatData({ ...options, signal });
-    return createDecodedState(decoded);
   }
   dispose() {
     this.loadController?.abort();
@@ -250,6 +261,8 @@ export class Splats {
         splatArrays: this.splatArrays,
         sortCenters: this.sortCenters,
         storageOrder: this.storageOrder,
+        fileIndices: this.fileIndices,
+        inputToStorage: this.inputToStorage,
         centerOnlyBoundingBox: this.centerOnlyBounds,
         boundingBox: this.bounds,
         spatialBounds: this.spatialBounds,
@@ -265,6 +278,8 @@ export class Splats {
       splatArrays: this.splatArrays,
       sortCenters: this.sortCenters,
       storageOrder: this.storageOrder,
+      fileIndices: this.fileIndices,
+      inputToStorage: this.inputToStorage,
       centerOnlyBoundingBox: this.centerOnlyBounds,
       boundingBox: this.bounds,
       spatialBounds: this.spatialBounds,
@@ -275,11 +290,23 @@ export class Splats {
     this.dispose();
     return data;
   }
-  getSplat(index, includeSh = true, includeBlind = true) {
-    if (index < 0 || index >= this.numSplats) {
-      throw new Error("Invalid splat index");
-    }
-
+  getStorageIndex(fileIndex) {
+    // Full-file RAD loads retain only leaves. Their file indices can have gaps.
+    const index = this.fileIndices
+      ? lowerBound(this.fileIndices, fileIndex)
+      : fileIndex;
+    if (
+      !Number.isSafeInteger(fileIndex) ||
+      index < 0 ||
+      index >= this.numSplats ||
+      (this.fileIndices && this.fileIndices[index] !== fileIndex)
+    )
+      return;
+    return this.inputToStorage[index];
+  }
+  getSplat(inputIndex, includeSh = true, includeBlind = true) {
+    const index = this.getStorageIndex(inputIndex);
+    if (index === undefined) return;
     const splat = decodeSplat(this.splatArrays, index);
     if (includeBlind)
       splat.blind = decodeBlindFields(this.splatExtra.blind, index);
@@ -315,11 +342,7 @@ export class Splats {
     if (this.sortCenters) return this.sortCenters;
     const centers = new Float32Array(this.numSplats * 3);
     const [splatA, splatB] = this.splatArrays;
-    const centerView = new Float32Array(
-      splatA.buffer,
-      splatA.byteOffset,
-      splatA.length,
-    );
+    const centerView = packedCenters(splatA);
     for (let index = 0; index < this.numSplats; index += 1) {
       const i3 = index * 3;
       const i4 = index * 4;
@@ -332,19 +355,30 @@ export class Splats {
     this.sortCenters = centers;
     return centers;
   }
+  getFileIndex(storageIndex) {
+    const index = this.storageOrder[storageIndex];
+    return this.fileIndices ? this.fileIndices[index] : index;
+  }
   forEachCenter(callback) {
-    const centers = this.getSortCenters();
+    const centers = packedCenters(this.splatArrays[0]);
     for (let index = 0; index < this.numSplats; index += 1) {
-      const i3 = index * 3;
-      callback(index, centers[i3], centers[i3 + 1], centers[i3 + 2]);
+      const offset = index * 4;
+      callback(
+        this.getFileIndex(index),
+        centers[offset],
+        centers[offset + 1],
+        centers[offset + 2],
+      );
     }
   }
-  forEachSplat(callback) {
+  forEachSplat(callback, step = 1) {
+    if (!Number.isSafeInteger(step) || step < 1)
+      throw new RangeError("Expected a positive integer step");
     let splat;
-    for (let index = 0; index < this.numSplats; index += 1) {
+    for (let index = 0; index < this.numSplats; index += step) {
       splat = decodeSplat(this.splatArrays, index, splat);
       callback(
-        index,
+        this.getFileIndex(index),
         splat.center,
         splat.scales,
         splat.quaternion,

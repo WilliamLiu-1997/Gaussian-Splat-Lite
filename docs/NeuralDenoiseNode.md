@@ -161,6 +161,7 @@ Read `depthTexture` when setting up a depth-based effect; it updates each frame 
 | `dispose()` | Release the resources it holds. The scene is not disposed |
 | `setSize(width, height)` | Resize in physical pixels. Called for you; a size change resets |
 | `getTextureNode()` | Node only: the smoothed image, for chaining effects |
+| `getSourceTextureNode()` | Node only: the current frame before denoising |
 
 ## Background
 

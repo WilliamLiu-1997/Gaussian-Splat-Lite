@@ -35,6 +35,8 @@ The constructor and `initialize()` accept `SplatsOptions`:
 
 Choose at most one of `url`, `file`, or `fileBytes`; combining them throws.
 
+To build a model from your own arrays instead of a file, use [ProceduralSplats](ProceduralSplats.md).
+
 ## Methods
 
 | API | Description |
@@ -43,24 +45,39 @@ Choose at most one of `url`, `file`, or `fileBytes`; combining them throws.
 | `initialize(options)` | Load new data from a URL, file, or bytes, replacing what was there. Returns the new `initialized` promise |
 | `getNumSplats()` / `getNumSh()` | Splat count, and the level of view-dependent color (spherical harmonics degree) the model has |
 | `getByteLength()` | Memory used by the data, in bytes |
-| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat; both flags default to `true`. Set `includeSh` or `includeBlind` to `false` to skip decoding and omit `sh` or `blind`, respectively |
+| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices); both flags default to `true`. Set `includeSh` or `includeBlind` to `false` to skip decoding and omit `sh` or `blind`, respectively |
 | `extra` | Application-defined JSON from the current SOG file, or `undefined` when absent |
 | `sceneExtra` | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent |
-| `forEachCenter(callback)` | Visit only the center of every Splat, for example to build a spatial index |
-| `forEachSplat(callback)` | Visit every Splat |
+| `forEachCenter(callback)` | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index |
+| `forEachSplat(callback, step?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass a `step` such as `10` to visit every tenth Splat |
 | `dispose()` | Cancel loading and release the data |
 
 Calling `initialize()` again or `dispose()` cancels a load still in progress; its promise rejects with `AbortError`.
 
+## Indices
+
+Every Splat has an index, and it is the same number everywhere: in `getSplat(index)`, in the `forEachSplat()` and `forEachCenter()` callbacks, and as `hit.index` from [raycasting](SplatMesh.md#raycasting).
+
+| Data | Index |
+| --- | --- |
+| PLY, SPZ, SOG, or RAD file | Position of the Splat in the file, from 0 |
+| [ProceduralSplats](ProceduralSplats.md) | Position in your input arrays |
+| [Streamed RAD](RadStreamScheduler.md) | Position in the whole RAD model, across all its files |
+| [Streamed SOG](SogStreamScheduler.md) or [LCC2](Lcc2StreamScheduler.md) | Position in the chunk file that `hit.object` shows |
+
+An index keeps pointing at the same Splat for as long as the data exists, but not every index can be read:
+
+- **Gaps.** A RAD file with levels of detail loads only its finest level, so the indices in between are missing. Streamed data holds only the detail currently shown. Use `forEachSplat()` or `forEachCenter()` to find the indices that can be read; `getNumSplats()` is their count, not the highest index.
+- **Unreadable indices return `undefined`.** `getSplat(index)` returns `undefined` for an index that is out of range or falls in a gap. For streamed data that includes a Splat that is no longer shown or whose input has been removed. Check the result before using it.
+
 ## Data rules
 
-- **Indices address the current data.** Splats are reordered while loading, so indices may differ from file order. Passing existing `Splats` to a mesh keeps their order. Streamed indices can change when the visible detail changes.
 - **Reads return copies.** `getSplat()` returns new `center`, `scales`, `quaternion`, `opacity`, `color`, `sh`, and `blind` values on each call; changing them does not change the model. `sh` holds 0, 3, 8, 15, or 24 RGB coefficients, depending on the model's degree (SH0–SH4).
 - **`forEachSplat()` reuses its objects.** The same objects are passed for every Splat, so clone anything you want to keep after the callback returns.
 - **Streamed data is read-only.** Data from [RadStreamScheduler](RadStreamScheduler.md), [SogStreamScheduler](SogStreamScheduler.md), or [Lcc2StreamScheduler](Lcc2StreamScheduler.md) cannot be reinitialized.
 - **Bounds live on the mesh.** Use [`mesh.getBoundingBox()`](SplatMesh.md#bounding-box).
 
-To change a model, use [postDecode](PostDecode.md) while loading, or [SplatMesh properties](SplatMesh.md#properties) and [SDF edits](SplatEdit.md) for display color and opacity.
+To change a model, use [postDecode](PostDecode.md) while loading, [SplatMesh properties](SplatMesh.md#properties) and [SDF edits](SplatEdit.md) for display color and opacity, or [shader modifiers](SplatModifiers.md) to move and recolor Splats as they are drawn.
 
 ## After reloading data
 

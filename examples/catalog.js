@@ -14,4 +14,18 @@ export const examples = [
     thumbnail: new URL("./examples/blind-data/thumbnail.webp", import.meta.url)
       .href,
   },
+  {
+    id: "neural-denoising",
+    title: "Neural Denoising for Stochastic Rendering",
+    thumbnail: new URL(
+      "./examples/neural-denoising/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "reveal",
+    title: "Reveal",
+    thumbnail: new URL("./examples/reveal/thumbnail.webp", import.meta.url)
+      .href,
+  },
 ];

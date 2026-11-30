@@ -47,7 +47,9 @@ export function getSplatTextureBytes(capacity, numSh, indexedSh = false) {
 export function getSplatByteLength(data) {
   let bytes =
     (data.sortCenters?.byteLength ?? 0) +
+    (data.fileIndices?.byteLength ?? 0) +
     (data.storageOrder?.byteLength ?? 0) +
+    (data.inputToStorage?.byteLength ?? 0) +
     (data.centerOnlyBoundingBox?.byteLength ?? 0) +
     (data.boundingBox?.byteLength ?? 0) +
     (data.spatialBounds?.byteLength ?? 0);
@@ -59,4 +61,16 @@ export function getSplatByteLength(data) {
   );
   for (const buffer of blindBuffers) bytes += buffer.byteLength;
   return bytes;
+}
+
+/** First sorted index whose value is at least the requested value. */
+export function lowerBound(values, value) {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (values[middle] < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }

@@ -10,8 +10,8 @@ const WORKGROUP_SIZE = 256;
 export function createProjectionKernel({
   uniforms,
   eyeCount,
-  meshModifier,
-  renderModifier,
+  meshModifierStack,
+  renderModifierStack,
   keys,
   seeds,
   sortValues,
@@ -21,10 +21,10 @@ export function createProjectionKernel({
   const u = (name, type) => uniformBinding(uniforms, name, type);
   const generate = createGenerateProgram({
     uniforms,
-    modifier: meshModifier,
+    modifier: meshModifierStack,
     language: "wgsl",
   });
-  const modify = nodeModifier(renderModifier, "Render", "wgsl", uniforms);
+  const modify = nodeModifier(renderModifierStack, "Render", "wgsl", uniforms);
   const focalAdjustment = u("focalAdjustment", "float");
   // Eye 0 reads the unsuffixed uniforms; later eyes append their index.
   const eyes = Array.from({ length: eyeCount }, (_, eye) =>
@@ -74,7 +74,7 @@ export function createProjectionKernel({
       N.If(generated.valid, () => {
         modify(
           generated,
-          renderModifier.useSeed ? generated.stochasticSeed : N.uint(0),
+          renderModifierStack.useSeed ? generated.stochasticSeed : N.uint(0),
         );
       });
     }

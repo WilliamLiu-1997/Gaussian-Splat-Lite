@@ -17,6 +17,17 @@ import {
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { decodeSplat } from "./unpack.js";
+function findRange(ranges, key, index) {
+  let lo = 0;
+  let hi = ranges.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const range = ranges[mid];
+    if (index < range[key]) hi = mid;
+    else if (index >= range[key] + range.count) lo = mid + 1;
+    else return range;
+  }
+}
 function makeTexture(
   data,
   width,
@@ -32,7 +43,7 @@ function makeTexture(
   texture.generateMipmaps = false;
   return texture;
 }
-/** Fixed packed storage with one visible-index contract for rendering and CPU reads.
+/** Fixed packed storage with file-indexed reads over the current selection.
  * Fades affect display only: records returned to picking retain their source opacity. */
 export class IndexedSplats extends Splats {
   constructor({
@@ -54,15 +65,17 @@ export class IndexedSplats extends Splats {
     this.sourceIndices = new Uint32Array(0);
     this.indexTexture = Splats.emptyTexture;
     this.disposed = false;
+    this.fileRanges = [];
+    this.storageRanges = [];
     /** Owner's pending-upload queue; written layers wait there for the renderer. */
     this.uploadQueue = undefined;
-    this.spatialBoundsBytes = 0;
+    this.chunkBytes = 0;
     // A view draws its own indices from another source's packed records,
     // opacity groups and spatial bounds; that source writes and owns them.
     this.storage = storage;
     this.palette = palette;
     if (storage) {
-      this.spatialChunks = storage.spatialChunks;
+      this.chunks = storage.chunks;
       this.maxSplats = storage.maxSplats;
       this.layerSize = storage.layerSize;
       this.numSh = storage.numSh;
@@ -78,7 +91,7 @@ export class IndexedSplats extends Splats {
       this.needsUpdate = true;
       return;
     }
-    this.spatialChunks = new Map();
+    this.chunks = new Map();
     this.maxSplats = capacity;
     this.layerSize = layerSize;
     this.numSh = numSh;
@@ -175,7 +188,7 @@ export class IndexedSplats extends Splats {
     return this.sourceIndices;
   }
   /** Copies packed records. Input buffers remain caller-owned for both formats. */
-  writeRecords(start, data, allocation, numSh = this.numSh) {
+  writeRecords(start, fileStart, data, allocation, numSh = this.numSh) {
     this.assertLive();
     if (this.storage) throw new Error("Write records through a view's storage");
     const count = data.numSplats;
@@ -222,11 +235,22 @@ export class IndexedSplats extends Splats {
       if (!(array instanceof Uint32Array) || array.length < count)
         throw new Error("Incomplete blind records");
     }
-    this.releaseSpatialBounds(start);
+    this.releaseChunk(start);
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
-    this.spatialChunks.set(start, { count, bounds });
-    this.spatialBoundsBytes += bounds.byteLength;
+    const { storageOrder, inputToStorage } = data;
+    const bytes =
+      bounds.byteLength + storageOrder.byteLength + inputToStorage.byteLength;
+    this.chunks.set(start, {
+      start,
+      fileStart,
+      count,
+      bounds,
+      storageOrder,
+      inputToStorage,
+      bytes,
+    });
+    this.chunkBytes += bytes;
     const firstLayer = Math.floor(start / this.layerSize);
     const lastLayer = Math.ceil((start + allocation) / this.layerSize);
     for (let index = 0; index < this.sourceArrays.length; index++) {
@@ -299,11 +323,24 @@ export class IndexedSplats extends Splats {
     for (const texture of [...this.sourceTextures, this.blindTexture])
       if (texture?.layerUpdates.size) renderer.initTexture(texture);
   }
-  getStorageIndex(index) {
-    this.assertLive();
+  setIndexRanges(ranges) {
+    this.storageRanges = ranges.sort((a, b) => a.start - b.start);
+    this.fileRanges = ranges.slice().sort((a, b) => a.fileStart - b.fileStart);
+    this.lastRange = undefined;
+  }
+  getStorageIndex(fileIndex) {
+    if (this.disposed || !Number.isSafeInteger(fileIndex)) return;
     this.ensureIndices();
-    this.checkVisibleRange(index, 1);
-    return this.sourceIndices[index];
+    const range = findRange(this.fileRanges, "fileStart", fileIndex);
+    if (!range) return;
+    return range.start + range.inputToStorage[fileIndex - range.fileStart];
+  }
+  getFileIndex(visibleIndex) {
+    const slot = this.sourceIndices[visibleIndex];
+    let range = this.lastRange;
+    if (!range || slot < range.start || slot >= range.start + range.count)
+      this.lastRange = range = findRange(this.storageRanges, "start", slot);
+    return range.fileStart + range.storageOrder[slot - range.start];
   }
   checkVisibleRange(start, count) {
     if (
@@ -334,15 +371,8 @@ export class IndexedSplats extends Splats {
       this.textureByteLength +
       this.centerOnlyBounds.byteLength +
       this.bounds.byteLength +
-      this.spatialBoundsBytes
+      this.chunkBytes
     );
-  }
-  center(source, axis) {
-    const second = this.sourceArrays[1];
-    const base = source * 4;
-    return second[base + 1] >>> 16 === 0xfc00 && second[base + 2] === 0xfc00fc00
-      ? Number.NaN
-      : this.sourceCenters[base + axis];
   }
   copySortCenters(target, targetStart, count) {
     this.assertLive();
@@ -368,11 +398,11 @@ export class IndexedSplats extends Splats {
       target[offset + 2] = removed ? Number.NaN : centers[source + 2];
     }
   }
-  releaseSpatialBounds(start) {
-    const chunk = this.spatialChunks.get(start);
+  releaseChunk(start) {
+    const chunk = this.chunks.get(start);
     if (chunk) {
-      this.spatialBoundsBytes -= chunk.bounds.byteLength;
-      this.spatialChunks.delete(start);
+      this.chunkBytes -= chunk.bytes;
+      this.chunks.delete(start);
     }
   }
   copySplatRecords(firstTarget, secondTarget, sourceStart, count) {
@@ -391,6 +421,7 @@ export class IndexedSplats extends Splats {
   }
   getSplat(index, includeSh = true, includeBlind = true) {
     const source = this.getStorageIndex(index);
+    if (source === undefined) return;
     const splat = decodeSplat(
       [this.sourceArrays[0], this.sourceArrays[1]],
       source,
@@ -418,25 +449,28 @@ export class IndexedSplats extends Splats {
   forEachCenter(callback) {
     this.assertLive();
     this.ensureIndices();
+    const centers = this.sourceCenters;
     for (let index = 0; index < this.numSplats; index++) {
-      const source = this.sourceIndices[index];
+      const offset = this.sourceIndices[index] * 4;
       callback(
-        index,
-        this.center(source, 0),
-        this.center(source, 1),
-        this.center(source, 2),
+        this.getFileIndex(index),
+        centers[offset],
+        centers[offset + 1],
+        centers[offset + 2],
       );
     }
   }
-  forEachSplat(callback) {
+  forEachSplat(callback, step = 1) {
+    if (!Number.isSafeInteger(step) || step < 1)
+      throw new RangeError("Expected a positive integer step");
     this.assertLive();
     this.ensureIndices();
     let splat;
     const records = [this.sourceArrays[0], this.sourceArrays[1]];
-    for (let index = 0; index < this.numSplats; index++) {
+    for (let index = 0; index < this.numSplats; index += step) {
       splat = decodeSplat(records, this.sourceIndices[index], splat);
       callback(
-        index,
+        this.getFileIndex(index),
         splat.center,
         splat.scales,
         splat.quaternion,
@@ -528,12 +562,12 @@ export class IndexedSplats extends Splats {
     if (this.storage) {
       // Shared records, opacity groups and bounds stay with the storage.
       this.storage = undefined;
-      this.spatialChunks = new Map();
+      this.chunks = new Map();
     } else {
       this.uploadQueue?.delete(this);
       for (const texture of this.sourceTextures) disposeDataTexture(texture);
       this.opacities.dispose();
-      this.spatialChunks.clear();
+      this.chunks.clear();
     }
     this.uploadQueue = undefined;
     this.sourceArrays = [];
@@ -541,7 +575,8 @@ export class IndexedSplats extends Splats {
     this.sourceCenters = new Float32Array(0);
     this.sourceIndices = new Uint32Array(0);
     this.indexTexture = Splats.emptyTexture;
-    this.spatialBoundsBytes = 0;
+    this.chunkBytes = 0;
+    this.setIndexRanges([]);
     this.disposed = true;
   }
 }

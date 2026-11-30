@@ -5,7 +5,9 @@ export declare class SplatWorker extends WorkerRpc<RpcHandlers> {
 }
 declare class SplatWorkerPool {
   private readonly maxWorkers;
-  private heavyJobs;
+  private heavyBusy;
+  private readonly heavyQueue;
+  private run;
   numWorkers: number;
   freelist: SplatWorker[];
   idleWorkerTimeouts: Map<SplatWorker, number>;
@@ -16,7 +18,7 @@ declare class SplatWorkerPool {
     memoryHeavy?: boolean,
     signal?: AbortSignal,
   ): Promise<T>;
-  allocWorker(): Promise<SplatWorker>;
+  allocWorker(signal?: AbortSignal): Promise<SplatWorker>;
   freeWorker(worker: SplatWorker): void;
 }
 export declare const workerPool: SplatWorkerPool;

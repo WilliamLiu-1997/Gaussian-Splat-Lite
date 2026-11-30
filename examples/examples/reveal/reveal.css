@@ -1,0 +1,37 @@
+@import "../../shared/exampleLayout.css";
+
+#controls-panel {
+  bottom: auto;
+  max-height: calc(100dvh - 4rem);
+}
+
+.playback {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.5rem 0 1rem;
+}
+
+#play {
+  width: 2rem;
+  min-height: 0;
+  aspect-ratio: 1;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--viewer-accent);
+  color: #1c2311;
+}
+
+#timeline {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--viewer-accent);
+}
+
+#clock {
+  color: #c4c9d2;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -135,6 +135,12 @@ export class NeuralDenoiseNode extends Node {
   getTextureNode() {
     return this.outputColor;
   }
+  /** The current scene capture before denoising, resolved when MSAA is enabled. */
+  getSourceTextureNode() {
+    const viewport = N.uniform(this.source.viewport);
+    const pixel = N.uv().mul(viewport.zw).add(viewport.xy);
+    return N.passTexture(this, this.source.texture).load(N.ivec2(pixel));
+  }
   setSize(width, height) {
     this.state.setSize(width, height);
   }

@@ -16,6 +16,8 @@ mod decoder;
 #[cfg(not(feature = "cli"))]
 mod morton;
 #[cfg(not(feature = "cli"))]
+mod procedural;
+#[cfg(not(feature = "cli"))]
 mod rad;
 #[cfg(not(feature = "cli"))]
 mod rad_lod;

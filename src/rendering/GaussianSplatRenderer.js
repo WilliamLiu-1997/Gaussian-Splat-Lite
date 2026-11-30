@@ -5,7 +5,7 @@ import { MaterialState } from "./MaterialState.js";
 import { SortCenterCache } from "./SortCenterCache.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
-import { SplatModifier } from "./SplatModifier.js";
+import { SplatModifierStack } from "./SplatModifierStack.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import {
   assertSupportedRenderer,
@@ -108,7 +108,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.viewportSize = new THREE.Vector4();
     this.renderer = options.renderer;
     this.backend = backend;
-    this.renderModifier = null;
+    this.renderModifierStack = null;
     this.modifierScene = null;
     this.onMeshModifierChanged = () => this.setDirty();
     this.ownsRenderModifier = false;
@@ -164,12 +164,34 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       };
     }
   }
-  setRenderModifier(options) {
-    const next = options
-      ? new SplatModifier(options, () => this.setDirty())
-      : null;
-    this.bindRenderModifier(next, true);
-    return next;
+  get renderModifiers() {
+    return [...(this.renderModifierStack?.items ?? [])];
+  }
+  addRenderModifier(modifier) {
+    this.setRenderModifierStack(
+      SplatModifierStack.add(this.renderModifierStack, modifier, () =>
+        this.setDirty(),
+      ),
+    );
+  }
+  removeRenderModifier(modifier) {
+    this.setRenderModifierStack(
+      SplatModifierStack.remove(this.renderModifierStack, modifier, () =>
+        this.setDirty(),
+      ),
+    );
+  }
+  clearRenderModifiers() {
+    this.setRenderModifierStack(null);
+  }
+  setRenderModifierStack(next) {
+    if (next === this.renderModifierStack) return;
+    try {
+      this.bindRenderModifier(next, true);
+    } catch (error) {
+      if (this.renderModifierStack !== next) next?.dispose();
+      throw error;
+    }
   }
   setModifierScene(scene) {
     if (scene === this.modifierScene) return;
@@ -181,23 +203,23 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     scene?.addEventListener("splatModifierChanged", this.onMeshModifierChanged);
   }
   bindRenderModifier(next, owned = false) {
-    if (this.renderModifier === next) return;
+    if (this.renderModifierStack === next) return;
     const backend = this.backend;
     if (backend.kind === "webgpu") {
-      if (next && !next.options.tsl && !next.options.wgsl)
+      if (next?.items.some(({ options }) => !options.tsl && !options.wgsl))
         throw new Error(
           "The render splat modifier needs WGSL or TSL for native WebGPU",
         );
       backend.projection.clearModifierSlots();
-      backend.projection.renderModifier = next;
+      backend.projection.renderModifierStack = next;
     } else {
       const sorted = backend.createMaterial(false, next);
       const stochastic = backend.createMaterial(true, next);
       this.disposePendingModifierMaterials();
       this.pendingModifierMaterials = { sorted, stochastic };
     }
-    if (this.ownsRenderModifier) this.renderModifier.dispose();
-    this.renderModifier = next;
+    if (this.ownsRenderModifier) this.renderModifierStack.dispose();
+    this.renderModifierStack = next;
     this.ownsRenderModifier = owned && next !== null;
     this.applyPendingModifierMaterials();
     this.setDirty();
@@ -212,7 +234,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     if (!pending) return;
     // A sort in flight can still publish current after this frame.
     if (
-      this.renderModifier?.useSeed &&
+      this.renderModifierStack?.useSeed &&
       [this.display, this.current].some(
         (accumulator) =>
           accumulator.numSplats > 0 && !accumulator.target?.textures[2],
@@ -250,7 +272,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.orderingReady = false;
     this.maxSplats = 0;
     this.activeSplats = 0;
-    if (this.ownsRenderModifier) this.renderModifier.dispose();
+    if (this.ownsRenderModifier) this.renderModifierStack.dispose();
+    this.renderModifierStack = null;
     this.disposePendingModifierMaterials();
     this.backend.dispose();
     this.uniforms.stochasticNoise.value.dispose();
@@ -439,6 +462,13 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         this.updateTimeoutId = setTimeout(() => {
           this.updateTimeoutId = -1;
           this.runAutomaticUpdate(updateRequest);
+          if (this.backend.kind === "webgpu" || renderNested) return;
+          // Moves and edits reach the displayed data without waiting for a sort.
+          try {
+            if (this.display.refreshInPlace(renderer)) this.setDirty();
+          } catch (error) {
+            this.reportRenderError(error);
+          }
         }, 0);
       }
     }
@@ -448,7 +478,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const display = this.display;
     // Native WebGPU prepares current poses before every draw.
     if (this.autoUpdate && renderNested) {
-      display.refreshTransforms(renderer);
+      display.refreshInPlace(renderer);
     }
     this.uniforms.renderOrigin.value.copy(display.viewOrigin);
     const geometry = this.geometry;
@@ -698,7 +728,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const orderingNeedsShrink =
       shrinkResources &&
       this.backend.getOrderingCapacity(requiredMaxSplats) < this.maxSplats;
-    const needsSeeds = mode !== "back" || !!this.renderModifier?.useSeed;
+    const needsSeeds = mode !== "back" || !!this.renderModifierStack?.useSeed;
     const doUpdate =
       needsSeeds !== !!this.current.target?.textures[2] ||
       shrinkResources ||
@@ -864,6 +894,9 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         },
       );
       if (this.disposed) return;
+      // The previous display may already show edits made while this sort ran.
+      if (this.autoUpdate && current !== this.display)
+        current.refreshInPlace(this.renderer);
       this.activeSplats = activeSplats;
       const previousOrdering = this.backend.cpuOrdering;
       this.backend.setCPUOrdering({
