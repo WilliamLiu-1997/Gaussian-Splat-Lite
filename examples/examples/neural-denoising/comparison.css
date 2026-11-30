@@ -20,7 +20,7 @@
   height: 100%;
   margin: 0;
   appearance: none;
-  background: transparent;
+  opacity: 0;
   touch-action: none;
 }
 
