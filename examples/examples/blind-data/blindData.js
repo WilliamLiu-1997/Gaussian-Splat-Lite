@@ -5,17 +5,21 @@ import { replaceRenderer } from "../../shared/exampleRenderer.js";
 import { mountExampleShell } from "../../shared/exampleShell.js";
 import { frameBounds } from "../../shared/frameBounds.js";
 import { junkShop as file } from "../../shared/models.js";
+import { bindPerformanceMode } from "../../shared/performanceMode.js";
 import { createBlindObjectColors } from "./blindObjectColors.js";
 import { createObjectInspection } from "./objectInspection.js";
 
 const shell = mountExampleShell({
   title: "Blind Data",
   viewportLabel: "Interactive model",
-  info: "Hover to see a splat’s object and part IDs. Click or tap to pin the selection.",
+  info: "This example uses splat labels to identify object parts and show each object in a distinct color.",
   summary: "Choose a renderer and toggle object colors.",
 });
-const { viewport, toolbar, controlsPanel, stats } = shell;
+const { viewport, toolbar, stats } = shell;
 const selectBackend = bindBackendSelect(setBackend);
+const performanceMode = bindPerformanceMode((enabled) =>
+  active.setPerformanceMode(enabled),
+);
 const objectColors = document.querySelector("#object-colors");
 
 const scene = new THREE.Scene();
@@ -57,7 +61,9 @@ async function setBackend(value) {
     isDisposed: () => disposed,
     prepare: (next) => next.renderer.setAnimationLoop(render),
     activate(next) {
+      next.setPerformanceMode(performanceMode.checked);
       active = next;
+      shell.bindCameraMode(next.controls);
     },
   });
   return next?.backend;
@@ -105,7 +111,9 @@ async function loadModel() {
 function setObjectColors(enabled) {
   objectColors.checked = enabled;
   colorEdit.visible = enabled;
-  controlsPanel.querySelector(".toggle-value").value = enabled ? "On" : "Off";
+  document.querySelector('output[for="object-colors"]').value = enabled
+    ? "On"
+    : "Off";
   requestRender();
 }
 

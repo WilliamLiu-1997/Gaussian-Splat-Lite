@@ -56,12 +56,16 @@
           <h3>Neural denoising</h3>
           <p>Both sides use stochastic rendering. Neural denoising is applied on the right.</p>
         </div>
-        <div class="option-row">
-          <div class="option-copy"><label for="mode">Mode</label></div>
-          <select class="select-input" id="mode">
-            <option value="quality">Quality</option>
-            <option value="performance" selected>Performance</option>
-          </select>
+        <div class="option-row option-row-toggle">
+          <div class="option-copy">
+            <label for="mode">Neural mode</label>
+            <p id="mode-description">Performance is faster. Quality keeps still views cleaner and reduces trails behind moving objects.</p>
+          </div>
+          <div class="option-control">
+            <output class="toggle-value" id="mode-value" for="mode">Performance</output>
+            <input class="toggle-input" id="mode" type="checkbox" role="switch" aria-describedby="mode-value mode-description" />
+            <label class="toggle-track" for="mode" aria-hidden="true"></label>
+          </div>
         </div>
         <div class="option-row option-row-toggle">
           <div class="option-copy">

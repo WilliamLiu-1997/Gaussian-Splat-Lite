@@ -1,3 +1,4 @@
+import { createCameraHelp } from "../../shared/cameraHelp.js";
 import {
   controlsExpanded,
   rememberControlsExpanded,
@@ -20,6 +21,7 @@ export function createExampleUI({
   const loadingPanel = document.querySelector("#loading-panel");
   const loadingProgress = createLoadingProgress(document);
   const statusText = document.querySelector("#status-text");
+  const cameraHelp = createCameraHelp(document.querySelector(".statusbar"));
   const fileMeta = document.querySelector("#file-meta");
   const toast = document.querySelector("#toast");
   const renderOptionsToggle = document.querySelector("#render-options-toggle");
@@ -47,7 +49,11 @@ export function createExampleUI({
   function syncBackgroundInteractivity() {
     const sourcePanelOpen = !emptyState.hidden;
     const loading = !loadingPanel.hidden;
-    if (sourcePanelOpen || loading) stats.closeTooltip();
+    cameraHelp.button.hidden = !hasModel || sourcePanelOpen || loading;
+    if (sourcePanelOpen || loading) {
+      stats.closeTooltip();
+      cameraHelp.panel.hidePopover();
+    }
     toolbarActions.inert = !hasModel || loading;
     emptyState.inert = loading;
     renderOptionsPanel.inert = loading;
@@ -134,6 +140,7 @@ export function createExampleUI({
   listen(renderOptionsClose, "click", () => changeRenderOptionsOpen(false));
   listen(window, "keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (cameraHelp.panel.matches(":popover-open")) return;
     if (!renderOptionsPanel.hidden) changeRenderOptionsOpen(false);
   });
 

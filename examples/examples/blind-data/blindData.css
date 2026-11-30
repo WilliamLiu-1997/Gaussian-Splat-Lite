@@ -1,4 +1,5 @@
 @import "../../shared/exampleLayout.css";
+@import "../../shared/blindPanel.css";
 @import "./objectInspection.css";
 
 .blind-panel button {

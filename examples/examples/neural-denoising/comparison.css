@@ -74,8 +74,25 @@
 }
 
 .divider-label {
+  opacity: 0;
   transform: translateY(-50%);
   font-size: 0.7rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .divider-label {
+    transition: opacity 150ms ease-out;
+  }
+}
+
+#split:is(:active, :focus-visible) + .divider .divider-label {
+  opacity: 1;
+}
+
+@media (any-hover: hover) {
+  #split:hover + .divider .divider-label {
+    opacity: 1;
+  }
 }
 
 .before {

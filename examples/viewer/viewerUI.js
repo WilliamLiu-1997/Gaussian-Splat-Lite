@@ -1,3 +1,4 @@
+import { createCameraHelp } from "../shared/cameraHelp.js";
 import { formatBytes, showFileMeta } from "../shared/fileMeta.js";
 import { createLoadingProgress } from "../shared/loadingPanel.js";
 import { createPerformanceStats } from "../shared/performanceStats.js";
@@ -11,6 +12,7 @@ export function createViewerUI({
   const interfaceRoot = document.querySelector(".interface");
   const toolbarActions = document.querySelector(".toolbar-actions");
   const statusBar = document.querySelector(".statusbar");
+  const cameraHelp = createCameraHelp(statusBar);
   const modelControls = document.querySelector("#model-controls");
   const emptyState = document.querySelector("#empty-state");
   const sourcePanelBackdrop = document.querySelector("#source-panel-backdrop");
@@ -55,7 +57,11 @@ export function createViewerUI({
   function syncBackgroundInteractivity() {
     const sourcePanelOpen = !emptyState.hidden;
     const loading = !loadingPanel.hidden;
-    if (sourcePanelOpen || loading) stats.closeTooltip();
+    if (sourcePanelOpen || loading) {
+      stats.closeTooltip();
+      cameraHelp.panel.hidePopover();
+    }
+    cameraHelp.button.hidden = !hasModel;
     toolbarActions.inert = sourcePanelOpen || loading;
     statusBar.inert = sourcePanelOpen || loading;
     modelControls.hidden = !hasModel;
@@ -184,6 +190,7 @@ export function createViewerUI({
   listen(renderOptionsClose, "click", closeRenderOptions);
   listen(window, "keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (cameraHelp.panel.matches(":popover-open")) return;
     if (!loadingPanel.hidden) requestCancelLoad();
     else if (!renderOptionsPanel.hidden) closeRenderOptions();
     else if (!emptyState.hidden && hasModel) closeSourcePanel();

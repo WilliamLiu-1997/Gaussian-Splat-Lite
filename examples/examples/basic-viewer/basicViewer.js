@@ -1,5 +1,6 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
+import { createCameraModeSelector } from "../../shared/cameraMode.js";
 import {
   createRenderer,
   getStorageLimits,
@@ -16,6 +17,10 @@ const viewport = document.querySelector("#viewport");
 const toolbar = document.querySelector(".toolbar-actions");
 const renderOptionsContent = document.querySelector("#render-options-content");
 const renderOptionsReset = document.querySelector("#render-options-reset");
+
+const bindCameraMode = createCameraModeSelector(
+  document.querySelector(".toolbar"),
+);
 
 const ui = createExampleUI({
   onResetView: () => {
@@ -58,7 +63,10 @@ async function createRendererState(backend, previous, onFailure = () => {}) {
         msaa,
       });
     }
-    if (previous) state.controls.minDistance = previous.controls.minDistance;
+    if (previous) {
+      state.controls.minDistance = previous.controls.minDistance;
+      state.controls.flySpeedMultiplier = previous.controls.flySpeedMultiplier;
+    }
     state.drawPendingFrame = () => {
       if (rendererState === state && !state.disposed) {
         drawFrame(performance.now());
@@ -85,9 +93,7 @@ let halfFloatBlending = true;
 let denoiseEnabled = true;
 let denoiserMode = "performance";
 let msaa = false;
-rendererState = await createRendererState("webgpu");
-rendererState.mount(viewport, toolbar);
-resizeRenderer();
+activateRendererState(await createRendererState("webgpu"));
 
 function requestRender() {
   rendererState?.requestFrame();
@@ -196,6 +202,7 @@ function detachRendererState(state) {
 function activateRendererState(state, attachInspector = true) {
   rendererState = state;
   state.mount(viewport, attachInspector ? toolbar : null);
+  bindCameraMode(state.controls);
   resizeRenderer();
 }
 

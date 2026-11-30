@@ -4,6 +4,7 @@ import { screenUV, uniform } from "three/tsl";
 import { RenderPipeline } from "three/webgpu";
 import { createRenderer } from "../../shared/exampleRenderer.js";
 import { mountExampleShell } from "../../shared/exampleShell.js";
+import { flySpeedForBounds } from "../../shared/frameBounds.js";
 import { junkShop as file } from "../../shared/models.js";
 
 const SETTLE_FRAMES = 128;
@@ -11,13 +12,14 @@ const SETTLE_FRAMES = 128;
 const shell = mountExampleShell({
   title: "Neural Denoising for Stochastic Rendering",
   viewportLabel: "Stochastic rendering with and without neural denoising",
-  info: "Drag the divider to see how neural denoising reduces noise from stochastic rendering. The left side shows the raw samples. Move the camera to compare both sides in motion.",
+  info: "Stochastic rendering with and without neural denoising, shown side by side.",
 });
 const { viewport, toolbar, stats } = shell;
 const comparison = document.querySelector(".comparison");
 const slider = document.querySelector("#split");
 const renderOnDemand = document.querySelector("#render-on-demand");
 const mode = document.querySelector("#mode");
+const modeValue = document.querySelector("#mode-value");
 const stabilize = document.querySelector("#stabilize");
 const msaa = document.querySelector("#msaa");
 
@@ -54,7 +56,14 @@ function resetView() {
 function rebuildPipeline() {
   pipeline?.dispose();
   denoise?.dispose();
-  denoise = new NeuralDenoiseNode(scene, camera, mode.value, msaa.checked);
+  const modeName = mode.checked ? "Quality" : "Performance";
+  modeValue.value = modeName;
+  denoise = new NeuralDenoiseNode(
+    scene,
+    camera,
+    modeName.toLowerCase(),
+    msaa.checked,
+  );
   denoise.stabilize = stabilize.checked;
   const unfiltered = denoise.getSourceTextureNode();
   const output = screenUV.x.lessThan(split).select(unfiltered, denoise);
@@ -103,7 +112,7 @@ shell.resetViewButton.addEventListener("click", resetView);
 shell.controlsReset.addEventListener("click", () => {
   renderOnDemand.checked = true;
   showToggle(renderOnDemand);
-  mode.value = "performance";
+  mode.checked = false;
   stabilize.checked = true;
   msaa.checked = false;
   showToggle(stabilize);
@@ -128,6 +137,7 @@ async function start() {
   active = await createRenderer("webgpu", scene, camera, requestRender);
   if (disposed) return active.dispose();
   active.mount(viewport, toolbar);
+  shell.bindCameraMode(active.controls);
   active.resize(viewport);
   const gl = active.renderer.backend.gl;
   if (gl && !gl.getExtension("EXT_color_buffer_float"))
@@ -148,6 +158,9 @@ async function start() {
   });
   await model.initialized;
   if (disposed) return;
+  active.controls.flySpeedMultiplier = flySpeedForBounds(
+    model.getBoundingBox(),
+  );
   model.rotation.x = file.rotationX;
   scene.add(model);
   resetView();

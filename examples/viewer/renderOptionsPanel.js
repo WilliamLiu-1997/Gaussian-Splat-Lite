@@ -12,10 +12,35 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
     return entries.get(property).getValue();
   }
 
+  function initialValue(option) {
+    if (option.storageKey) {
+      try {
+        const saved = localStorage.getItem(option.storageKey);
+        if (saved === "true" || saved === "false") return saved === "true";
+      } catch {
+        // Use the default when browser storage is unavailable.
+      }
+    }
+    return option.defaultValue;
+  }
+
+  function emitChange(entry, remember = true) {
+    const { property, storageKey } = entry.option;
+    const value = entry.getValue();
+    if (remember && storageKey) {
+      try {
+        localStorage.setItem(storageKey, String(value));
+      } catch {
+        // The toggle still applies for this session.
+      }
+    }
+    onChange(property, value);
+  }
+
   function setValue(property, value, { emit = false } = {}) {
     const entry = entries.get(property);
     entry.setValue(value);
-    if (emit) onChange(property, entry.getValue());
+    if (emit) emitChange(entry);
     syncDependencies();
   }
 
@@ -139,14 +164,16 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
     setDisabled(property, disabled) {
       entries.get(property).input.disabled = disabled;
     },
-    reset({ skip = [], last = [] } = {}) {
+    reset({ skip = [], last = [], restoreSaved = false } = {}) {
       const properties = [...entries.keys()].filter(
         (property) => !skip.includes(property),
       );
       // Restore every input before emitting changes that may read other values.
       for (const property of properties) {
         const entry = entries.get(property);
-        entry.setValue(entry.option.defaultValue);
+        entry.setValue(
+          restoreSaved ? initialValue(entry.option) : entry.option.defaultValue,
+        );
       }
       const order = [
         ...properties.filter((property) => !last.includes(property)),
@@ -154,7 +181,7 @@ export function createRenderOptionsPanel({ container, groups, onChange }) {
       ];
       for (const property of order) {
         const entry = entries.get(property);
-        onChange(property, entry.getValue());
+        emitChange(entry, !restoreSaved);
         syncDependencies();
       }
     },

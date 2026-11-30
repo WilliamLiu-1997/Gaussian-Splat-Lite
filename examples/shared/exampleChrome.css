@@ -1,12 +1,32 @@
 @import "./viewerChrome.css";
+@import "./cameraMode.css";
+@import "./cameraHelp.css";
 
 :root {
   --example-inset: clamp(0.5rem, 1vw, 0.75rem);
 }
 
-.options-panel {
+.toolbar-actions:has(#reset-view[hidden]) + .camera-mode {
+  display: none;
+}
+
+body .options-panel {
   position: fixed;
   top: calc(var(--example-inset) + 2.35rem);
-  right: var(--example-inset);
-  margin-top: 6px;
+  right: calc(
+    var(--example-inset) +
+    var(--camera-mode-width) +
+    var(--panel-gap)
+  );
+  width: min(
+    24rem,
+    calc(
+      100% -
+      2 *
+      var(--example-inset) -
+      var(--camera-mode-width) -
+      var(--panel-gap)
+    )
+  );
+  margin-top: var(--panel-gap);
 }

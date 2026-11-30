@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/examples/viewer/viewer.css" />
   </head>
   <body>
-    <div id="viewport" aria-hidden="true"></div>
+    <div id="viewport"></div>
 
     <div class="interface is-source-panel-open">
       <div
@@ -113,34 +113,6 @@
             <span class="open-file-label">Open file</span>
           </button>
         </div>
-        <div id="model-controls" class="model-controls" hidden>
-          <div id="source-up-axis" class="source-up-axis" role="radiogroup" aria-label="Up axis">
-            <div class="source-up-axis-choices">
-              <label title="Use the model's default orientation">
-                <input type="radio" name="source-up-axis" value="auto" checked />
-                <span>Auto</span>
-              </label>
-              <label title="Y up">
-                <input type="radio" name="source-up-axis" value="y-up" aria-label="Y up" />
-                <span>Y <span class="axis-arrow">↑</span></span>
-              </label>
-              <label title="Y down">
-                <input type="radio" name="source-up-axis" value="y-down" aria-label="Y down" />
-                <span>Y <span class="axis-arrow">↓</span></span>
-              </label>
-              <label title="Z up">
-                <input type="radio" name="source-up-axis" value="z-up" aria-label="Z up" />
-                <span>Z <span class="axis-arrow">↑</span></span>
-              </label>
-              <label title="Z down">
-                <input type="radio" name="source-up-axis" value="z-down" aria-label="Z down" />
-                <span>Z <span class="axis-arrow">↓</span></span>
-              </label>
-            </div>
-          </div>
-          <div id="stochastic-control" class="toolbar-select" title="Toggle stochastic rendering."></div>
-          <div id="splat-data-control" class="toolbar-select" title="Inspect splat data on hover or click."></div>
-        </div>
       </header>
 
       <main class="stage">
@@ -215,6 +187,62 @@
             <a class="button examples-link" href="./examples/">Examples</a>
           </div>
         </section>
+        <div class="viewer-tools">
+          <div id="model-controls" class="model-controls" hidden>
+            <div id="source-up-axis" class="source-up-axis" role="radiogroup" aria-label="Up axis">
+              <div class="source-up-axis-choices">
+                <label title="Use the model's default orientation">
+                  <input type="radio" name="source-up-axis" value="auto" checked />
+                  <span>Auto</span>
+                </label>
+                <label title="Y up">
+                  <input type="radio" name="source-up-axis" value="y-up" aria-label="Y up" />
+                  <span>Y <span class="axis-arrow">↑</span></span>
+                </label>
+                <label title="Y down">
+                  <input type="radio" name="source-up-axis" value="y-down" aria-label="Y down" />
+                  <span>Y <span class="axis-arrow">↓</span></span>
+                </label>
+                <label title="Z up">
+                  <input type="radio" name="source-up-axis" value="z-up" aria-label="Z up" />
+                  <span>Z <span class="axis-arrow">↑</span></span>
+                </label>
+                <label title="Z down">
+                  <input type="radio" name="source-up-axis" value="z-down" aria-label="Z down" />
+                  <span>Z <span class="axis-arrow">↓</span></span>
+                </label>
+              </div>
+            </div>
+            <div id="stochastic-control" class="toolbar-select" title="Toggle stochastic rendering."></div>
+            <div id="splat-data-control" class="toolbar-select" title="Inspect splat data on hover or click."></div>
+          </div>
+          <aside id="render-options" class="options-panel" aria-labelledby="options-title" hidden>
+            <header class="options-header">
+              <div>
+                <p class="eyebrow">Live controls</p>
+                <h2 id="options-title">Render options</h2>
+                <p>Adjust the renderer and compare each effect in real time.</p>
+              </div>
+              <button
+                id="render-options-close"
+                class="icon-button"
+                type="button"
+                aria-label="Close render options"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m5 5 10 10M15 5 5 15" />
+                </svg>
+              </button>
+            </header>
+            <div id="render-options-content" class="options-content"></div>
+            <footer class="options-footer">
+              <span>Changes apply immediately</span>
+              <button id="render-options-reset" class="text-button" type="button">
+                Reset defaults
+              </button>
+            </footer>
+          </aside>
+        </div>
       </main>
 
       <section id="loading-panel" class="loading-panel" aria-live="polite" hidden>
@@ -255,33 +283,6 @@
         </div>
       </footer>
     </div>
-
-    <aside id="render-options" class="options-panel" aria-labelledby="options-title" hidden>
-      <header class="options-header">
-        <div>
-          <p class="eyebrow">Live controls</p>
-          <h2 id="options-title">Render options</h2>
-          <p>Adjust the renderer and compare each effect in real time.</p>
-        </div>
-        <button
-          id="render-options-close"
-          class="icon-button"
-          type="button"
-          aria-label="Close render options"
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m5 5 10 10M15 5 5 15" />
-          </svg>
-        </button>
-      </header>
-      <div id="render-options-content" class="options-content"></div>
-      <footer class="options-footer">
-        <span>Changes apply immediately</span>
-        <button id="render-options-reset" class="text-button" type="button">
-          Reset defaults
-        </button>
-      </footer>
-    </aside>
 
     <div id="performance-tooltip" class="performance-tooltip" role="tooltip" popover="manual"></div>
     <div id="toast" class="toast" role="alert" hidden></div>

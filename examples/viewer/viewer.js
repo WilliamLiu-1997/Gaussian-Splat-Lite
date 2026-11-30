@@ -6,7 +6,9 @@ import {
   SplatMesh,
 } from "gaussian-splat-lite";
 import * as THREE from "three";
+import { createCameraModeSelector } from "../shared/cameraMode.js";
 import { createRenderer, getStorageLimits } from "../shared/exampleRenderer.js";
+import { flySpeedForRadius } from "../shared/frameBounds.js";
 import { createViewerDenoise } from "../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../shared/viewerHalfFloat.js";
 import { getModelRotationX } from "./modelOrientation.js";
@@ -23,6 +25,9 @@ const toolbar = document.querySelector(".toolbar-actions");
 const referenceToggle = document.querySelector("#reference-toggle");
 const renderOptionsContent = document.querySelector("#render-options-content");
 const renderOptionsReset = document.querySelector("#render-options-reset");
+const bindCameraMode = createCameraModeSelector(
+  document.querySelector("#model-controls"),
+);
 const sourceUpAxis = document.querySelector("#source-up-axis");
 
 export const ui = createViewerUI({
@@ -70,7 +75,6 @@ async function createRendererState(backend, previous, onFailure = () => {}) {
         msaa,
       });
     }
-    if (previous) state.controls.minDistance = previous.controls.minDistance;
     state.drawPendingFrame = () => {
       if (rendererState === state && !state.disposed) {
         drawFrame(performance.now());
@@ -93,6 +97,8 @@ function disposeRendererState(state) {
 
 function mountRendererState(state, attachInspector = true) {
   state.mount(viewport, attachInspector ? toolbar : null);
+  state.renderer.domElement.setAttribute("aria-label", "3D viewer");
+  bindCameraMode(state.controls);
   // The working color space follows the renderer that was just mounted.
   referenceHelpers.syncColors();
   referenceHelpers.setBackend(state.renderer.isWebGPURenderer === true);
@@ -247,6 +253,8 @@ function detachRendererState(state) {
 }
 
 function activateRendererState(state, attachInspector = true) {
+  state.controls.minDistance = rendererState.controls.minDistance;
+  state.controls.flySpeedMultiplier = rendererState.controls.flySpeedMultiplier;
   rendererState = state;
   mountRendererState(state, attachInspector);
 }
@@ -399,8 +407,12 @@ for (const [control, property] of [
 }
 syncModelOptions();
 syncRendererOption(rendererState.backend);
-// Keep the initialized backend, including any automatic WebGL fallback.
-optionsPanel.reset({ skip: ["rendererBackend"] });
+// Apply denoising settings before enabling a saved Performance preference.
+optionsPanel.reset({
+  skip: ["rendererBackend"],
+  last: ["stochastic"],
+  restoreSaved: true,
+});
 
 function isChunkStream(stream) {
   return (
@@ -527,6 +539,7 @@ function frameSplat(splat) {
   camera.lookAt(frameCenter);
   camera.updateMatrixWorld(true);
   controls.minDistance = Math.min(1, radius * 0.01);
+  controls.flySpeedMultiplier = flySpeedForRadius(radius);
   controls.setCamera(camera);
 }
 

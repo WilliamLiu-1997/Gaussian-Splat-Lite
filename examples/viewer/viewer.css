@@ -1,4 +1,7 @@
 @import "../theme.css";
+@import "../shared/blindPanel.css";
+@import "../shared/cameraMode.css";
+@import "../shared/cameraHelp.css";
 @import "../shared/viewerChrome.css";
 @import "../shared/toolbarControls.css";
 @import "../shared/viewerInspector.css";
@@ -61,52 +64,19 @@ button {
 }
 
 .blind-panel {
-  position: fixed;
   top: 7rem;
-  right: clamp(0.75rem, 2vw, 1.5rem);
-  z-index: 3;
-  display: flex;
-  width: min(22rem, calc(100vw - 1.5rem));
-  max-height: calc(100vh - 12rem);
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 0.75rem;
-  background: rgb(30 30 36 / 50%);
-  box-shadow: 0 4px 15px rgb(0 0 0 / 20%);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  pointer-events: auto;
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  left: clamp(0.75rem, 2vw, 1.5rem);
+  width: min(22rem, calc(100vw - 2rem - var(--camera-mode-width)));
 }
 
-.blind-panel-header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.blind-panel-header > strong {
-  color: #cfff58;
-  font-size: 0.7rem;
-}
-
-.blind-panel-header .icon-button {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 0.35rem;
+@media (min-width: 60rem) {
+  .blind-panel {
+    top: calc(clamp(0.75rem, 2vw, 1.5rem) + 2.35rem + var(--panel-gap));
+  }
 }
 
 .blind-panel-content {
-  min-height: 0;
   padding-inline-end: 0.4rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   scrollbar-color: rgb(196 201 210 / 36%) transparent;
 }
 
@@ -218,10 +188,23 @@ button {
   padding-inline: 1.15rem;
 }
 
+.viewer-tools {
+  grid-area: 1 / 1;
+  display: grid;
+  align-self: stretch;
+  justify-self: stretch;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--camera-mode-width);
+  gap: var(--panel-gap);
+  padding-block: var(--panel-gap) 0.75rem;
+}
+
 .options-panel {
-  position: fixed;
-  top: clamp(6.8rem, 10vw, 7.8rem);
-  right: clamp(0.75rem, 2vw, 1.5rem);
+  grid-area: 2 / 1;
+  position: relative;
+  bottom: auto;
+  width: min(24rem, 100%);
+  min-height: 0;
+  justify-self: end;
 }
 
 .range-value {
@@ -308,6 +291,7 @@ button {
 }
 
 .empty-state {
+  grid-area: 1 / 1;
   position: relative;
   z-index: 15;
   width: min(32rem, calc(100vw - 2rem));
@@ -480,9 +464,9 @@ button {
 }
 
 .model-controls {
-  position: absolute;
-  top: calc(100% + 0.45rem);
-  right: 0;
+  grid-area: 1 / 1 / 2 / -1;
+  justify-self: end;
+  position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -490,19 +474,6 @@ button {
   max-width: 100%;
   padding: 0.35rem 0.65rem;
   pointer-events: auto;
-}
-
-.model-controls::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0.65rem;
-  background: linear-gradient(rgb(30 34 42 / 30%), rgb(13 16 22 / 25%));
-  backdrop-filter: blur(14px) saturate(115%);
-  -webkit-backdrop-filter: blur(14px) saturate(115%);
-  pointer-events: none;
-  content: "";
 }
 
 .source-up-axis {
@@ -673,11 +644,6 @@ button {
     width: 2.35rem;
     flex-shrink: 0;
     padding: 0;
-  }
-
-  .options-panel {
-    top: 7rem;
-    right: 0.75rem;
   }
 
   .empty-state {

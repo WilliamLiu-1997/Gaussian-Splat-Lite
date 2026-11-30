@@ -1,5 +1,4 @@
 @import "../theme.css";
-@import "./cornerControls.css";
 @import "./exampleChrome.css";
 @import "./toolbarControls.css";
 @import "./renderOptions.css";
@@ -86,40 +85,20 @@ body {
   pointer-events: none;
 }
 
-.info-toggle {
-  left: 12px;
-}
-
-#example-info {
-  position: fixed;
-  inset: auto auto
-    calc(var(--corner-bottom, 12px) + var(--corner-button-size) + 6px) 12px;
-  width: min(15rem, calc(100% - 24px));
-  margin: 0;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--viewer-border);
-  border-radius: 0.75rem;
-  background: rgb(30 30 36 / 63%);
-  color: inherit;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
 @media (max-width: 420px) {
   :root {
     --corner-bottom: 3rem;
   }
 }
 
-#example-info h2 {
-  margin: 0;
-  font-size: 0.95rem;
+#camera-help .example-info {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--viewer-border);
 }
 
-#example-info p {
-  margin: 0.4rem 0 0;
+#camera-help .example-info p {
+  margin: 0;
 }
 
 #backend-message {

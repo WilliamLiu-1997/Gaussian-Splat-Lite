@@ -16,7 +16,7 @@ export function rememberControlsExpanded(expanded) {
   }
 }
 
-export function restoreControlsPopover(panel) {
+export function restoreControlsPopover(panel, cameraHelp) {
   if (controlsExpanded()) panel.showPopover();
   panel.addEventListener("beforetoggle", ({ newState }) =>
     rememberControlsExpanded(newState === "open"),
@@ -25,6 +25,7 @@ export function restoreControlsPopover(panel) {
     if (
       event.key === "Escape" &&
       !event.defaultPrevented &&
+      !cameraHelp.matches(":popover-open") &&
       panel.matches(":popover-open")
     )
       panel.hidePopover();

@@ -1,0 +1,116 @@
+@import "./cornerControls.css";
+
+.camera-help-toggle {
+  position: fixed;
+  left: 12px;
+  pointer-events: auto;
+}
+
+.statusbar .file-meta {
+  width: auto;
+  margin-inline: var(--corner-button-size);
+}
+
+#camera-help {
+  position: fixed;
+  inset: auto auto
+    calc(var(--corner-bottom, 12px) + var(--corner-button-size) + 6px) 12px;
+  width: min(14rem, calc(100% - 24px));
+  max-height: calc(
+    100dvh -
+    var(--corner-bottom, 12px) -
+    var(--corner-button-size) -
+    18px
+  );
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.75rem;
+  background: rgb(30 30 36 / 82%);
+  color: #c4c9d2;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #camera-help {
+    opacity: 0;
+    transition: opacity 150ms ease-out, display 150ms allow-discrete, overlay
+      150ms allow-discrete;
+  }
+
+  #camera-help:popover-open {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+body:has(#camera-mode input[value="fly"]:checked) .orbit-help,
+body:has(#camera-mode input[value="orbit"]:checked) .fly-help {
+  display: none;
+}
+
+#camera-help h2 {
+  margin: 0 0 0.5rem;
+  color: #f5f7fa;
+  font-size: 0.95rem;
+}
+
+#camera-help dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+#camera-help dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+#camera-help dd {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: #f5f7fa;
+}
+
+#camera-help dd svg {
+  width: 29px;
+  height: 22px;
+  fill: currentColor;
+}
+
+#camera-help kbd {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding-inline: 4px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.25rem;
+  background: rgb(255 255 255 / 7%);
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+@media (pointer: coarse) {
+  #camera-help .mouse-help {
+    display: none;
+  }
+}
+
+@media not (pointer: coarse) {
+  #camera-help .touch-help {
+    display: none;
+  }
+}

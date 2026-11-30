@@ -40,7 +40,7 @@ export const renderOptionGroups = [
     options: [
       {
         property: "stochastic",
-        label: "Stochastic",
+        label: "Stochastic (Performance Mode)",
         description:
           "Uses stochastic coverage. Off restores sorted alpha blending.",
         defaultValue: false,

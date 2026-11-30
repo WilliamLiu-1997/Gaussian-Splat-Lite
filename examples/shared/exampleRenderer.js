@@ -4,6 +4,7 @@ import { WebGPURenderer } from "three/webgpu";
 
 import { CameraController } from "./cameraController.js";
 import { createFrameGate } from "./frameGate.js";
+import { createViewerDenoise } from "./viewerDenoise.js";
 import { ViewerInspector } from "./viewerInspector.js";
 
 /** Three's own adapter request, so large scenes can ask for its storage limits. */
@@ -49,11 +50,13 @@ export async function createRenderer(
       ? "webgpu"
       : "webgl-fallback";
   }
+  renderer.domElement.tabIndex = -1;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   let splats;
   let controls;
   let frameGate;
   let needsFrame = true;
+  let performanceDenoiser;
   const overlay = new THREE.Scene();
   try {
     splats = new GaussianSplatRenderer({ renderer, onDirty });
@@ -101,17 +104,31 @@ export async function createRenderer(
     resize(viewport) {
       const { clientWidth, clientHeight } = viewport;
       renderer.setSize(clientWidth, clientHeight, false);
+      performanceDenoiser?.setSize(clientWidth, clientHeight);
       camera.aspect = clientWidth / Math.max(1, clientHeight);
       camera.updateProjectionMatrix();
       onDirty();
     },
     requestFrame() {
       needsFrame = true;
+      performanceDenoiser?.invalidate();
+    },
+    setPerformanceMode(enabled) {
+      if (enabled) {
+        performanceDenoiser ??= createViewerDenoise(renderer, scene, camera, {
+          mode: "performance",
+        });
+      }
+      splats.stochastic = enabled;
+      this.requestFrame();
     },
     canDraw(onReady, continuous = false) {
-      return (needsFrame || continuous) && frameGate.isReady(onReady);
+      return (
+        (performanceDenoiser?.needsRender || needsFrame || continuous) &&
+        frameGate.isReady(onReady)
+      );
     },
-    draw(postProcess) {
+    draw(postProcess = performanceDenoiser) {
       // Changes reported during this draw still need another frame.
       needsFrame = false;
       if (postProcess) postProcess.render();
@@ -126,6 +143,16 @@ export async function createRenderer(
         }
       }
       frameGate.submitted();
+      // WebGL may still draw stochastic frames while a sorted order is pending.
+      if (
+        performanceDenoiser &&
+        !splats.stochastic &&
+        !splats.stochasticActive
+      ) {
+        performanceDenoiser.dispose();
+        performanceDenoiser = null;
+        needsFrame = true;
+      }
     },
     dispose() {
       splats.removeFromParent();
@@ -134,6 +161,7 @@ export async function createRenderer(
       frameGate.dispose();
       controls.removeEventListener("update", onDirty);
       controls.dispose();
+      performanceDenoiser?.dispose();
       splats.dispose();
       return renderer.dispose();
     },
@@ -156,7 +184,10 @@ export async function replaceRenderer(
   try {
     next = await createRenderer(backend, scene, camera, onDirty);
     if (isDisposed()) return;
-    if (previous) next.controls.minDistance = previous.controls.minDistance;
+    if (previous) {
+      next.controls.minDistance = previous.controls.minDistance;
+      next.controls.flySpeedMultiplier = previous.controls.flySpeedMultiplier;
+    }
     next.mount(viewport, null);
     next.resize(viewport);
     await prepare?.(next);

@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { bindBackendSelect } from "../../shared/backendSelect.js";
 import { replaceRenderer } from "../../shared/exampleRenderer.js";
 import { mountExampleShell } from "../../shared/exampleShell.js";
+import { flySpeedForBounds } from "../../shared/frameBounds.js";
+import { bindPerformanceMode } from "../../shared/performanceMode.js";
 import { SplatReveal } from "./SplatReveal.js";
 import { junkShopReveal as preset } from "./junkShopReveal.js";
 
@@ -10,10 +12,13 @@ const file = preset.model;
 const shell = mountExampleShell({
   title: "Reveal",
   viewportLabel: "Junk Shop reveal animation",
-  info: "In Stardust, scattered points appear first, then resolve into surfaces. In Bloom, a wave spreads from where the lights meet.",
+  info: "Stardust and Bloom reveal animations for the same scene.",
 });
 const { viewport, toolbar, stats } = shell;
 const selectBackend = bindBackendSelect(setBackend);
+const performanceMode = bindPerformanceMode((enabled) =>
+  active.setPerformanceMode(enabled),
+);
 const mode = document.querySelector("#mode");
 const play = document.querySelector("#play");
 const playIcon = play.querySelector("path");
@@ -93,6 +98,7 @@ function drawFrame(time = performance.now()) {
   reveal.update(playing ? delta : 0);
   if (playing) {
     playing = reveal.progress < 1;
+    if (!playing) requestRender();
     syncPlayback();
   }
   active.draw();
@@ -126,7 +132,9 @@ async function setBackend(value) {
         if (!disposed) await next.renderer.setAnimationLoop(render);
       },
       activate(next) {
+        next.setPerformanceMode(performanceMode.checked);
         active = next;
+        shell.bindCameraMode(next.controls);
       },
     });
     return next?.backend;
@@ -188,6 +196,9 @@ async function start() {
   });
   await model.initialized;
   if (disposed) return;
+  active.controls.flySpeedMultiplier = flySpeedForBounds(
+    model.getBoundingBox(),
+  );
   model.rotation.x = file.rotationX;
   scene.add(model);
   resetView();

@@ -60,6 +60,7 @@ export function createBlindHover({ viewport, camera, model, view }) {
   }
 
   function pressPointer(event) {
+    if (document.pointerLockElement === event.target) return;
     stopHover();
     if (!pinned) panel.hidden = true;
     press =
@@ -69,6 +70,7 @@ export function createBlindHover({ viewport, camera, model, view }) {
   }
 
   function move(event) {
+    if (document.pointerLockElement === event.target) return;
     if (
       press &&
       (event.clientX - press.x) ** 2 + (event.clientY - press.y) ** 2 >
@@ -116,6 +118,7 @@ export function createBlindHover({ viewport, camera, model, view }) {
     if (!close.contains(event.target)) pin();
   }
 
+  document.addEventListener("pointerlockchange", cancelPointer);
   viewport.addEventListener("pointermove", move);
   viewport.addEventListener("pointerup", releasePointer);
   viewport.addEventListener("pointerdown", pressPointer);
@@ -184,6 +187,7 @@ export function createBlindHover({ viewport, camera, model, view }) {
       pick();
     },
     dispose() {
+      document.removeEventListener("pointerlockchange", cancelPointer);
       viewport.removeEventListener("pointermove", move);
       viewport.removeEventListener("pointerup", releasePointer);
       viewport.removeEventListener("pointerdown", pressPointer);
@@ -194,7 +198,10 @@ export function createBlindHover({ viewport, camera, model, view }) {
       window.removeEventListener("blur", cancelPointer);
       close.removeEventListener("click", clear);
       clear();
-      panel.remove();
+      const transitions = panel
+        .getAnimations()
+        .map((animation) => animation.finished);
+      Promise.allSettled(transitions).then(() => panel.remove());
     },
   };
 }

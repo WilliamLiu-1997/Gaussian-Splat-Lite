@@ -24,6 +24,7 @@ export const renderOptionGroups = [
       },
       {
         property: "splatData",
+        storageKey: "gsl.viewer.splatData",
         label: "Splat data",
         description: "Inspect splat data on hover or click.",
         defaultValue: true,
@@ -142,7 +143,8 @@ export const renderOptionGroups = [
     options: [
       {
         property: "stochastic",
-        label: "Stochastic",
+        storageKey: "gsl.viewer.performance",
+        label: "Performance",
         description:
           "Uses stochastic coverage. Off restores sorted alpha blending.",
         defaultValue: false,

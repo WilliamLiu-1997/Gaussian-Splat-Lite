@@ -6,7 +6,7 @@ import { RenderPipeline } from "three/webgpu";
 // The neural denoiser accumulates a still view over 128 frames.
 const SETTLE_FRAMES = 128;
 
-/** Viewer-only neural denoising of stochastic rendering on all three backends. */
+/** Neural denoising of stochastic rendering on all three backends. */
 export function createViewerDenoise(
   renderer,
   scene,

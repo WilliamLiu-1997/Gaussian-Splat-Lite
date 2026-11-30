@@ -1,3 +1,5 @@
+import { createCameraHelp } from "./cameraHelp.js";
+import { createCameraModeSelector } from "./cameraMode.js";
 import { restoreControlsPopover } from "./controlsPreference.js";
 import { showFileMeta } from "./fileMeta.js";
 import { createLoadingProgress } from "./loadingPanel.js";
@@ -61,16 +63,6 @@ const markup = `
         </button>
       </div>
     </header>
-    <button class="corner-button info-toggle" type="button" popovertarget="example-info" aria-label="About this example" title="About this example">
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-        <circle cx="10" cy="5" r="1.4" />
-        <path d="M9 8h2v8H9z" />
-      </svg>
-    </button>
-    <section id="example-info" popover aria-labelledby="info-title">
-      <h2 id="info-title" data-example-title></h2>
-      <p></p>
-    </section>
     <footer class="statusbar">
       <div id="file-meta" class="file-meta" hidden>
         <span id="file-name"></span>
@@ -123,7 +115,7 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
     node.textContent = title;
   const viewport = find("#viewport");
   viewport.setAttribute("aria-label", viewportLabel);
-  find("#example-info p").textContent = info;
+  const help = createCameraHelp(find(".statusbar"), { title, info });
   if (summary) {
     const line = document.createElement("p");
     line.textContent = summary;
@@ -141,8 +133,8 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
 
   return {
     viewport,
+    bindCameraMode: createCameraModeSelector(find(".example-header")),
     toolbar: find(".toolbar-actions"),
-    controlsPanel,
     controlsReset: find("#controls-reset"),
     resetViewButton: find("#reset-view"),
     stats: createPerformanceStats(document),
@@ -166,9 +158,12 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
       loading.hidden = backdrop.hidden = true;
       find("#reset-view").hidden = false;
       find("#controls-toggle").disabled = false;
-      restoreControlsPopover(controlsPanel);
+      help.button.hidden = false;
+      restoreControlsPopover(controlsPanel, help.panel);
     },
     showError(error) {
+      help.panel.hidePopover();
+      help.button.hidden = true;
       loading.hidden = backdrop.hidden = false;
       progress.setDetail(error.message);
       find("#loading-progress").hidden = true;
