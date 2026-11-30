@@ -10,7 +10,7 @@ const file = preset.model;
 const shell = mountExampleShell({
   title: "Reveal",
   viewportLabel: "Junk Shop reveal animation",
-  info: "In Bloom, a wave spreads from where the lights meet. In Stardust, scattered points appear first, then resolve into surfaces.",
+  info: "In Stardust, scattered points appear first, then resolve into surfaces. In Bloom, a wave spreads from where the lights meet.",
 });
 const { viewport, toolbar, stats } = shell;
 const selectBackend = bindBackendSelect(setBackend);
@@ -157,7 +157,7 @@ timeline.addEventListener("input", () => {
   requestRender();
 });
 shell.controlsReset.addEventListener("click", () => {
-  mode.value = "single";
+  mode.selectedIndex = 0;
   restartMode();
   void selectBackend("webgpu");
 });
