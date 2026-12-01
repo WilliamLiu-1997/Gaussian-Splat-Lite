@@ -61,9 +61,7 @@ export type SplatResult = {
 };
 /** Spatially reordered records with cached local bounds. */
 export type ReorderedSplatResult = SplatResult & {
-  /** Immutable Morton-ordered XYZ snapshot prepared by the loader worker. */
-  sortCenterBlob: Blob;
-  /** Transferable copy for the display sort worker. */
+  /** Morton-ordered XYZ for the sort worker, NaN for removed records. */
   sortCenters?: Float32Array;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;

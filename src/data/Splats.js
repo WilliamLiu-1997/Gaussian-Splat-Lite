@@ -8,7 +8,11 @@ import {
   SPLAT_TEX_WIDTH_BITS,
 } from "./defines.js";
 import { ShPalette } from "./shPalette.js";
-import { createSortBlock } from "./sortBlock.js";
+import {
+  createSortData,
+  sortDataBytes,
+  unpackSortCenters,
+} from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_KEYS,
@@ -56,12 +60,8 @@ function createDecodedState(data) {
   ) {
     throw new Error("numSplats must be an integer within splatArrays");
   }
-  if (
-    (data.sortCenterBlob !== undefined &&
-      data.sortCenterBlob.size !== numSplats * 12) ||
-    (data.sortCenters && data.sortCenters.length !== numSplats * 3)
-  )
-    throw new Error("Incorrect sort center snapshot length");
+  if (data.sortCenters && data.sortCenters.length !== numSplats * 3)
+    throw new Error("Incorrect sort center length");
   if (
     data.storageOrder?.length !== numSplats ||
     data.inputToStorage?.length !== numSplats ||
@@ -175,7 +175,7 @@ export class Splats {
     this.sortRange = {
       start: 0,
       count: state.numSplats,
-      sortBlock: createSortBlock(state, this.keepSortCenters),
+      sortBlock: createSortData(state.sortCenters, this.keepSortCenters),
     };
     this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
@@ -272,14 +272,13 @@ export class Splats {
     if (this.shTextures.shLabels) bytes += this.palette?.byteLength ?? 0;
     return bytes;
   }
-  /** Estimated CPU storage, including the retained sort center snapshot. */
+  /** Estimated CPU storage, including XYZ held by the sort worker. */
   getByteLength() {
     return (
       (this.palette?.byteLength ?? 0) +
+      sortDataBytes(this.sortRange.sortBlock) +
       getSplatByteLength({
         splatArrays: this.splatArrays,
-        sortCenterBlob: this.sortRange.sortBlock.centers,
-        sortCenters: this.sortRange.sortBlock.xyz,
         storageOrder: this.storageOrder,
         fileIndices: this.fileIndices,
         inputToStorage: this.inputToStorage,
@@ -355,8 +354,10 @@ export class Splats {
     return this;
   }
   discardSortCenters() {
-    this.sortRange.sortBlock.centers = undefined;
-    this.sortRange.sortBlock.xyz = undefined;
+    this.sortRange.sortBlock.data = undefined;
+  }
+  rebuildSortCenters({ start, count }) {
+    return unpackSortCenters(this.splatArrays, start, count);
   }
   *sortRegions() {
     yield [this.sortRange, this.sortRange.count];

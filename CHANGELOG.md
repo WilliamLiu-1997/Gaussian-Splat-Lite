@@ -24,7 +24,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **Breaking:** `copySplatRecords()` and `copySortCenters()` are no longer public in the TypeScript types of `Splats`.
 - Models keep 4 more bytes per Splat in memory to support file indices. RAD files with levels of detail and streamed scenes keep 8 more for each Splat they hold.
 - On native WebGPU, models that are not streamed use 12 bytes less memory per Splat once they are drawn.
-- On WebGL2, streamed scenes spend less time on the main thread when their detail changes.
+- On WebGL2, streamed scenes spend less time on the main thread when their detail changes. They keep 12 more bytes for each Splat they hold, and RAD scenes 4 more for each Splat they show.
 - Reduced GPU uploads when resizing WebGPU projection and sorting buffers, initializing WebGL draw order textures, and allocating storage for streamed RAD pages.
 - Example controls open by default and remember whether you closed them.
 - In the viewer and examples, switching between WebGPU and WebGL reloads the open model, and the page address keeps the chosen renderer.

@@ -8,13 +8,16 @@ import {
 } from "./blindData.js";
 import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
 import { SPLAT_BOUNDS_BLOCK_SIZE, SPLAT_TEX_WIDTH } from "./defines.js";
-import { createSortBlock } from "./sortBlock.js";
+import {
+  createSortData,
+  sortDataBytes,
+  unpackSortCenters,
+} from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
   SH_KEYS,
   createSplatTextureArrays,
-  getSortCenterBytes,
   getSplatTextureCount,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
@@ -240,8 +243,8 @@ export class IndexedSplats extends Splats {
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
     const { storageOrder, inputToStorage } = data;
-    const sortBlock = createSortBlock(
-      data,
+    const sortBlock = createSortData(
+      data.sortCenters,
       this.sortCenterOwner.keepSortCenters,
     );
     this.chunks.set(start, {
@@ -393,7 +396,7 @@ export class IndexedSplats extends Splats {
           bounds.byteLength +
           storageOrder.byteLength +
           inputToStorage.byteLength +
-          getSortCenterBytes(sortBlock.centers, sortBlock.xyz);
+          sortDataBytes(sortBlock);
     }
     return bytes;
   }
@@ -402,11 +405,11 @@ export class IndexedSplats extends Splats {
   }
   discardSortCenters() {
     const storage = this.storage ?? this;
-    for (const chunk of storage.chunks.values()) {
-      const { sortBlock } = chunk;
-      sortBlock.centers = undefined;
-      sortBlock.xyz = undefined;
-    }
+    for (const chunk of storage.chunks.values())
+      chunk.sortBlock.data = undefined;
+  }
+  rebuildSortCenters({ start, count }) {
+    return unpackSortCenters(this.sourceArrays, start, count);
   }
   releaseChunk(start) {
     this.chunks.delete(start);

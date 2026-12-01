@@ -5,10 +5,11 @@ import {
   resolveAsset,
   resolveFile,
 } from "../loaders/workerDecode.js";
-import { setSortCenterState } from "./sortCenterState.js";
+import { copySortData, setSortCenterState } from "./sortCenterState.js";
 import { wasmCall } from "./wasmCall.js";
 import { startWorker } from "./workerServer.js";
 const rpcHandlers = {
+  copySortData,
   setSortCenterState,
   sortCenters32,
   loadProceduralSplats,

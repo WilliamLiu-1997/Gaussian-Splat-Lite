@@ -11,9 +11,9 @@ export function radPageCosts(numSh, indexedSh = false) {
   const gpu = RAD_PAGE_SIZE * (splatBytes + 4 + 0.25) + 16;
   // Allow for padded indices and overlapping selections.
   const cpuHeadroom = RAD_PAGE_SIZE * 4;
-  // XYZ and its immutable snapshot. Reserved on every backend, like the
-  // sort indices below, so the page budget does not depend on the renderer.
-  const centerBytes = RAD_PAGE_SIZE * 24;
+  // XYZ for the sort worker. Reserved on every backend, like the sort
+  // indices below, so the page budget does not depend on the renderer.
+  const centerBytes = RAD_PAGE_SIZE * 12;
   return {
     gpu,
     cpu:
@@ -23,7 +23,7 @@ export function radPageCosts(numSh, indexedSh = false) {
       2 * (48 + 4) +
       cpuHeadroom +
       centerBytes +
-      RAD_PAGE_SIZE * 8,
+      RAD_PAGE_SIZE * 4,
     pending:
       RAD_PAGE_SIZE * (splatBytes + 34) + boundsBlocks * 80 + centerBytes,
   };

@@ -4,8 +4,9 @@ import type {
   resolveAsset,
   resolveFile,
 } from "../loaders/workerDecode.js";
-import type { setSortCenterState } from "./sortCenterState.js";
+import type { copySortData, setSortCenterState } from "./sortCenterState.js";
 declare const rpcHandlers: {
+  copySortData: typeof copySortData;
   setSortCenterState: typeof setSortCenterState;
   sortCenters32: typeof sortCenters32;
   loadSplats: typeof loadSplats;

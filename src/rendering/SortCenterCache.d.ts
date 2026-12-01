@@ -1,11 +1,18 @@
 import type { SplatWorker } from "../runtime/SplatWorker.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
-/** Snapshots mesh layouts and transfers each source block once per sort worker. */
+/**
+ * Snapshots mesh layouts for one sort worker, which takes each source buffer
+ * once and returns it when unused.
+ */
 export declare class SortCenterCache {
-  useDecodedCenters: boolean;
   private meshes;
-  private blocks;
+  private held;
+  private worker?;
+  private closing?;
+  private drop;
   dispose(): void;
+  /** Take every buffer back, then end the worker: before a shrink, or with its renderer. */
+  close(worker: SplatWorker): Promise<void>;
   upload(
     mapping: SplatAccumulator["mapping"],
     worker: SplatWorker,

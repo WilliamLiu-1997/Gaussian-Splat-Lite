@@ -1,9 +1,7 @@
 import { IndexedSplats } from "./IndexedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "./defines.js";
+import { createSortData, sortDataBytes } from "./sortBlock.js";
 import { lowerBound } from "./splatData.js";
-function sortIndexBytes(indices) {
-  return indices ? indices.values.byteLength + indices.snapshot.size : 0;
-}
 /** Eight shared 65,536-record RAD slots, one page per texture array layer. */
 export class RadPagedSplats extends IndexedSplats {
   constructor({ numSh, indexedSh = false, deferAllocation = false }) {
@@ -76,7 +74,6 @@ export class RadPagedSplats extends IndexedSplats {
     this.assertLive();
     return {
       pageCount: this.pageCount,
-      sortIndices: this.sortCenterOwner.keepSortCenters !== false,
       opacityBlocks: this.opacities.copyBlocks(),
       ranges,
     };
@@ -140,16 +137,8 @@ export class RadPageView extends IndexedSplats {
   *sortRegions() {
     for (const range of this.storageRanges) yield [range, range.selectedCount];
   }
-  getSortIndices(start, count, transfer = false) {
-    const { values, snapshot } = this.sortIndices;
-    // All updated page views travel in one RPC and transfer their shared buffer once.
-    if (transfer && values.byteLength)
-      return values.subarray(start, start + count);
-    return snapshot.slice(start * 4, (start + count) * 4);
-  }
-  discardSortIndices() {
-    this.sortIndices = undefined;
-    if (this.finalCut) this.finalCut.sortIndices = undefined;
+  rebuildSortIndices() {
+    return this.sourceIndices.slice(0, this.numSplats);
   }
   forEachRaycastRange(query, callback) {
     this.assertLive();
@@ -214,7 +203,11 @@ export class RadPageView extends IndexedSplats {
       ).set(cut.indices);
       this.setIndexRanges(ranges);
     }
-    if (changed || !this.sortIndices) this.sortIndices = cut.sortIndices;
+    // The sort worker takes the cut's selected storage indices.
+    if (this.sortCenterOwner.keepSortCenters === false)
+      this.sortIndices = undefined;
+    else if (changed || !this.sortIndices)
+      this.sortIndices = createSortData(cut.indices);
     this.centerOnlyBounds = cut.centerOnlyBoundingBox;
     this.bounds = cut.boundingBox;
     return changed;
@@ -223,8 +216,6 @@ export class RadPageView extends IndexedSplats {
   commitSelection(cut) {
     const changed = this.commitCut(cut);
     this.finalCut = cut.final;
-    if (this.sortCenterOwner.keepSortCenters === false)
-      this.discardSortIndices();
     return changed;
   }
   /** The worker already removed outgoing records from the final cut. */
@@ -238,17 +229,15 @@ export class RadPageView extends IndexedSplats {
   getByteLength() {
     return (
       super.getByteLength() +
-      sortIndexBytes(this.sortIndices) +
-      // The waiting cut's sort indices share its index array.
+      sortDataBytes(this.sortIndices) +
       (this.finalCut?.indices.byteLength ?? 0) +
-      (this.finalCut?.sortIndices?.snapshot.size ?? 0) +
       (this.finalCut?.centerOnlyBoundingBox.byteLength ?? 0) +
       (this.finalCut?.boundingBox.byteLength ?? 0)
     );
   }
   dispose() {
     super.dispose();
-    this.discardSortIndices();
+    this.sortIndices = undefined;
     this.finalCut = undefined;
   }
 }

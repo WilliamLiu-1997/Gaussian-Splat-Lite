@@ -28,7 +28,7 @@ export function preparationRequestBytes(sources, pools, cutsPerInput) {
       pool.opacityBlocks.length * 2 + // One selection bit per source.
       (pool.opacityBlocks.length * 16) / SPLAT_BOUNDS_BLOCK_SIZE + // One flag byte per bounds block.
       pool.pageCount * 9 + // Current/final page counts and dirty flags.
-      (count * (pool.sortIndices ? 8 : 4) + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
+      (count * 4 + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
   }
   return bytes;
 }
@@ -72,15 +72,11 @@ function emptyCut() {
     boundingBox,
   };
 }
-function packCut(cut, indices, sortIndices) {
+function packCut(cut, indices) {
   return {
     pages: cut.pages,
     changedPages: cut.changedPages,
     indices,
-    // The display sort worker takes the same array after the view copies it.
-    sortIndices: sortIndices
-      ? { values: indices, snapshot: new Blob([indices]) }
-      : undefined,
     centerOnlyBoundingBox: cut.centerOnlyBoundingBox,
     boundingBox: cut.boundingBox,
   };
@@ -88,7 +84,7 @@ function packCut(cut, indices, sortIndices) {
 function preparePool(
   sources,
   fading,
-  { pageCount, opacityBlocks, ranges, sortIndices },
+  { pageCount, opacityBlocks, ranges },
   chunks,
   changed,
 ) {
@@ -199,9 +195,9 @@ function preparePool(
             (opacityBlocks[source >>> 4] >>> ((source & 15) * 2)) & 3;
           if (group !== 3) finalIndices[offset++] = source;
         }
-        finalCut = packCut(final, finalIndices, sortIndices);
+        finalCut = packCut(final, finalIndices);
       }
-      return { input, ...packCut(cut, indices, sortIndices), final: finalCut };
+      return { input, ...packCut(cut, indices), final: finalCut };
     }),
     selectedPages,
     finalSelectedPages: fadeKinds & 2 ? finalSelectedPages : undefined,

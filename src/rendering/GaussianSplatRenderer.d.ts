@@ -324,7 +324,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
   get synchronousSort(): boolean;
   setDirty(): void;
-  private resetSortWorker;
   private takeAccumulator;
   private releaseAccumulator;
   private disposeOversizedAccumulators;

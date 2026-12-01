@@ -2,6 +2,7 @@ import { IndexedSplats } from "./IndexedSplats.js";
 import type { ReorderedSplatResult } from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
+import type { SortData } from "./sortBlock.js";
 
 export type RadPagedSplatsOptions = {
   numSh: number;
@@ -21,20 +22,17 @@ export type RadSelectionRange = {
 };
 export type RadSelectionSnapshot = {
   pageCount: number;
-  sortIndices: boolean;
   /** Sixteen two-bit RAD group IDs per word, in source storage order. */
   opacityBlocks: Uint32Array;
   ranges: RadSelectionRange[];
 };
-type RadSortIndices = { values: Uint32Array; snapshot: Blob };
 type RadPreparedCut = {
   /** Nonempty pages in ascending storage order. */
   pages: [slot: number, selectedCount: number][];
   /** Pool slots whose selected records differ from the preceding displayed cut. */
   changedPages: number;
-  /** Selected storage indices, ascending; shared with `sortIndices.values`. */
+  /** Selected storage indices, ascending. The view copies them, then its sort worker takes them. */
   indices: Uint32Array;
-  sortIndices?: RadSortIndices;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
 };
@@ -95,13 +93,10 @@ export declare class RadPagedSplats extends IndexedSplats {
  */
 export declare class RadPageView extends IndexedSplats {
   private finalCut?;
-  private sortIndices?: RadSortIndices;
-  protected getSortIndices(
-    start: number,
-    count: number,
-    transfer?: boolean,
-  ): Uint32Array | Blob;
-  private discardSortIndices;
+  /** @internal The cut's selected storage indices, which the sort worker takes. */
+  sortIndices?: SortData<Uint32Array>;
+  /** @internal */
+  rebuildSortIndices(): Uint32Array;
   private readonly resolveView?;
   private readSplat;
   constructor(

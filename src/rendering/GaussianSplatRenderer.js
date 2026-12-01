@@ -235,7 +235,9 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     clearTimeout(this.updateTimeoutId);
     this.updateTimeoutId = -1;
     super.dispose();
-    this.resetSortWorker();
+    // The sources outlive this renderer: its sort worker hands their buffers back.
+    if (this.sortWorker) void this.sortCenterCache.close(this.sortWorker);
+    this.sortWorker = null;
     this.orderingBuffer = new Uint32Array(0);
 
     this.maxSplats = 0;
@@ -267,11 +269,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       this.dirty = true;
       this.onDirty?.();
     }
-  }
-  resetSortWorker() {
-    this.sortWorker?.dispose();
-    this.sortWorker = null;
-    this.sortStateDirty = true;
   }
   takeAccumulator() {
     return this.accumulators.pop() ?? new SplatAccumulator();
@@ -749,7 +746,15 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     try {
       const sortRadial = this.sortRadial;
       const fastSort = this.fastSort;
-      if (shrinkOrdering || this.sortWorker?.disposed) this.resetSortWorker();
+      if (shrinkOrdering && this.sortWorker) {
+        // The replacement worker receives the buffers this one hands back.
+        await this.sortCenterCache.close(this.sortWorker);
+        if (this.disposed) return;
+      }
+      if (this.sortWorker?.disposed) {
+        this.sortWorker = null;
+        this.sortStateDirty = true;
+      }
       this.sortWorker ??= new SplatWorker(() => this.sortCenterCache.dispose());
       const sortWorker = this.sortWorker;
       const { numSplats, maxSplats } = current;

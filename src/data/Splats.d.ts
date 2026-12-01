@@ -85,7 +85,7 @@ export declare class Splats {
   getBlindTexture(): THREE.DataArrayTexture | undefined;
   /** Estimated GPU storage for this source's cached textures. */
   getTextureByteLength(): number;
-  /** Estimated CPU storage, including the retained sort center snapshot. */
+  /** Estimated CPU storage, including XYZ held by the sort worker. */
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */
   takeData(): SplatResult;
@@ -124,6 +124,8 @@ export declare class Splats {
   };
   /** @internal */
   discardSortCenters(): void;
+  /** @internal XYZ of a range's packed records, after a sort worker lost its copy. */
+  rebuildSortCenters(range: SortRange): Float32Array;
   protected sortRegions(): Iterable<[SortRange, number]>;
   /** @internal Convert a draw index to the original file index. */
   protected getFileIndex(drawIndex: number): number;

@@ -1,21 +1,42 @@
-/** Snapshots mesh layouts and transfers each source block once per sort worker. */
+/**
+ * Snapshots mesh layouts for one sort worker. Each block's XYZ, and each RAD
+ * view's selected indices, is transferred to the first worker that sorts it
+ * and returned when that worker stops using it. Any other worker, such as a
+ * capture's or a second renderer's, receives copies made in the owning worker;
+ * one of them takes over as owner when the first stops using the buffer.
+ */
 export class SortCenterCache {
   constructor() {
     this.meshes = new Map();
-    this.blocks = new Map();
-    this.useDecodedCenters = true;
+    // Entries whose buffer, or a copy of it, is in the worker.
+    this.held = new Map();
+    this.worker = undefined;
+    this.closing = undefined;
   }
+  /** The worker is gone; a buffer only it had is rebuilt when next sorted. */
   dispose() {
     this.meshes.clear();
-    for (const block of this.blocks.values()) {
-      if (block) block.xyz = undefined;
-    }
-    this.blocks.clear();
+    for (const entry of this.held.values()) this.drop(entry);
+    this.held.clear();
+  }
+  /** Take every buffer back, then end the worker: before a shrink, or with its renderer. */
+  close(worker) {
+    this.closing ??= this.send(worker, [], [], new Map())
+      .catch(() => {})
+      .finally(() => {
+        worker.dispose();
+        this.closing = undefined;
+      });
+    return this.closing;
   }
   async upload(mapping, worker) {
     const meshes = new Map();
     const updates = [];
-    const uploads = new Map();
+    const needed = new Map();
+    const need = (entry, rebuild) => {
+      if (!this.held.has(entry.id)) needed.set(entry.id, { entry, rebuild });
+      return entry.id;
+    };
 
     for (const {
       node,
@@ -46,23 +67,24 @@ export class SortCenterCache {
           count > source.numSplats
         )
           throw new Error("Invalid sort center range");
+        // A RAD view sorts the records its cut selects from each page.
+        const indices = source.sortIndices;
+        if (indices)
+          update.indices = need(indices, () => source.rebuildSortIndices());
         let start = 0;
         for (const [chunk, visibleCount] of source.sortRegions()) {
           if (start === count) break;
           const length = Math.min(visibleCount, count - start);
           const block = chunk.sortBlock;
           const cached = previous?.ranges.get(block);
-          if (!this.blocks.has(block.id)) uploads.set(block.id, block);
-
-          const range = { block: block.id, count: length };
+          const range = {
+            block: need(block, () => source.rebuildSortCenters(chunk)),
+            count: length,
+          };
           if (chunk !== cached?.chunk || length > cached.count) {
             range.update = true;
-            if (source.getSortIndices) {
-              range.indices = source.getSortIndices(
-                start,
-                length,
-                this.useDecodedCenters,
-              );
+            if (indices) {
+              range.start = start;
               range.pageStart = chunk.start;
             }
             ranges.set(block, { chunk, count: length });
@@ -75,33 +97,89 @@ export class SortCenterCache {
       meshes.set(node, { source, centerVersion, count, ranges, matrix });
     }
 
-    const blockUploads = [];
-    for (const [id, block] of uploads) {
-      const xyz = this.useDecodedCenters && block.xyz?.byteLength;
-      // Only the worker receiving XYZ owns it. Others receive the shared snapshot.
-      this.blocks.set(id, xyz ? block : undefined);
-      blockUploads.push({ id, centers: xyz ? block.xyz : block.centers });
-    }
-    let released;
-    try {
-      released = await worker.call("setSortCenterState", {
-        meshes: updates,
-        blockUploads,
-      });
-    } catch (error) {
-      for (const id of uploads.keys()) {
-        const block = this.blocks.get(id);
-        if (block?.xyz?.byteLength === 0) block.xyz = undefined;
-        this.blocks.delete(id);
+    // Wait for a disposing renderer to return its buffers, and borrow those
+    // another worker owns. Nothing may yield between the last check here and
+    // the claims below, or two caches could claim the same buffer.
+    const copies = new Map();
+    for (;;) {
+      const closing = [];
+      for (const { entry } of needed.values())
+        if (entry.owner?.closing) closing.push(entry.owner.closing);
+      if (closing.length) {
+        await Promise.all(closing);
+        continue;
       }
-      throw error;
+      const lenders = new Map();
+      for (const [id, { entry }] of needed) {
+        const { owner } = entry;
+        if (!owner || copies.has(id)) continue;
+        if (!lenders.has(owner)) lenders.set(owner, []);
+        lenders.get(owner).push(id);
+      }
+      if (!lenders.size) break;
+      // The owning worker makes the copies, off this thread.
+      await Promise.all(
+        Array.from(lenders, async ([owner, ids]) => {
+          const lender = owner.worker;
+          try {
+            const data = await lender.call("copySortData", ids);
+            // A missing copy may already belong to another worker.
+            data.forEach((copy, index) => {
+              if (copy) copies.set(ids[index], copy);
+            });
+          } catch (error) {
+            if (!lender.disposed) throw error;
+          }
+        }),
+      );
     }
+    if (this.closing || worker.disposed) return;
+
+    const uploads = [];
+    for (const [id, { entry, rebuild }] of needed) {
+      // A copy serves only while another worker still owns the original.
+      let data = entry.owner ? copies.get(id) : undefined;
+      if (data) {
+        entry.borrowers ??= new Set();
+        entry.borrowers.add(this);
+      } else {
+        // Take the original, rebuilding it here only after a worker lost it.
+        if (!entry.data?.byteLength) entry.data = rebuild();
+        data = entry.data;
+        entry.owner = this;
+      }
+      this.held.set(id, entry);
+      uploads.push({ id, data });
+    }
+    await this.send(worker, updates, uploads, meshes);
+  }
+  async send(worker, updates, uploads, meshes) {
+    this.worker = worker;
+    const released = await worker
+      .call("setSortCenterState", { meshes: updates, uploads })
+      .catch((error) => {
+        // Its state is unknown now: a new worker starts from rebuilt buffers.
+        worker.dispose(error);
+        throw error;
+      });
     if (worker.disposed) return;
-    for (const { id, xyz } of released) {
+    for (const { id, data } of released) {
       // A resident region can enter the selection again after its fade.
-      if (xyz) this.blocks.get(id).xyz = xyz;
-      this.blocks.delete(id);
+      this.drop(this.held.get(id), data);
+      this.held.delete(id);
     }
     this.meshes = meshes;
+  }
+  /** The worker no longer has this entry; `data` is the buffer it returned, if any. */
+  drop(entry, data) {
+    if (entry.owner !== this) {
+      entry.borrowers?.delete(this);
+      return;
+    }
+    // A worker holding a copy takes over, so no second buffer idles on this thread.
+    const [heir] = entry.borrowers ?? [];
+    entry.owner = heir;
+    if (heir) entry.borrowers.delete(heir);
+    else entry.data = data;
   }
 }

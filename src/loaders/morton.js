@@ -3,10 +3,7 @@ import { SPLAT_BOUNDS_BLOCK_SIZE } from "../data/defines.js";
 import { SH_KEYS } from "../data/splatData.js";
 import { wasmCall } from "../runtime/wasmCall.js";
 /** Keep both directions of the record permutation when preparing Morton storage. */
-export function reorderSplats(
-  data,
-  { boundsBlocks, onProgress, sortCenterBuffer } = {},
-) {
+export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
   const { numSplats, splatArrays } = data;
   const storageOrder = new Uint32Array(numSplats);
   const inputToStorage = new Uint32Array(numSplats);
@@ -20,7 +17,7 @@ export function reorderSplats(
     const array = data.extra[key];
     if (array) arrays.push(array);
   }
-  const sortCenters = sortCenterBuffer ?? new Float32Array(numSplats * 3);
+  const sortCenters = new Float32Array(numSplats * 3);
   wasmCall(() =>
     morton_reorder(
       numSplats,
@@ -39,8 +36,6 @@ export function reorderSplats(
       inputToStorage,
     ),
   );
-  // Every sort worker can read this generation, including after a worker reset.
-  data.sortCenterBlob = new Blob([sortCenters]);
   data.sortCenters = sortCenters;
   data.storageOrder = storageOrder;
   data.inputToStorage = inputToStorage;
@@ -52,7 +47,6 @@ export function reorderSplats(
 export function restoreSplatOrder(data) {
   const { numSplats, splatArrays, storageOrder } = data;
   data.spatialBounds = undefined;
-  data.sortCenterBlob = undefined;
   data.sortCenters = undefined;
   if (!storageOrder) return;
   const order = data.inputToStorage;

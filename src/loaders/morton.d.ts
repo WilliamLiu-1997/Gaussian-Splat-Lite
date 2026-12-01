@@ -3,7 +3,6 @@ import type { ReorderedSplatResult, SplatResult } from "../data/defines.js";
 export declare function reorderSplats(
   data: SplatResult,
   options?: {
-    sortCenterBuffer?: Float32Array;
     boundsBlocks?: Float32Array;
     onProgress?: (loaded: number, total: number) => void;
   },
