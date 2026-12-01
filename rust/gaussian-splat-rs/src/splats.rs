@@ -328,7 +328,13 @@ impl SplatsData {
             }
             if PACKED_QUAT {
                 self.prepare_buffer(base, count, 1, false);
-                for (output, &word) in self.buffer_b.chunks_exact_mut(4).zip(batch.quat_packed) {
+                for (output, &word) in self
+                    .buffer_b
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(batch.quat_packed)
+                {
                     output[3] = word;
                 }
             } else if !batch.quat.is_empty() {
@@ -481,8 +487,14 @@ impl SplatReceiver for SplatsData {
 
     fn set_quat_spz(&mut self, base: usize, count: usize, bytes: &[u8], _scratch: &mut Vec<f32>) {
         self.prepare_buffer(base, count, 1, false);
-        for (output, input) in self.buffer_b.chunks_exact_mut(4).zip(bytes.chunks_exact(4)) {
-            output[3] = repack_quat_spz(u32::from_le_bytes(input.try_into().unwrap()));
+        for (output, input) in self
+            .buffer_b
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(bytes.as_chunks::<4>().0)
+        {
+            output[3] = repack_quat_spz(u32::from_le_bytes(*input));
         }
     }
 
@@ -494,8 +506,14 @@ impl SplatReceiver for SplatsData {
         _scratch: &mut Vec<f32>,
     ) {
         self.prepare_buffer(base, count, 1, false);
-        for (output, input) in self.buffer_b.chunks_exact_mut(4).zip(bytes.chunks_exact(3)) {
-            encode_splat_quat(output, decode_quat_spz_legacy(input.try_into().unwrap()));
+        for (output, input) in self
+            .buffer_b
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(bytes.as_chunks::<3>().0)
+        {
+            encode_splat_quat(output, decode_quat_spz_legacy(*input));
         }
     }
 
@@ -530,7 +548,7 @@ impl SplatReceiver for SplatsData {
             for (i, value) in quats.iter_mut().take(output.len() / 4).enumerate() {
                 *value = quat(block * BLOCK + i);
             }
-            for (output, quat) in output.chunks_exact_mut(4).zip(&quats) {
+            for (output, quat) in output.as_chunks_mut::<4>().0.iter_mut().zip(&quats) {
                 encode_splat_quat(output, *quat);
             }
         }
@@ -778,7 +796,7 @@ impl SplatReceiver for SplatsData {
                         .subarray((base * 4) as u32, ((base + count) * 4) as u32)
                         .copy_to(buffer_b);
                 } else {
-                    for words in buffer_b.chunks_exact_mut(4) {
+                    for words in buffer_b.as_chunks_mut::<4>().0 {
                         words[3] = 0;
                     }
                 }

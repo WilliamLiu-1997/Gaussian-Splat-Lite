@@ -268,7 +268,9 @@ pub fn morton_reorder(
                 let mut center_min = [f64::INFINITY; 3];
                 let mut center_max = [f64::NEG_INFINITY; 3];
                 let mut local = SplatBounds::new();
-                for (record, &source_index) in centers.chunks_exact_mut(4).zip(indices) {
+                for (record, &source_index) in
+                    centers.as_chunks_mut::<4>().0.iter_mut().zip(indices)
+                {
                     let offset = source_index as usize * 4;
                     let attributes = &source[offset..offset + 4];
                     local.include(record, attributes);
@@ -334,7 +336,7 @@ pub fn morton_reorder(
 }
 
 fn permute<const STRIDE: usize>(source: &[u32], target: &mut [u32], order: &[u32]) {
-    for (record, &index) in target.chunks_exact_mut(STRIDE).zip(order) {
+    for (record, &index) in target.as_chunks_mut::<STRIDE>().0.iter_mut().zip(order) {
         let offset = index as usize * STRIDE;
         record.copy_from_slice(&source[offset..offset + STRIDE]);
     }

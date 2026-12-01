@@ -111,8 +111,10 @@ impl Sort32Buffers {
         mesh.radial_centers.resize(mesh.raw_centers.len(), f32::NAN);
         for (source, target) in mesh
             .raw_centers
-            .chunks_exact(3)
-            .zip(mesh.radial_centers.chunks_exact_mut(3))
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(mesh.radial_centers.as_chunks_mut::<3>().0)
         {
             let [x, y, z] = [source[0] as f64, source[1] as f64, source[2] as f64];
             target[0] = (transform[0] * x + transform[3] * y + transform[6] * z) as f32;
@@ -268,7 +270,12 @@ fn sort_centers<const FAST: bool>(
             // within a few ULPs can change their relative order.
             if radial {
                 let center_slice = &mesh.radial_centers[..count as usize * 3];
-                for (center, key_out) in center_slice.chunks_exact(3).zip(key_slice.iter_mut()) {
+                for (center, key_out) in center_slice
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .zip(key_slice.iter_mut())
+                {
                     let dx = center[0] - camera_local[0];
                     let dy = center[1] - camera_local[1];
                     let dz = center[2] - camera_local[2];
@@ -281,7 +288,12 @@ fn sort_centers<const FAST: bool>(
                 let (local_direction, offset) =
                     mesh.axial_projection(camera_local, direction, direction64);
                 let center_slice = &mesh.raw_centers[..count as usize * 3];
-                for (center, key_out) in center_slice.chunks_exact(3).zip(key_slice.iter_mut()) {
+                for (center, key_out) in center_slice
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .zip(key_slice.iter_mut())
+                {
                     let metric = center[0] * local_direction[0]
                         + center[1] * local_direction[1]
                         + center[2] * local_direction[2]
@@ -375,7 +387,9 @@ pub fn sort16_centers_front_internal(
         ];
         let (local_direction, offset) = mesh.axial_projection(camera_local, direction, direction64);
         for (center, key_out) in mesh.raw_centers[..count * 3]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .zip(buffers.keys[base..end].iter_mut())
         {
             let metric = center[0] * local_direction[0]
@@ -505,9 +519,9 @@ fn sort_counted<const FAST: bool>(buffers: &mut Sort32Buffers, num_splats: usize
         }};
     }
 
-    let mut chunks = keys.chunks_exact(8);
+    let (chunks, remainder) = keys.as_chunks::<8>();
     let mut index = 0;
-    for chunk in chunks.by_ref() {
+    for chunk in chunks {
         place!(chunk[0], index);
         place!(chunk[1], index + 1);
         place!(chunk[2], index + 2);
@@ -518,7 +532,7 @@ fn sort_counted<const FAST: bool>(buffers: &mut Sort32Buffers, num_splats: usize
         place!(chunk[7], index + 7);
         index += 8;
     }
-    for &key in chunks.remainder() {
+    for &key in remainder {
         place!(key, index);
         index += 1;
     }
@@ -541,8 +555,8 @@ fn sort_counted<const FAST: bool>(buffers: &mut Sort32Buffers, num_splats: usize
         }};
     }
 
-    let mut chunks = scratch[..active_splats as usize].chunks_exact(8);
-    for chunk in chunks.by_ref() {
+    let (chunks, remainder) = scratch[..active_splats as usize].as_chunks::<8>();
+    for chunk in chunks {
         place2!(chunk[0]);
         place2!(chunk[1]);
         place2!(chunk[2]);
@@ -552,7 +566,7 @@ fn sort_counted<const FAST: bool>(buffers: &mut Sort32Buffers, num_splats: usize
         place2!(chunk[6]);
         place2!(chunk[7]);
     }
-    for &inv_index in chunks.remainder() {
+    for &inv_index in remainder {
         place2!(inv_index);
     }
 

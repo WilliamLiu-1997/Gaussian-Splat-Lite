@@ -413,9 +413,8 @@ impl DecodedChunk {
         if prop.encoding == Encoding::Oct88R8 {
             let angles = &*OCT_ANGLES;
             self.quaternions.reserve(self.count * 4);
-            for bytes in data.chunks_exact(3) {
-                self.quaternions
-                    .extend(decode_quat_oct88r8(bytes.try_into().unwrap(), angles));
+            for bytes in data.as_chunks::<3>().0 {
+                self.quaternions.extend(decode_quat_oct88r8(*bytes, angles));
             }
             return Ok(());
         }
@@ -501,8 +500,10 @@ impl DecodedChunk {
     /// Validates f16 component planes and packs point-major RGB coefficients.
     fn decode_f16_sh(&mut self, property: PropertyName, data: &[u8]) -> Result<()> {
         ensure!(
-            data.chunks_exact(2)
-                .all(|b| u16::from_le_bytes([b[0], b[1]]) & 0x7c00 != 0x7c00),
+            data.as_chunks::<2>()
+                .0
+                .iter()
+                .all(|b| u16::from_le_bytes(*b) & 0x7c00 != 0x7c00),
             "Non-finite RAD {:?} value",
             property
         );
@@ -520,8 +521,10 @@ impl DecodedChunk {
     /// Packs f32 component planes without an intermediate float batch.
     fn decode_f32_sh(&mut self, property: PropertyName, data: &[u8]) -> Result<()> {
         ensure!(
-            data.chunks_exact(4)
-                .all(|b| f32::from_le_bytes(b.try_into().unwrap()).is_finite()),
+            data.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|b| f32::from_le_bytes(*b).is_finite()),
             "Non-finite RAD {:?} value",
             property
         );
@@ -981,8 +984,10 @@ impl RadDecoder {
                 }
                 PropertyName::Rgb if prop.encoding == Encoding::F16 => {
                     ensure!(
-                        data.chunks_exact(2)
-                            .all(|b| u16::from_le_bytes([b[0], b[1]]) & 0x7c00 != 0x7c00),
+                        data.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .all(|b| u16::from_le_bytes(*b) & 0x7c00 != 0x7c00),
                         "Non-finite RAD Rgb value"
                     );
                     result.rgb_f16 = decode_u16(&data, 3, count);
@@ -1044,8 +1049,10 @@ impl RadDecoder {
                             if prop.encoding == Encoding::F16 {
                                 let lookup = &*LOD_OPACITY_LOOKUP;
                                 result.opacity_packed = data
-                                    .chunks_exact(2)
-                                    .map(|b| lookup[u16::from_le_bytes([b[0], b[1]]) as usize])
+                                    .as_chunks::<2>()
+                                    .0
+                                    .iter()
+                                    .map(|b| lookup[u16::from_le_bytes(*b) as usize])
                                     .collect();
                             }
                         }
@@ -1055,14 +1062,16 @@ impl RadDecoder {
                                 (prop.encoding == Encoding::F16).then(|| &*F16_SH_LOOKUP);
                             pending_codes[name.sh_degree() - 1] = Some(
                                 values
-                                    .chunks_exact(3)
+                                    .as_chunks::<3>()
+                                    .0
+                                    .iter()
                                     .map(|rgb| {
                                         if let Some(lookup) = half_lookup {
                                             lookup.encode_indices(array::from_fn(|d| {
                                                 f16::from_f32(rgb[d]).to_bits() as usize
                                             }))
                                         } else {
-                                            encode_splat_sh_rgb(rgb.try_into().unwrap())
+                                            encode_splat_sh_rgb(*rgb)
                                         }
                                     })
                                     .collect(),

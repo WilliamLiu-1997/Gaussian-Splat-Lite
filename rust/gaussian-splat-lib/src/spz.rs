@@ -557,12 +557,12 @@ impl<T: SplatReceiver> SpzDecoder<T> {
             match state.stage {
                 Centers => {
                     if state.version == 1 {
-                        for (out, bytes) in output.iter_mut().zip(input.chunks_exact(2)) {
+                        for (out, bytes) in output.iter_mut().zip(input.as_chunks::<2>().0) {
                             *out = read_f16_le(bytes);
                         }
                     } else {
                         let frac = (1_u32 << state.fractional_bits) as f32;
-                        for (out, bytes) in output.iter_mut().zip(input.chunks_exact(3)) {
+                        for (out, bytes) in output.iter_mut().zip(input.as_chunks::<3>().0) {
                             *out = read_i24_le(bytes) as f32 / frac;
                         }
                     }
@@ -1558,10 +1558,10 @@ mod tests {
             .chain(&splats.sh3)
             .copied()
             .collect();
-        for (index, coefficient) in actual.chunks_exact(3).enumerate() {
+        for (index, coefficient) in actual.as_chunks::<3>().0.iter().enumerate() {
             let values = array::from_fn(|d| (index * 3 + d) as f32 / 128.0);
             assert_eq!(
-                coefficient,
+                *coefficient,
                 decode_splat_sh_rgb(encode_splat_sh_rgb(values))
             );
         }
@@ -1752,8 +1752,10 @@ mod tests {
             let mut actual = decode_in_chunks(&file, 4093).unwrap();
             assert_eq!(actual.max_sh_degree, 4);
             let expected: Vec<f32> = attributes[5]
-                .chunks_exact(72)
-                .flat_map(|sh| sh[45..].chunks_exact(3))
+                .as_chunks::<72>()
+                .0
+                .iter()
+                .flat_map(|sh| sh[45..].as_chunks::<3>().0)
                 .flat_map(|rgb| {
                     decode_splat_sh_rgb(encode_splat_sh_rgb(array::from_fn(|d| {
                         (rgb[d] as f32 - 128.0) / 128.0
@@ -1765,7 +1767,9 @@ mod tests {
             actual.sh4.clear();
             actual.max_sh_degree = 3;
             attributes[5] = attributes[5]
-                .chunks_exact(72)
+                .as_chunks::<72>()
+                .0
+                .iter()
                 .flat_map(|sh| sh[..45].iter().copied())
                 .collect();
             let reference = spz_file_from_attributes(version, count, 3, &attributes);
