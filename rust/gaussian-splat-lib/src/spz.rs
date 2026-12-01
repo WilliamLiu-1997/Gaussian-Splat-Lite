@@ -1,5 +1,6 @@
 use flate2::{Decompress, FlushDecompress, Status};
-use std::{array, io::Read, sync::LazyLock};
+use std::{array, sync::LazyLock};
+use zrip::push::{PushDecoder, Status as ZstdStatus};
 
 use crate::{
     decoder::{ChunkReceiver, QuantizedProperty, ScalarLookup, SplatInit, SplatReceiver},
@@ -23,14 +24,11 @@ const MAX_SPLAT_CHUNK: usize = 65536;
 const NGSP_HEADER_SIZE: usize = 32;
 const TOC_ENTRY_SIZE: usize = 16;
 const MAX_ZSTD_WINDOW_SIZE: u64 = 128 * 1024 * 1024;
-// ZSTD blocks contain at most 128 KiB of compressed payload. This buffer can
-// hold a complete block and checksum; frame headers are smaller than that.
+// ZSTD blocks contain at most 128 KiB of compressed payload and decode to at
+// most 128 KiB.
 const MAX_ZSTD_BLOCK_SIZE: usize = 128 * 1024;
 const MAX_ZSTD_FRAME_HEADER_SIZE: usize = 18;
-const ZSTD_BLOCK_HEADER_SIZE: usize = 3;
-const ZSTD_CHECKSUM_SIZE: usize = 4;
-const MAX_V4_COMPRESSED_BUFFER_SIZE: usize =
-    MAX_ZSTD_BLOCK_SIZE + ZSTD_BLOCK_HEADER_SIZE + ZSTD_CHECKSUM_SIZE;
+const ZSTD_MAGIC: u32 = 0xfd2f_b528;
 
 // Header flag bits (byte 14 of the SPZ header).
 const FLAG_HAS_EXTENSIONS: u8 = 0x02;
@@ -84,13 +82,25 @@ struct V4StreamInfo {
     uncompressed_size: u64,
 }
 
-#[derive(Default)]
 struct V4StreamDecoder {
-    decoder: ruzstd::decoding::FrameDecoder,
+    decoder: PushDecoder,
     compressed_received: u64,
     decoded_size: u64,
+    /// Decoded bytes of the current output chunk at the front of `buffer`.
+    output_len: usize,
     header_validated: bool,
-    has_checksum: bool,
+}
+
+impl Default for V4StreamDecoder {
+    fn default() -> Self {
+        Self {
+            decoder: PushDecoder::new().max_window(MAX_ZSTD_WINDOW_SIZE),
+            compressed_received: 0,
+            decoded_size: 0,
+            output_len: 0,
+            header_validated: false,
+        }
+    }
 }
 
 pub struct SpzDecoder<T: SplatReceiver> {
@@ -138,7 +148,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
 
     fn reserve_memory(&mut self, input_capacity: usize) -> anyhow::Result<()> {
         // Attribute batches, receiver conversion, block scratch, and gzip
-        // buffers. ZSTD's retained ring buffer is accounted separately.
+        // buffers. ZSTD's retained window history is accounted separately.
         self.splats.reserve_decoder_memory(
             (16 * 1024 * 1024usize)
                 .saturating_add(input_capacity.saturating_mul(3))
@@ -215,7 +225,9 @@ impl<T: SplatReceiver> SpzDecoder<T> {
         Ok(())
     }
 
-    fn try_decode_v4(&mut self) -> anyhow::Result<()> {
+    /// Advances the v4 state machine. Stream data after a validated frame
+    /// header is taken from `input` directly; other bytes are staged in `raw`.
+    fn try_decode_v4(&mut self, input: &mut &[u8]) -> anyhow::Result<()> {
         loop {
             let stage = std::mem::replace(&mut self.v4_stage, V4Stage::Done);
             match stage {
@@ -276,7 +288,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         header.sh_degree,
                         header.fractional_bits,
                     )?;
-                    self.raw = Vec::with_capacity(MAX_V4_COMPRESSED_BUFFER_SIZE);
+                    self.raw = Vec::with_capacity(MAX_ZSTD_FRAME_HEADER_SIZE);
                     self.v4_stage = V4Stage::NeedStream {
                         streams,
                         next_stream: 0,
@@ -289,7 +301,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                     mut decoder,
                 } => {
                     let stream = streams[next_stream];
-                    if !self.decode_v4_stream(stream, next_stream, decoder.as_mut())? {
+                    if !self.decode_v4_stream(stream, next_stream, decoder.as_mut(), input)? {
                         self.v4_stage = V4Stage::NeedStream {
                             streams,
                             next_stream,
@@ -303,7 +315,8 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         self.v4_stage = V4Stage::Done;
                         self.done = true;
                     } else {
-                        // init() resets ruzstd while retaining its working buffers.
+                        // reset() keeps the decoder's history and tables allocated.
+                        decoder.decoder.reset();
                         decoder.compressed_received = 0;
                         decoder.decoded_size = 0;
                         decoder.header_validated = false;
@@ -325,20 +338,22 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 (*remaining).min(usize::MAX as u64) as usize
             }
             V4Stage::NeedToc(header) => header.num_streams * TOC_ENTRY_SIZE - self.raw.len(),
+            // Only the frame header is staged; try_decode_v4 takes the rest.
             V4Stage::NeedStream {
                 streams,
                 next_stream,
                 decoder,
-            } => (streams[*next_stream].compressed_size - decoder.compressed_received)
-                .min((MAX_V4_COMPRESSED_BUFFER_SIZE - self.raw.len()) as u64)
+            } if !decoder.header_validated => (streams[*next_stream].compressed_size
+                - decoder.compressed_received)
+                .min((MAX_ZSTD_FRAME_HEADER_SIZE - self.raw.len()) as u64)
                 as usize,
-            V4Stage::Done => 0,
+            V4Stage::NeedStream { .. } | V4Stage::Done => 0,
         }
     }
 
     fn push_v4(&mut self, mut bytes: &[u8]) -> anyhow::Result<()> {
         loop {
-            self.try_decode_v4()?;
+            self.try_decode_v4(&mut bytes)?;
             if bytes.is_empty() {
                 return Ok(());
             }
@@ -374,96 +389,107 @@ impl<T: SplatReceiver> SpzDecoder<T> {
         stream: V4StreamInfo,
         stream_index: usize,
         stream_decoder: &mut V4StreamDecoder,
+        input: &mut &[u8],
+    ) -> anyhow::Result<bool> {
+        if !stream_decoder.header_validated {
+            let input_complete = stream_decoder.compressed_received == stream.compressed_size;
+            if self.raw.len() < MAX_ZSTD_FRAME_HEADER_SIZE && !input_complete {
+                return Ok(false);
+            }
+            let (window, content_size) = zstd_frame_header(&self.raw)?;
+            if content_size.is_some_and(|size| size != stream.uncompressed_size) {
+                return Err(anyhow::anyhow!(
+                    "v4 ZSTD frame content size differs from TOC"
+                ));
+            }
+            if window <= MAX_ZSTD_WINDOW_SIZE {
+                // zrip retains at most two windows plus one block of history.
+                // Growth keeps the old buffer briefly.
+                let history = 2 * window as usize + MAX_ZSTD_BLOCK_SIZE;
+                self.window_memory = self.window_memory.max(2 * history);
+                self.reserve_memory(self.compressed.capacity())?;
+            }
+            stream_decoder.header_validated = true;
+            // Oversized windows are rejected by the decoder before allocation.
+            let header = std::mem::take(&mut self.raw);
+            let finished = self.feed_v4_stream(stream, stream_decoder, &header);
+            self.raw = header;
+            self.raw.clear();
+            if finished? {
+                return Ok(true);
+            }
+        }
+
+        let remaining = stream.compressed_size - stream_decoder.compressed_received;
+        let (bytes, rest) = input.split_at(remaining.min(input.len() as u64) as usize);
+        *input = rest;
+        stream_decoder.compressed_received += bytes.len() as u64;
+        if self.feed_v4_stream(stream, stream_decoder, bytes)? {
+            return Ok(true);
+        }
+        if stream_decoder.compressed_received == stream.compressed_size {
+            return Err(anyhow::anyhow!(
+                "v4 ZSTD stream {} ended before its frame was complete",
+                stream_index
+            ));
+        }
+        Ok(false)
+    }
+
+    /// Decodes `input`, the next bytes of the stream, into `buffer` and hands
+    /// each full output chunk to the section parser. zrip holds back at most
+    /// one block of input or output, so memory stays bounded however much
+    /// input arrives at once. Returns whether the frame ended.
+    fn feed_v4_stream(
+        &mut self,
+        stream: V4StreamInfo,
+        stream_decoder: &mut V4StreamDecoder,
+        mut input: &[u8],
     ) -> anyhow::Result<bool> {
         let num_splats = self.state.as_ref().unwrap().num_splats;
         // walk_v4_toc already validated count × record width.
         let bytes_per_item = (stream.uncompressed_size / num_splats as u64) as usize;
         let max_chunk_size = MAX_SPLAT_CHUNK * bytes_per_item;
-        let input_complete = stream_decoder.compressed_received == stream.compressed_size;
-
-        if !stream_decoder.header_validated {
-            if self.raw.len() < MAX_ZSTD_FRAME_HEADER_SIZE && !input_complete {
-                return Ok(false);
-            }
-            let window = zstd_window_size(&self.raw)?;
-            if window <= MAX_ZSTD_WINDOW_SIZE {
-                // ruzstd rounds its ring buffer up to a power of two, retaining
-                // a window plus one block. Growth keeps the old buffer briefly.
-                let capacity = (window as usize + MAX_ZSTD_BLOCK_SIZE + 1).next_power_of_two();
-                self.window_memory = self.window_memory.max(capacity * 3 / 2 + 2);
-                self.reserve_memory(self.compressed.capacity())?;
-            }
-            // Oversized windows are rejected by init() before allocation.
-            let mut header = self.raw.as_slice();
-            stream_decoder
+        if self.buffer.len() < max_chunk_size {
+            // Zeroed once per stream; chunks are decoded in place after that.
+            self.buffer.resize(max_chunk_size, 0);
+        }
+        loop {
+            let start = stream_decoder.output_len;
+            let output_remaining = stream.uncompressed_size - stream_decoder.decoded_size;
+            // Room for one extra byte detects output beyond the declared size.
+            let end = (max_chunk_size as u64).min(start as u64 + output_remaining + 1) as usize;
+            let progress = stream_decoder
                 .decoder
-                .set_max_window_size(MAX_ZSTD_WINDOW_SIZE);
-            stream_decoder
-                .decoder
-                .init(&mut header)
-                .map_err(|error| anyhow::anyhow!("v4 ZSTD init failed: {}", error))?;
-            let content_size = stream_decoder.decoder.content_size();
-            if content_size != 0 && content_size != stream.uncompressed_size {
+                .decode(input, &mut self.buffer[start..end])
+                .map_err(|error| anyhow::anyhow!("v4 ZSTD decompress failed: {}", error))?;
+            input = &input[progress.consumed..];
+            stream_decoder.output_len += progress.produced;
+            stream_decoder.decoded_size += progress.produced as u64;
+            if stream_decoder.decoded_size > stream.uncompressed_size {
                 return Err(anyhow::anyhow!(
-                    "v4 ZSTD frame content size differs from TOC"
+                    "v4 ZSTD size mismatch: expected {}, got at least {}",
+                    stream.uncompressed_size,
+                    stream_decoder.decoded_size
                 ));
             }
-            let header_size = self.raw.len() - header.len();
-            // ZSTD's frame descriptor follows the four-byte magic number.
-            stream_decoder.has_checksum = self.raw[4] & 0x04 != 0;
-            self.raw.drain(..header_size);
-            stream_decoder.header_validated = true;
-        }
-
-        loop {
-            let mut made_progress = false;
-
-            self.compact_buffer();
-
-            while stream_decoder.decoder.can_collect() > 0 {
-                let output_remaining = stream.uncompressed_size - stream_decoder.decoded_size;
-                let chunk_space = max_chunk_size - self.buffer.len();
-                // Read one extra byte to detect output beyond the declared size.
-                let read_size = (stream_decoder.decoder.can_collect().min(chunk_space) as u64)
-                    .min(output_remaining + 1) as usize;
-                if read_size == 0 {
-                    break;
-                }
-
-                let output_start = self.buffer.len();
-                self.buffer.resize(output_start + read_size, 0);
-                let written = stream_decoder
-                    .decoder
-                    .read(&mut self.buffer[output_start..])
-                    .map_err(|error| anyhow::anyhow!("v4 ZSTD decompress failed: {}", error))?;
-                self.buffer.truncate(output_start + written);
-                if written == 0 {
-                    break;
-                }
-                made_progress = true;
-                stream_decoder.decoded_size += written as u64;
-                if stream_decoder.decoded_size > stream.uncompressed_size {
-                    return Err(anyhow::anyhow!(
-                        "v4 ZSTD size mismatch: expected {}, got at least {}",
-                        stream.uncompressed_size,
-                        stream_decoder.decoded_size
-                    ));
-                }
-
-                if self.buffer.len() == max_chunk_size {
-                    self.consume_v4_output_chunk();
-                }
+            if stream_decoder.output_len == max_chunk_size {
+                self.consume_v4_output_chunk(max_chunk_size);
+                stream_decoder.output_len = 0;
             }
 
-            if stream_decoder.decoder.is_finished() {
-                let consumed = stream_decoder.decoder.bytes_read_from_source();
-                if consumed < stream.compressed_size {
-                    return Err(anyhow::anyhow!(
-                        "trailing bytes in v4 ZSTD stream: {}",
-                        stream.compressed_size - consumed
-                    ));
-                }
-                if stream_decoder.decoder.can_collect() == 0 {
+            match progress.status {
+                ZstdStatus::NeedsInput => return Ok(false),
+                ZstdStatus::NeedsOutput => {}
+                ZstdStatus::Finished => {
+                    let trailing = input.len() as u64 + stream.compressed_size
+                        - stream_decoder.compressed_received;
+                    if trailing > 0 {
+                        return Err(anyhow::anyhow!(
+                            "trailing bytes in v4 ZSTD stream: {}",
+                            trailing
+                        ));
+                    }
                     if stream_decoder.decoded_size != stream.uncompressed_size {
                         return Err(anyhow::anyhow!(
                             "v4 ZSTD size mismatch: expected {}, got {}",
@@ -471,60 +497,22 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                             stream_decoder.decoded_size
                         ));
                     }
-                    if stream_decoder.has_checksum
-                        && stream_decoder.decoder.get_checksum_from_data()
-                            != stream_decoder.decoder.get_calculated_checksum()
-                    {
-                        return Err(anyhow::anyhow!("v4 ZSTD checksum mismatch"));
-                    }
-                    if !self.buffer.is_empty() {
-                        self.consume_v4_output_chunk();
+                    if stream_decoder.output_len > 0 {
+                        self.consume_v4_output_chunk(stream_decoder.output_len);
+                        stream_decoder.output_len = 0;
                     }
                     return Ok(true);
                 }
             }
-
-            if !stream_decoder.decoder.is_finished() {
-                if let Some(block_size) =
-                    next_zstd_block_input(&self.raw, stream_decoder.has_checksum)?
-                {
-                    // Restrict the slice to exactly one block (plus the final
-                    // checksum, when present) so ruzstd cannot accumulate the
-                    // output of many small/RLE blocks before we drain it.
-                    let (consumed, _) = stream_decoder
-                        .decoder
-                        .decode_from_to(&self.raw[..block_size], &mut [])
-                        .map_err(|error| anyhow::anyhow!("v4 ZSTD decompress failed: {}", error))?;
-                    debug_assert_eq!(consumed, block_size);
-                    self.raw.drain(..consumed);
-                    made_progress |= consumed > 0;
-                }
-            }
-
-            if !made_progress {
-                if input_complete {
-                    return Err(anyhow::anyhow!(
-                        "v4 ZSTD stream {} ended before its frame was complete",
-                        stream_index
-                    ));
-                }
-                if self.raw.len() >= MAX_V4_COMPRESSED_BUFFER_SIZE {
-                    return Err(anyhow::anyhow!(
-                        "v4 ZSTD stream {} made no progress with {} buffered bytes",
-                        stream_index,
-                        self.raw.len()
-                    ));
-                }
-                return Ok(false);
-            }
         }
     }
 
-    fn consume_v4_output_chunk(&mut self) {
+    /// Parses the first `len` bytes of `buffer`; the rest is decode room.
+    fn consume_v4_output_chunk(&mut self, len: usize) {
+        self.buffer.truncate(len);
         self.buffer_offset = 0;
         self.poll_sections();
         debug_assert_eq!(self.buffer_offset, self.buffer.len());
-        self.buffer.clear();
         self.buffer_offset = 0;
     }
 
@@ -569,12 +557,12 @@ impl<T: SplatReceiver> SpzDecoder<T> {
             match state.stage {
                 Centers => {
                     if state.version == 1 {
-                        for (out, bytes) in output.iter_mut().zip(input.chunks_exact(2)) {
+                        for (out, bytes) in output.iter_mut().zip(input.as_chunks::<2>().0) {
                             *out = read_f16_le(bytes);
                         }
                     } else {
                         let frac = (1_u32 << state.fractional_bits) as f32;
-                        for (out, bytes) in output.iter_mut().zip(input.chunks_exact(3)) {
+                        for (out, bytes) in output.iter_mut().zip(input.as_chunks::<3>().0) {
                             *out = read_i24_le(bytes) as f32 / frac;
                         }
                     }
@@ -787,56 +775,35 @@ fn expected_v4_stream_sizes(header: &V4HeaderInfo) -> Vec<u64> {
     sizes
 }
 
-fn next_zstd_block_input(input: &[u8], has_checksum: bool) -> anyhow::Result<Option<usize>> {
-    if input.len() < ZSTD_BLOCK_HEADER_SIZE {
-        return Ok(None);
+/// Reads the window size and frame content size from a ZSTD frame header, to
+/// check them against the TOC and the memory budget before decoding. The
+/// decoder still validates the whole header.
+fn zstd_frame_header(header: &[u8]) -> anyhow::Result<(u64, Option<u64>)> {
+    let truncated = || anyhow::anyhow!("Truncated ZSTD header");
+    let descriptor = *header.get(4).ok_or_else(truncated)?;
+    if header[..4] != ZSTD_MAGIC.to_le_bytes() {
+        return Err(anyhow::anyhow!("Invalid ZSTD frame magic"));
     }
-
-    let header = (input[0] as u32) | ((input[1] as u32) << 8) | ((input[2] as u32) << 16);
-    let last_block = header & 1 != 0;
-    let block_type = (header >> 1) & 0x3;
-    let block_size = ((header >> 3) & 0x1f_ffff) as usize;
-    if block_size > MAX_ZSTD_BLOCK_SIZE {
-        return Err(anyhow::anyhow!(
-            "v4 ZSTD block too large: {} bytes",
-            block_size
-        ));
-    }
-
-    let body_size = match block_type {
-        0 | 2 => block_size,
-        1 => 1,
-        _ => return Err(anyhow::anyhow!("v4 ZSTD reserved block type")),
+    let single_segment = descriptor & 0x20 != 0;
+    let offset = 5 + usize::from(!single_segment) + [0, 1, 2, 4][usize::from(descriptor & 3)];
+    let size = match descriptor >> 6 {
+        0 => usize::from(single_segment),
+        flag => [0, 2, 4, 8][usize::from(flag)],
     };
-    let checksum_size = usize::from(last_block && has_checksum) * ZSTD_CHECKSUM_SIZE;
-    let size = ZSTD_BLOCK_HEADER_SIZE + body_size + checksum_size;
-    if input.len() < size {
-        return Ok(None);
-    }
-    Ok(Some(size))
-}
-
-// ruzstd does not expose the frame window size. Read only this allocation hint
-// before init(); ruzstd still validates the full frame header and content size.
-fn zstd_window_size(header: &[u8]) -> anyhow::Result<u64> {
-    let descriptor = *header
-        .get(4)
-        .ok_or_else(|| anyhow::anyhow!("Truncated ZSTD header"))?;
-    if descriptor & 0x20 == 0 {
-        let window = *header
-            .get(5)
-            .ok_or_else(|| anyhow::anyhow!("Truncated ZSTD header"))?;
-        let base = 1u64 << (10 + (window >> 3));
-        return Ok(base + base / 8 * u64::from(window & 7));
-    }
-    let offset = 5 + [0, 1, 2, 4][(descriptor & 3) as usize];
-    let size = [1, 2, 4, 8][(descriptor >> 6) as usize];
-    let bytes = header
-        .get(offset..offset + size)
-        .ok_or_else(|| anyhow::anyhow!("Truncated ZSTD header"))?;
+    let bytes = header.get(offset..offset + size).ok_or_else(truncated)?;
     let mut value = [0; 8];
     value[..size].copy_from_slice(bytes);
-    Ok(u64::from_le_bytes(value) + if size == 2 { 256 } else { 0 })
+    let content_size =
+        (size > 0).then(|| u64::from_le_bytes(value) + if size == 2 { 256 } else { 0 });
+    let window = match content_size {
+        Some(content_size) if single_segment => content_size,
+        // The window descriptor precedes the content size.
+        _ => {
+            let base = 1u64 << (10 + (header[5] >> 3));
+            base + base / 8 * u64::from(header[5] & 7)
+        }
+    };
+    Ok((window, content_size))
 }
 
 fn validate_splat_parameters(sh_degree: usize, fractional_bits: u8) -> anyhow::Result<()> {
@@ -1016,6 +983,9 @@ mod tests {
         decoder::{MultiDecoder, SplatFileType, SplatProps},
         splat_encode::{decode_splat_sh_rgb, encode_splat_sh_rgb},
     };
+    use std::io::Read;
+
+    const ZSTD_BLOCK_HEADER_SIZE: usize = 3;
 
     #[derive(Default, Debug, PartialEq)]
     struct TestSplats {
@@ -1491,8 +1461,7 @@ mod tests {
         decoder.state.as_mut().unwrap().next_splat = num_splats - 1;
         decoder.splats.centers = num_splats - 1;
         let mut frame = 0xfd2f_b528u32.to_le_bytes().to_vec();
-        frame.extend_from_slice(&[0xc0, 0]); // 64-bit content size, 1 KiB window.
-        frame.extend_from_slice(&size.to_le_bytes());
+        frame.extend_from_slice(&[0, 0]); // No content size, 1 KiB window.
         frame.extend_from_slice(&[0x4b, 0, 0, 0]); // Last RLE block: nine zero bytes.
         decoder.raw = frame.clone();
         let stream = V4StreamInfo {
@@ -1504,7 +1473,9 @@ mod tests {
             decoded_size: size - 9,
             ..Default::default()
         };
-        assert!(decoder.decode_v4_stream(stream, 0, &mut state).unwrap());
+        assert!(decoder
+            .decode_v4_stream(stream, 0, &mut state, &mut &[][..])
+            .unwrap());
         assert_eq!(state.decoded_size, size);
         assert_eq!(decoder.splats.centers, num_splats);
     }
@@ -1544,10 +1515,11 @@ mod tests {
             for chunk_size in [1, 13] {
                 let error = decode_in_chunks(&file, chunk_size).unwrap_err();
                 assert!(
-                    error.to_string().contains("Requested: 150994944"),
+                    error
+                        .to_string()
+                        .contains("window size 150994944 exceeds max 134217728"),
                     "{error}"
                 );
-                assert!(error.to_string().contains("Max: 134217728"), "{error}");
             }
         }
     }
@@ -1561,9 +1533,10 @@ mod tests {
             decoder.push(chunk).unwrap();
         }
 
-        assert!(decoder.v4_peak_compressed_buffer_size <= MAX_V4_COMPRESSED_BUFFER_SIZE);
-        assert!(decoder.v4_peak_compressed_buffer_size >= MAX_ZSTD_BLOCK_SIZE);
-        assert!(decoder.raw.capacity() <= MAX_V4_COMPRESSED_BUFFER_SIZE);
+        // Only frame headers are staged; zrip gathers split blocks itself.
+        assert!(decoder.v4_peak_compressed_buffer_size <= MAX_ZSTD_FRAME_HEADER_SIZE);
+        assert!(decoder.raw.capacity() <= MAX_ZSTD_FRAME_HEADER_SIZE);
+        assert!(decoder.buffer.capacity() <= MAX_SPLAT_CHUNK * 9);
         decoder.finish().unwrap();
         let splats = decoder.into_splats();
         assert_eq!(splats.num_splats, num_splats);
@@ -1585,10 +1558,10 @@ mod tests {
             .chain(&splats.sh3)
             .copied()
             .collect();
-        for (index, coefficient) in actual.chunks_exact(3).enumerate() {
+        for (index, coefficient) in actual.as_chunks::<3>().0.iter().enumerate() {
             let values = array::from_fn(|d| (index * 3 + d) as f32 / 128.0);
             assert_eq!(
-                coefficient,
+                *coefficient,
                 decode_splat_sh_rgb(encode_splat_sh_rgb(values))
             );
         }
@@ -1779,8 +1752,10 @@ mod tests {
             let mut actual = decode_in_chunks(&file, 4093).unwrap();
             assert_eq!(actual.max_sh_degree, 4);
             let expected: Vec<f32> = attributes[5]
-                .chunks_exact(72)
-                .flat_map(|sh| sh[45..].chunks_exact(3))
+                .as_chunks::<72>()
+                .0
+                .iter()
+                .flat_map(|sh| sh[45..].as_chunks::<3>().0)
                 .flat_map(|rgb| {
                     decode_splat_sh_rgb(encode_splat_sh_rgb(array::from_fn(|d| {
                         (rgb[d] as f32 - 128.0) / 128.0
@@ -1792,7 +1767,9 @@ mod tests {
             actual.sh4.clear();
             actual.max_sh_degree = 3;
             attributes[5] = attributes[5]
-                .chunks_exact(72)
+                .as_chunks::<72>()
+                .0
+                .iter()
                 .flat_map(|sh| sh[..45].iter().copied())
                 .collect();
             let reference = spz_file_from_attributes(version, count, 3, &attributes);

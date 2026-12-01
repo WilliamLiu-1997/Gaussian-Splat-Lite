@@ -422,8 +422,10 @@ impl RadLodTree {
             return Err(js_error("Invalid RAD LOD request"));
         }
         let views = views
-            .chunks_exact(VIEW_VALUES)
-            .map(View::prepare)
+            .as_chunks::<VIEW_VALUES>()
+            .0
+            .iter()
+            .map(|view| View::prepare(view))
             .collect::<Result<Vec<_>>>()
             .map_err(js_error)?;
         self.roots.clear();
@@ -656,7 +658,7 @@ impl RadLodTree {
                 page.refined.fill(0);
             }
         }
-        for pair in resident.chunks_exact(2) {
+        for pair in resident.as_chunks::<2>().0 {
             if let Some(page) = self
                 .source_index(pair[0])
                 .and_then(|source_index| self.sources[source_index].pages.get_mut(pair[1] as usize))

@@ -164,8 +164,10 @@ pub trait SplatReceiver: 'static {
         scratch.clear();
         scratch.extend(
             bytes
-                .chunks_exact(4)
-                .flat_map(|bytes| decode_quat_spz(u32::from_le_bytes(bytes.try_into().unwrap()))),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|bytes| decode_quat_spz(u32::from_le_bytes(*bytes))),
         );
         self.set_quat(base, count, scratch);
     }
@@ -180,8 +182,10 @@ pub trait SplatReceiver: 'static {
         scratch.clear();
         scratch.extend(
             bytes
-                .chunks_exact(3)
-                .flat_map(|bytes| decode_quat_spz_legacy(bytes.try_into().unwrap())),
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|bytes| decode_quat_spz_legacy(*bytes)),
         );
         self.set_quat(base, count, scratch);
     }

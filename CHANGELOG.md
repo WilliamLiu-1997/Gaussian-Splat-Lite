@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- SPZ v4 files decode faster: Zstandard decompression now uses zrip instead of ruzstd. Building the Rust/WASM decoder now requires Rust 1.89 or newer.
+
 ## [1.11.1] - 2026-11-28
 
 ### Added
