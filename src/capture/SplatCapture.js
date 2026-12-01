@@ -41,6 +41,7 @@ export class SplatCapture {
     });
     // The display renderer already runs each model's onFrame.
     this.captureRenderer.frameCallbacks = false;
+    this.captureRenderer.sortCenterCache.useDecodedCenters = false;
   }
   initializeTarget(target) {
     const {

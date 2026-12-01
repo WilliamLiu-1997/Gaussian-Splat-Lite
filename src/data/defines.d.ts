@@ -63,6 +63,8 @@ export type SplatResult = {
 export type ReorderedSplatResult = SplatResult & {
   /** Immutable Morton-ordered XYZ snapshot prepared by the loader worker. */
   sortCenterBlob: Blob;
+  /** Transferable copy for the display sort worker. */
+  sortCenters?: Float32Array;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;
   centerOnlyBoundingBox: Float32Array;

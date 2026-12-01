@@ -2,15 +2,16 @@ import {
   RAD_PAGE_SIZE,
   SPLAT_BOUNDS_BLOCK_SIZE,
 } from "../../../data/defines.js";
+import { packRadIndices, radIndexWordCount } from "../../../data/radIndices.js";
 import { resetSplatBounds, unionSplatBounds } from "../../../data/splatData.js";
 /** Index and fade arrays of cuts sent for preparation. */
 export function selectionIndexBytes(sources = []) {
   return sources.reduce(
     (bytes, cut) =>
       bytes +
-      cut.indices.byteLength +
-      (cut.fade?.indices.byteLength ?? 0) +
-      (cut.fade?.fades.byteLength ?? 0),
+      cut.indices.buffer.byteLength +
+      cut.chunkEnds.buffer.byteLength +
+      (cut.fades?.buffer.byteLength ?? 0),
     0,
   );
 }
@@ -27,15 +28,17 @@ export function preparationRequestBytes(sources, pools, cutsPerInput) {
       pool.opacityBlocks.byteLength +
       pool.opacityBlocks.length * 2 + // One selection bit per source.
       pool.pageCount * 9 + // Current/final page counts and dirty flags.
-      (count * (pool.sortIndices ? 8 : 4) + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
+      (count * (pool.sortIndices ? 8 : 4) +
+        4 * (Math.ceil(count / 2) + inputs * radIndexWordCount(1)) +
+        inputs * 48) *
+        cutsPerInput; // Indices and bounds per cut.
   }
   return bytes;
 }
 export function radSelectionResult(selection, pools = [], fade = false) {
   return {
     selectionId: selection.selectionId,
-    touchedChunks: selection.touchedChunks,
-    hasSelectedSplats: selection.sources.some((cut) => cut.indices.length > 0),
+    hasSelectedSplats: selection.hasSelectedSplats,
     pools,
     fade,
   };
@@ -47,7 +50,7 @@ export function prepareRadSelection({ selection, pools }, chunks) {
   const { changedChunks } = selection;
   for (let i = 0; i < changedChunks.length; i += 2)
     changed.add(chunks.get(changedChunks[i])?.get(changedChunks[i + 1]));
-  const fade = selection.sources.some((cut) => cut.fade);
+  const fade = selection.sources.some((cut) => cut.fades);
   return radSelectionResult(
     selection,
     pools.map((pool) => preparePool(sources, fade, pool, chunks, changed)),
@@ -64,7 +67,26 @@ function emptyCut() {
   const boundingBox = new Float32Array(6);
   resetSplatBounds(centerOnlyBoundingBox);
   resetSplatBounds(boundingBox);
-  return { count: 0, changedPages: 0, centerOnlyBoundingBox, boundingBox };
+  return {
+    count: 0,
+    pages: [],
+    changedPages: 0,
+    centerOnlyBoundingBox,
+    boundingBox,
+  };
+}
+function packCut(cut, indices, sortIndices) {
+  return {
+    pages: cut.pages,
+    changedPages: cut.changedPages,
+    count: indices.length,
+    packedIndices: packRadIndices(indices),
+    sortIndices: sortIndices
+      ? { values: indices, snapshot: new Blob([indices]) }
+      : undefined,
+    centerOnlyBoundingBox: cut.centerOnlyBoundingBox,
+    boundingBox: cut.boundingBox,
+  };
 }
 function preparePool(
   sources,
@@ -90,9 +112,7 @@ function preparePool(
     const chunk = chunks.get(input)?.get(chunkIndex);
     if (!chunk) throw new Error("RAD selection references a retired chunk");
     const { sourceToStorage: order, boundsBlocks } = chunk;
-    const selection = sources.get(input);
-    const indices = selection.fade?.indices ?? selection.indices;
-    const fades = selection.fade?.fades;
+    const { indices, fades } = sources.get(input);
     let cut = cuts.get(input);
     if (!cut) {
       cut = { ...emptyCut(), final: fading && emptyCut() };
@@ -154,7 +174,10 @@ function preparePool(
   // Enumerate selected bits in Morton storage order without sorting the cut.
   for (let slot = 0; slot < pageCount; slot++) {
     const cut = pageCuts[slot];
-    if (!cut) continue;
+    if (!cut || !selectedPages[slot]) continue;
+    cut.pages.push([slot, selectedPages[slot]]);
+    if (cut.final && finalSelectedPages[slot])
+      cut.final.pages.push([slot, finalSelectedPages[slot]]);
     const firstWord = (slot * RAD_PAGE_SIZE) / 32;
     for (let word = firstWord; word < firstWord + RAD_PAGE_SIZE / 32; word++) {
       let bits = selectedWords[word];
@@ -167,35 +190,21 @@ function preparePool(
   }
   return {
     cuts: Array.from(cuts, ([input, cut]) => {
-      const { indices, centerOnlyBoundingBox, boundingBox, final } = cut;
+      const { indices, final } = cut;
       let finalCut;
       if (final && final.count < cut.count) {
         // The post-fade cut is a subset of the sorted target; omit outgoing group 3.
-        finalCut = {
-          changedPages: 0, // Removing records already changes each affected page's count.
-          indices: new Uint32Array(final.count),
-          centerOnlyBoundingBox: final.centerOnlyBoundingBox,
-          boundingBox: final.boundingBox,
-        };
+        const finalIndices = new Uint32Array(final.count);
         let offset = 0;
         for (let index = 0; index < indices.length; index++) {
           const source = indices[index];
           const group =
             (opacityBlocks[source >>> 4] >>> ((source & 15) * 2)) & 3;
-          if (group !== 3) finalCut.indices[offset++] = source;
+          if (group !== 3) finalIndices[offset++] = source;
         }
+        finalCut = packCut(final, finalIndices, sortIndices);
       }
-      if (sortIndices && finalCut)
-        finalCut.sortIndices = new Blob([finalCut.indices]);
-      return {
-        input,
-        sortIndices: sortIndices ? new Blob([indices]) : undefined,
-        changedPages: cut.changedPages,
-        indices,
-        centerOnlyBoundingBox,
-        boundingBox,
-        final: finalCut,
-      };
+      return { input, ...packCut(cut, indices, sortIndices), final: finalCut };
     }),
     selectedPages,
     finalSelectedPages: fadeKinds & 2 ? finalSelectedPages : undefined,

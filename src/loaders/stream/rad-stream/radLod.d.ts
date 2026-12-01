@@ -1,6 +1,7 @@
 export declare function radPageCosts(
   numSh: number,
   indexedSh?: boolean,
+  keepSortCenters?: boolean,
 ): {
   cpu: number;
   gpu: number;
@@ -61,6 +62,10 @@ export type RadLodSelection = {
   wantedChunks: Uint32Array;
   /** Ancestor and selected pages, as source ID / local chunk pairs. */
   touchedChunks: Uint32Array;
+};
+export type RadChunkedCut = RadSourceCut & {
+  /** Pairs of local chunk index and exclusive end in the sorted selection (fade union when present). */
+  chunkEnds: Uint32Array;
 };
 /** Resolve validated LOD indices without assuming that chunks are 64K records. */
 export declare function radChunkIndex(

@@ -37,6 +37,9 @@ export function loadProceduralSplats({
     );
   }
   const data = { numSplats, splatArrays, extra: {} };
-  reorderSplats(data, { sortCenterBuffer: centers });
+  reorderSplats(data, {
+    sortCenterBuffer:
+      centers.byteLength === centers.buffer.byteLength ? centers : undefined,
+  });
   return data;
 }

@@ -9,6 +9,8 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
   constructor(options, format) {
     super(options, format);
     this.drawn = new Set();
+    this.cuts = new Map();
+    this.priority = new Map();
   }
   isRangeVisible(range) {
     return this.drawn.has(range.node);
@@ -17,27 +19,49 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
     super.dispose();
     this.drawn.clear();
   }
+  setSelection(selection) {
+    if (selection === this.selection) return;
+    this.selection = selection;
+    this.cuts.clear();
+    this.priority.clear();
+    for (let i = 0; i < selection.length; i += 2) {
+      const source = selection[i];
+      const id = selection[i + 1];
+      let cut = this.cuts.get(source);
+      if (!cut) {
+        cut = {
+          metadata: this.sources.get(source).metadata,
+          refined: new Set(),
+          resident: new Set(),
+          drawn: [],
+          fading: false,
+        };
+        this.cuts.set(source, cut);
+      }
+      this.priority.set(id, i);
+      // Selection is distance-ordered; each ancestor inherits its nearest target.
+      const { parents, nodeBase } = cut.metadata;
+      for (
+        let p = parents[id - nodeBase];
+        p >= 0 && !cut.refined.has(p);
+        p = parents[p]
+      ) {
+        cut.refined.add(p);
+        this.priority.set(nodeBase + p, i);
+      }
+    }
+  }
   selectRegions() {
     this.wanted.clear();
     const selected = new Set();
     const drawn = new Set();
-    const cuts = new Map();
-    const priority = new Map();
-    const tiers = new Map();
-    for (let i = 0; this.shown && i < this.selection.length; i += 2) {
-      const source = this.selection[i];
-      const id = this.selection[i + 1];
-      if (!cuts.has(source))
-        cuts.set(source, {
-          metadata: this.sources.get(source).metadata,
-          cut: new Set(),
-          resident: new Set(),
-          drawn: [],
-          fading: false,
-        });
-      cuts.get(source).cut.add(id);
-      priority.set(id, i);
+    const cuts = this.cuts;
+    for (const state of cuts.values()) {
+      state.resident.clear();
+      state.drawn.length = 0;
+      state.fading = false;
     }
+    const tiers = new Map();
     for (const [id, region] of this.regions) {
       region.target = undefined;
       if (!region.current || id < 0) continue;
@@ -65,20 +89,8 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       tiers.set(range.node, Math.max(tiers.get(range.node) ?? tier, tier));
     };
     for (const [source, state] of cuts) {
-      const { metadata, cut, resident, fading } = state;
-      const { parents, childOffsets, children, nodeBase, emptyCoverage } =
-        metadata;
-      const refined = new Set();
-      // Selection is distance-ordered; each ancestor inherits its nearest target.
-      for (const id of cut)
-        for (
-          let p = parents[id - nodeBase];
-          p >= 0 && !refined.has(p);
-          p = parents[p]
-        ) {
-          refined.add(p);
-          priority.set(nodeBase + p, priority.get(id));
-        }
+      const { metadata, refined, resident, fading } = state;
+      const { childOffsets, children, nodeBase, emptyCoverage } = metadata;
       const rangeOf = (n) => this.nodeRange(source, nodeBase + n);
       const ready = (range) =>
         !range.count || this.regions.get(range.node)?.current?.range === range;
@@ -163,8 +175,8 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       (a, b) =>
         tiers.get(b.target.node) - tiers.get(a.target.node) ||
         b.target.level - a.target.level ||
-        (priority.get(a.target.node) ?? this.selection.length) -
-          (priority.get(b.target.node) ?? this.selection.length),
+        (this.priority.get(a.target.node) ?? this.selection.length) -
+          (this.priority.get(b.target.node) ?? this.selection.length),
     );
     // Environments without decoded ranges still fill missing coverage.
     if (this.shown)

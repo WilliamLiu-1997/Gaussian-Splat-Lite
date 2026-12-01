@@ -17,7 +17,6 @@ export type IndexRange = SortRange & {
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;
   bounds: Float32Array;
-  bytes: number;
 };
 type IndexedSplatsOptions =
   | {
@@ -51,6 +50,9 @@ export declare abstract class IndexedSplats extends Splats {
   readonly indexedSh: boolean;
   readonly numSh: 0 | 1 | 2 | 3 | 4;
   protected readonly opacities: SplatOpacityTable;
+  protected indexMode: 1 | 2 | 3;
+  protected getSourceIndex(index: number): number;
+  private getFileIndexFromSlot;
   protected sourceIndices: Uint32Array<ArrayBuffer>;
   private sourceArrays;
   private sourceCenters;
@@ -62,10 +64,10 @@ export declare abstract class IndexedSplats extends Splats {
   /** Owner's pending-upload queue; written layers wait there for the renderer. */
   uploadQueue?: PendingUploads;
   protected readonly chunks: Map<number, IndexRange>;
-  protected chunkBytes: number;
   private fileRanges;
   protected storageRanges: IndexRange[];
   private lastRange?;
+  /** Accepts ranges in ascending storage order. */
   protected setIndexRanges(ranges: IndexRange[]): void;
   protected storage?: IndexedSplats;
   constructor(options: IndexedSplatsOptions);
@@ -75,8 +77,8 @@ export declare abstract class IndexedSplats extends Splats {
   initialize(options?: SplatsOptions): Promise<this>;
   /** Range-based sources can materialize their visible map lazily. */
   protected ensureIndices(): void;
-  /** Reserve index storage and mark it for upload; fill the first count entries synchronously. */
-  protected prepareIndices(
+  /** Reserve packed index words and mark the texture for upload. */
+  protected prepareIndexWords(
     count: number,
     maxCapacity?: number,
   ): Uint32Array<ArrayBuffer>;

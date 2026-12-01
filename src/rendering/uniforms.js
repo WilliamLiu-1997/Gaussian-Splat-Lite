@@ -88,7 +88,8 @@ export function makeGenerateUniforms() {
     sourcePackedGroups: { value: false },
     sourceBlocks: { value: emptySplatTexture },
     sourceOpacities: { value: emptySplatTexture },
-    sourceIndexed: { value: false },
+    // Sequential, explicit, compact region, or packed RAD indices.
+    sourceIndexMode: { value: 0 },
     sourceIndices: { value: emptySplatTexture },
     numSh: { value: 0 },
     shPaletteStride: { value: 0 },

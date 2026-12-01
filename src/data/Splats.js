@@ -57,8 +57,9 @@ function createDecodedState(data) {
     throw new Error("numSplats must be an integer within splatArrays");
   }
   if (
-    data.sortCenterBlob !== undefined &&
-    data.sortCenterBlob.size !== numSplats * 12
+    (data.sortCenterBlob !== undefined &&
+      data.sortCenterBlob.size !== numSplats * 12) ||
+    (data.sortCenters && data.sortCenters.length !== numSplats * 3)
   )
     throw new Error("Incorrect sort center snapshot length");
   if (
@@ -174,7 +175,7 @@ export class Splats {
     this.sortRange = {
       start: 0,
       count: state.numSplats,
-      sortBlock: createSortBlock(state.sortCenterBlob, this.keepSortCenters),
+      sortBlock: createSortBlock(state, this.keepSortCenters),
     };
     this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
@@ -278,6 +279,7 @@ export class Splats {
       getSplatByteLength({
         splatArrays: this.splatArrays,
         sortCenterBlob: this.sortRange.sortBlock.centers,
+        sortCenters: this.sortRange.sortBlock.xyz,
         storageOrder: this.storageOrder,
         fileIndices: this.fileIndices,
         inputToStorage: this.inputToStorage,
@@ -354,6 +356,7 @@ export class Splats {
   }
   discardSortCenters() {
     this.sortRange.sortBlock.centers = undefined;
+    this.sortRange.sortBlock.xyz = undefined;
   }
   *sortRegions() {
     yield [this.sortRange, this.sortRange.count];
@@ -401,7 +404,7 @@ export class Splats {
     uniforms.sourcePackedGroups.value = false;
     uniforms.sourceBlocks.value = Splats.emptyTexture;
     uniforms.sourceOpacities.value = Splats.emptyTexture;
-    uniforms.sourceIndexed.value = false;
+    uniforms.sourceIndexMode.value = 0;
     uniforms.sourceIndices.value = Splats.emptyTexture;
     uniforms.sourceSplats.value = splats;
     uniforms.sourceSplats2.value = splats2;

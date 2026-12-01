@@ -26,11 +26,15 @@ export type RadSelectionSnapshot = {
   opacityBlocks: Uint32Array;
   ranges: RadSelectionRange[];
 };
+type RadSortIndices = { values: Uint32Array; snapshot: Blob };
 type RadPreparedCut = {
+  /** Nonempty pages in ascending storage order. */
+  pages: [slot: number, selectedCount: number][];
   /** Pool slots whose selected records differ from the preceding displayed cut. */
   changedPages: number;
-  sortIndices?: Blob;
-  indices: Uint32Array;
+  sortIndices?: RadSortIndices;
+  count: number;
+  packedIndices: Uint32Array;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
 };
@@ -91,8 +95,12 @@ export declare class RadPagedSplats extends IndexedSplats {
  */
 export declare class RadPageView extends IndexedSplats {
   private finalCut?;
-  private sortIndices?: Blob;
-  protected getSortIndices(start: number, count: number): Blob;
+  private sortIndices?: RadSortIndices;
+  protected getSortIndices(
+    start: number,
+    count: number,
+    transfer?: boolean,
+  ): Uint32Array | Blob;
   private discardSortIndices;
   private readonly resolveView?;
   private readSplat;
@@ -101,6 +109,7 @@ export declare class RadPageView extends IndexedSplats {
     palette?: ShPalette,
     resolveView?: (index: number) => RadPageView | undefined,
   );
+  protected getSourceIndex(index: number): number;
   protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,

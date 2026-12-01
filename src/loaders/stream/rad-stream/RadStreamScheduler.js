@@ -57,6 +57,7 @@ export class RadStreamScheduler {
     this.nextSourceId = 0;
     this.sourceRevision = 0;
     this.pageBudget = 0;
+    this.budgetIncludesSortCenters = false;
     this.rootPages = new Set();
     this.disposed = false;
     this.shown = true;
@@ -332,22 +333,13 @@ export class RadStreamScheduler {
       const codeCount = metadata.header.meta.shCodeCount ?? 0;
       input.indexedSh = input.numSh > 0 && codeCount > 0;
       input.storageSh = input.indexedSh ? 4 + input.numSh : input.numSh;
-      input.costs = radPageCosts(input.numSh, input.indexedSh);
       if (metadata.header.meta.count) {
         this.rootPages.add(this.page(id, 0));
       }
       this.updatePageBudget();
       if (this.splatBudget < this.rootPages.size)
         throw new Error("splatBudget must cover every RAD input root");
-      const { cpu, gpu } = this.rootPoolBytes();
-      if (cpu > this.maxResidentCpuBytes)
-        throw new Error(
-          `RAD maxResidentCpuBytes must be at least ${cpu} bytes for these inputs`,
-        );
-      if (gpu > this.maxResidentGpuBytes)
-        throw new Error(
-          `RAD maxResidentGpuBytes must be at least ${gpu} bytes for these inputs`,
-        );
+      this.checkRootBudget();
       if (metadata.header.meta.count) this.wanted.add(this.page(id, 0));
       this.sourceRevision++;
       this.invalidatePendingSelection();
@@ -370,8 +362,8 @@ export class RadStreamScheduler {
       throw error;
     }
   }
-  /** Resident bytes of the pools that hold every input's root page. */
-  rootPoolBytes() {
+  /** Check the pools required to keep every input root resident. */
+  checkRootBudget() {
     const roots = new Map();
     for (const input of this.inputs.values()) {
       if (!input.metadata?.header.meta.count) continue;
@@ -389,14 +381,27 @@ export class RadStreamScheduler {
       cpu += bytes.cpu;
       gpu += bytes.gpu;
     }
-    return { cpu, gpu };
+    if (cpu > this.maxResidentCpuBytes)
+      throw new Error(
+        `RAD maxResidentCpuBytes must be at least ${cpu} bytes for these inputs`,
+      );
+    if (gpu > this.maxResidentGpuBytes)
+      throw new Error(
+        `RAD maxResidentGpuBytes must be at least ${gpu} bytes for these inputs`,
+      );
   }
   updatePageBudget() {
     let pages = 0;
     let cpu = Number.POSITIVE_INFINITY;
     let gpu = Number.POSITIVE_INFINITY;
     for (const input of this.inputs.values()) {
-      if (!input.metadata?.header.meta.count) continue;
+      if (!input.metadata) continue;
+      input.costs = radPageCosts(
+        input.numSh,
+        input.indexedSh,
+        this.uploads.keepSortCenters === true,
+      );
+      if (!input.metadata.header.meta.count) continue;
       pages += input.metadata.header.meta.chunks.length;
       cpu = Math.min(cpu, input.costs.cpu);
       gpu = Math.min(gpu, input.costs.gpu);
@@ -437,6 +442,21 @@ export class RadStreamScheduler {
     const now = performance.now();
     for (const batch of this.pools.views())
       batch.layers.mask = this.group.layers.mask;
+    // addSource() can finish before the first render identifies the backend.
+    if (
+      !this.refinementStopped &&
+      this.uploads.keepSortCenters &&
+      !this.budgetIncludesSortCenters
+    ) {
+      this.budgetIncludesSortCenters = true;
+      this.updatePageBudget();
+      try {
+        this.checkRootBudget();
+      } catch (error) {
+        this.stopRefinement(error);
+      }
+      this.revision++;
+    }
     if (this.refinementStopped) {
       let changed = this.updateFade(now);
       changed = this.pools.releaseUnused(now, true) || changed;
@@ -518,8 +538,12 @@ export class RadStreamScheduler {
       this.preparation = undefined;
       if (!preparation.cancelled && shown)
         changed =
-          this.applySelection(preparation.result, preparation.pools, now) ||
-          changed;
+          this.applySelection(
+            preparation.result,
+            preparation.pools,
+            preparation.touchedPages,
+            now,
+          ) || changed;
     }
     // Reclaim over-budget pools before another cut starts preparing or fading.
     // Keep expired caches until a pending view/budget decision can reuse them.
@@ -533,12 +557,14 @@ export class RadStreamScheduler {
       !this.displayed?.transition &&
       this.selectionPagesReady(this.ready.selection)
     ) {
-      const { selection: selected, reselect } = this.ready;
+      const { selection: selected, pages, reselect } = this.ready;
       this.ready = undefined;
-      if (selected.changedChunks.length) void this.prepareSelection(selected);
+      if (selected.changedChunks.length)
+        void this.prepareSelection(selected, pages);
       else
         changed =
-          this.applySelection(radSelectionResult(selected), [], now) || changed;
+          this.applySelection(radSelectionResult(selected), [], pages, now) ||
+          changed;
       if (reselect) this.revision++;
     }
     if (shown) {
@@ -585,30 +611,31 @@ export class RadStreamScheduler {
     const started = performance.now();
     let accepted = false;
     try {
-      const selection = await this.loader.selectLod({
-        views: this.views,
-        sources: [...this.inputs.values()]
-          .filter((input) => input.metadata)
-          .map((input) => ({
-            id: input.id,
-            numSh: input.storageSh,
-            transform: input.transform.elements,
-            pageCpuBytes: input.costs.cpu,
-            pageGpuBytes: input.costs.gpu,
-          })),
-        splatBudget,
-        splatBudgetTolerance,
-        maxResidentCpuBytes:
-          this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
-        maxResidentGpuBytes:
-          this.maxResidentGpuBytes - this.loader.residentGpuOverheadBytes,
-        pixelThreshold: 1,
-        residentChunks,
-        previousId,
-        displayedId: this.displayed?.selectionId,
-        readyId: this.ready?.selection.selectionId,
-        fade: this.fadeDurationMs > 0,
-      });
+      const { wantedChunks, touchedChunks, ...selection } =
+        await this.loader.selectLod({
+          views: this.views,
+          sources: [...this.inputs.values()]
+            .filter((input) => input.metadata)
+            .map((input) => ({
+              id: input.id,
+              numSh: input.storageSh,
+              transform: input.transform.elements,
+              pageCpuBytes: input.costs.cpu,
+              pageGpuBytes: input.costs.gpu,
+            })),
+          splatBudget,
+          splatBudgetTolerance,
+          maxResidentCpuBytes:
+            this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
+          maxResidentGpuBytes:
+            this.maxResidentGpuBytes - this.loader.residentGpuOverheadBytes,
+          pixelThreshold: 1,
+          residentChunks,
+          previousId,
+          displayedId: this.displayed?.selectionId,
+          readyId: this.ready?.selection.selectionId,
+          fade: this.fadeDurationMs > 0,
+        });
       if (
         this.disposed ||
         sourceRevision !== this.sourceRevision ||
@@ -619,9 +646,9 @@ export class RadStreamScheduler {
         return;
       this.lodTimeMs = performance.now() - started;
       // Keep the selected tree path while its reserved pages await writing.
-      this.wanted = new Set(this.selectionPages(selection.wantedChunks));
-      for (const page of this.selectionPages(selection.touchedChunks))
-        this.wanted.add(page);
+      this.wanted = new Set(this.selectionPages(wantedChunks));
+      const pages = new Set(this.selectionPages(touchedChunks));
+      for (const page of pages) this.wanted.add(page);
       const now = performance.now();
       // Track even undecoded requests under their input for source-local removal.
       for (const page of this.wanted) page.lastUsed = now;
@@ -646,7 +673,7 @@ export class RadStreamScheduler {
       } else {
         this.ready = {
           selection,
-          pages: new Set(this.selectionPages(selection.touchedChunks)),
+          pages,
           reselect: false,
         };
       }
@@ -693,23 +720,14 @@ export class RadStreamScheduler {
     const rangesByPool = new Map(pools.map((pool) => [pool, []]));
     for (const cut of sources) {
       const input = this.input(cut.source);
-      const indices = cut.fade?.indices ?? cut.indices;
-      // Resolve source-local file indices once per page, including unpublished moves.
-      for (let start = 0; start < indices.length; ) {
-        const chunk = radChunkIndex(input.metadata.header.meta, indices[start]);
-        const page = input.pages.get(chunk);
+      let start = 0;
+      for (let i = 0; i < cut.chunkEnds.length; i += 2) {
+        const page = input.pages.get(cut.chunkEnds[i]);
+        const end = cut.chunkEnds[i + 1];
         const storage = page && locate(page);
         const slot = storage?.slot;
         if (slot === undefined)
           throw new Error("RAD cut references a retired page");
-        const pageEnd = page.base + page.count;
-        let end = start + 1;
-        let high = indices.length;
-        while (end < high) {
-          const middle = Math.floor((end + high) / 2);
-          if (indices[middle] < pageEnd) end = middle + 1;
-          else high = middle;
-        }
         rangesByPool.get(storage.pool)?.push({
           start,
           end,
@@ -725,7 +743,7 @@ export class RadStreamScheduler {
       pool.storage.snapshotSelection(ranges),
     );
   }
-  async prepareSelection(selection) {
+  async prepareSelection(selection, touchedPages) {
     let preparation;
     try {
       const changedPools = new Set();
@@ -737,6 +755,7 @@ export class RadStreamScheduler {
       const pools = this.snapshotPools(selection.sources, [...changedPools]);
       preparation = {
         selectionId: selection.selectionId,
+        touchedPages,
         // Pin physical slots until the reply, even when cancelled or hidden.
         pages: new Set(this.pools.pages()),
         // Same order as the worker's pool snapshots and results.
@@ -745,9 +764,7 @@ export class RadStreamScheduler {
         bytes:
           // Reserve both the displayed and post-fade cuts.
           preparationRequestBytes(selection.sources, pools, 2) +
-          selection.changedChunks.byteLength +
-          selection.touchedChunks.byteLength +
-          selection.wantedChunks.byteLength,
+          selection.changedChunks.byteLength,
       };
       this.preparation = preparation;
       const result = await this.loader.prepareSelection({ selection, pools });
@@ -766,13 +783,13 @@ export class RadStreamScheduler {
       this.pools.releaseUnused(performance.now(), true);
     this.changed();
   }
-  applySelection(prepared, pools, now) {
-    const { selectionId, touchedChunks, hasSelectedSplats, fade } = prepared;
+  applySelection(prepared, pools, pages, now) {
+    const { selectionId, hasSelectedSplats, fade } = prepared;
     this.commitPools(prepared.pools, pools);
     this.displayed = {
       // The worker retains the baseline; the main thread only needs its ID.
       selectionId,
-      pages: new Set(this.selectionPages(touchedChunks)),
+      pages,
       transition: fade ? { startedAt: now, pools } : undefined,
     };
     this.cancelUnusedLoads();

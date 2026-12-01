@@ -43,6 +43,7 @@ export declare class SogRegionSplats extends IndexedSplats {
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,
   ): void;
+  protected getSourceIndex(index: number): number;
   protected ensureIndices(): void;
   dispose(): void;
 }

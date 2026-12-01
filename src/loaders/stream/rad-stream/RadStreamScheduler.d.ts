@@ -47,6 +47,7 @@ export declare class RadStreamScheduler {
   private nextSourceId;
   private sourceRevision;
   private pageBudget;
+  private budgetIncludesSortCenters;
   private rootPages;
   private disposed;
   private shown;
@@ -117,8 +118,8 @@ export declare class RadStreamScheduler {
   /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
   getBoundingBox(): THREE.Box3;
   private initializeSource;
-  /** Resident bytes of the pools that hold every input's root page. */
-  private rootPoolBytes;
+  /** Check the pools required to keep every input root resident. */
+  private checkRootBudget;
   private updatePageBudget;
   private checkFirstRenderable;
   /**

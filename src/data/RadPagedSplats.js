@@ -1,6 +1,9 @@
 import { IndexedSplats } from "./IndexedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "./defines.js";
-import { lowerBound } from "./splatData.js";
+import { lowerBoundRadIndex, readRadIndex } from "./radIndices.js";
+function sortIndexBytes(indices) {
+  return indices ? indices.values.byteLength + indices.snapshot.size : 0;
+}
 /** Eight shared 65,536-record RAD slots, one page per texture array layer. */
 export class RadPagedSplats extends IndexedSplats {
   constructor({ numSh, indexedSh = false, deferAllocation = false }) {
@@ -57,7 +60,6 @@ export class RadPagedSplats extends IndexedSplats {
     const chunk = source.chunks.get(start);
     source.releaseChunk(start);
     this.chunks.set(target, { ...chunk, start: target });
-    this.chunkBytes += chunk.bytes;
   }
   /** Remove the displayed cut when its scheduler becomes hidden. */
   clearSelection() {
@@ -132,31 +134,37 @@ export class RadPagedSplats extends IndexedSplats {
 export class RadPageView extends IndexedSplats {
   constructor(storage, palette, resolveView) {
     super({ storage, palette });
+    this.indexMode = 3;
     this.resolveView = resolveView;
     this.finalCut = undefined;
   }
   *sortRegions() {
     for (const range of this.storageRanges) yield [range, range.selectedCount];
   }
-  getSortIndices(start, count) {
-    return this.sortIndices.slice(start * 4, (start + count) * 4);
+  getSortIndices(start, count, transfer = false) {
+    const { values, snapshot } = this.sortIndices;
+    // All updated page views travel in one RPC and transfer their shared buffer once.
+    if (transfer && values.byteLength)
+      return values.subarray(start, start + count);
+    return snapshot.slice(start * 4, (start + count) * 4);
   }
   discardSortIndices() {
     this.sortIndices = undefined;
     if (this.finalCut) this.finalCut.sortIndices = undefined;
   }
+  getSourceIndex(index) {
+    return readRadIndex(this.sourceIndices, index);
+  }
   forEachRaycastRange(query, callback) {
     this.assertLive();
-    const indices = this.sourceIndices.subarray(0, this.numSplats);
+    const lowerBound = (slot) =>
+      lowerBoundRadIndex(this.sourceIndices, this.numSplats, slot);
     let rangeStart = -1;
     let rangeEnd = -1;
-    for (const [start, { count, bounds }] of this.chunks) {
-      // Most pages may belong to other inputs or be outside this input's cut.
-      if (lowerBound(indices, start) === lowerBound(indices, start + count))
-        continue;
+    for (const { start, count, bounds } of this.storageRanges) {
       query.forEachRange(bounds, count, (base, length) => {
-        const first = lowerBound(indices, start + base);
-        const last = lowerBound(indices, start + base + length);
+        const first = lowerBound(start + base);
+        const last = lowerBound(start + base + length);
         if (first === last) return;
         if (first !== rangeEnd) {
           if (rangeStart >= 0) callback(rangeStart, rangeEnd - rangeStart);
@@ -178,18 +186,17 @@ export class RadPageView extends IndexedSplats {
   getStorageIndex(fileIndex) {
     const slot = super.getStorageIndex(fileIndex);
     if (slot === undefined) return;
-    const indices = this.sourceIndices.subarray(0, this.numSplats);
-    if (indices[lowerBound(indices, slot)] === slot) return slot;
+    const index = lowerBoundRadIndex(this.sourceIndices, this.numSplats, slot);
+    if (index < this.numSplats && this.getSourceIndex(index) === slot)
+      return slot;
   }
   /** Keep record indices and bounds on the same cut. */
   commitCut(cut) {
     this.assertLive();
     const ranges = [];
-    for (let i = 0; i < cut.indices.length; ) {
-      const slot = Math.floor(cut.indices[i] / RAD_PAGE_SIZE);
+    for (const [slot, selectedCount] of cut.pages) {
       const start = slot * RAD_PAGE_SIZE;
       const chunk = this.chunks.get(start);
-      const end = lowerBound(cut.indices, start + RAD_PAGE_SIZE);
       // Reuse the view's range while its selected records and storage slot match.
       const previous =
         !(cut.changedPages & (1 << slot)) &&
@@ -197,20 +204,20 @@ export class RadPageView extends IndexedSplats {
           (range) =>
             range.start === start &&
             range.sortBlock === chunk.sortBlock &&
-            range.selectedCount === end - i,
+            range.selectedCount === selectedCount,
         );
-      ranges.push(previous || { ...chunk, selectedCount: end - i });
-      i = end;
+      ranges.push(previous || { ...chunk, selectedCount });
     }
     const changed =
       ranges.length !== this.storageRanges.length ||
       ranges.some((range, i) => range !== this.storageRanges[i]);
     if (changed) {
       // Bound index capacity by the pages currently charged to this input.
-      this.prepareIndices(
-        cut.indices.length,
-        Math.ceil(cut.indices.length / RAD_PAGE_SIZE) * RAD_PAGE_SIZE,
-      ).set(cut.indices);
+      this.numSplats = cut.count;
+      this.prepareIndexWords(
+        cut.packedIndices.length,
+        Math.ceil(cut.count / RAD_PAGE_SIZE) * RAD_PAGE_SIZE,
+      ).set(cut.packedIndices);
       this.setIndexRanges(ranges);
     }
     if (changed || !this.sortIndices) this.sortIndices = cut.sortIndices;
@@ -237,9 +244,9 @@ export class RadPageView extends IndexedSplats {
   getByteLength() {
     return (
       super.getByteLength() +
-      (this.sortIndices?.size ?? 0) +
-      (this.finalCut?.sortIndices?.size ?? 0) +
-      (this.finalCut?.indices.byteLength ?? 0) +
+      sortIndexBytes(this.sortIndices) +
+      sortIndexBytes(this.finalCut?.sortIndices) +
+      (this.finalCut?.packedIndices.byteLength ?? 0) +
       (this.finalCut?.centerOnlyBoundingBox.byteLength ?? 0) +
       (this.finalCut?.boundingBox.byteLength ?? 0)
     );

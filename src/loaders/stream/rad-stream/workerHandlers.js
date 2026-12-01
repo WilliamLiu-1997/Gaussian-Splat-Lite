@@ -48,7 +48,7 @@ export function createRadStreamHandlers() {
       return prepareRadSelection(request, chunks);
     },
     snapshotRadSelection({ id }) {
-      return selections.snapshot(id);
+      return selections.snapshot(id, sources);
     },
     prepareRadMerge(request) {
       return prepareRadMerge(request, chunks);

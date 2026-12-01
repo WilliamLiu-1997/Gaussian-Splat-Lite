@@ -303,7 +303,7 @@ export function createGenerateProgram({
   const sourcePackedGroups = bindUniform("sourcePackedGroups", "bool");
   const sourceBlocks = bindTexture("sourceBlocks");
   const sourceOpacities = bindTexture("sourceOpacities");
-  const sourceIndexed = bindUniform("sourceIndexed", "bool");
+  const sourceIndexMode = bindUniform("sourceIndexMode", "uint");
   const sourceIndices = bindTexture("sourceIndices");
   const numSh = bindUniform("numSh", "int");
   const shPaletteStride = bindUniform("shPaletteStride", "uint");
@@ -595,6 +595,40 @@ export function createGenerateProgram({
       rgb.addAssign(evaluateSH(shCoord, sourceViewDirection));
     });
   };
+  const readSourceIndex = (index) => {
+    const sourceIndex = N.uint(index).toVar();
+    const readIndex = (word) =>
+      loadArray(sourceIndices, splatTexCoord(word.shiftRight(2))).element(
+        word.bitAnd(3),
+      );
+    N.If(sourceIndexMode.equal(2), () => {
+      const block = loadArray(
+        sourceIndices,
+        splatTexCoord(index.shiftRight(6)),
+      ).xy.toVar();
+      const lane = N.uint(index).bitAnd(63);
+      N.If(block.y.equal(0), () => {
+        sourceIndex.assign(block.x.add(lane));
+      }).Else(() => {
+        sourceIndex.assign(readIndex(block.y.add(lane)));
+      });
+    })
+      .ElseIf(sourceIndexMode.equal(3), () => {
+        const pair = readIndex(N.uint(index).shiftRight(1).add(64)).toVar();
+        const first = pair.bitAnd(0x7ffff).toVar();
+        const gap = pair.shiftRight(19).toVar();
+        const lane = N.uint(index).bitAnd(1);
+        sourceIndex.assign(first.add(lane.mul(gap)));
+        N.If(lane.equal(1).and(gap.equal(0)), () => {
+          sourceIndex.assign(readIndex(first.shiftRight(13)));
+        });
+      })
+      .ElseIf(sourceIndexMode.equal(1), () => {
+        sourceIndex.assign(readIndex(index));
+      });
+    return sourceIndex;
+  };
+
   // `isVisible` keeps camera-relative centers that need decoding and editing.
   const generateValues = (index, deferredColor, isVisible) => {
     const valid = N.bool(false).toVar();
@@ -606,14 +640,7 @@ export function createGenerateProgram({
     const stochasticSeed = N.uint(0).toVar();
 
     N.If(index.lessThan(targetCount), () => {
-      const sourceIndex = N.uint(index).toVar();
-      N.If(sourceIndexed, () => {
-        const indices = loadArray(
-          sourceIndices,
-          splatTexCoord(index.shiftRight(2)),
-        );
-        sourceIndex.assign(indices.element(index.bitAnd(3)));
-      });
+      const sourceIndex = readSourceIndex(index);
       // Use the source record, not its position in the visible-index list.
       stochasticSeed.assign(sourceIndex.bitXor(stochasticSeedBase));
       const coord = N.ivec3(

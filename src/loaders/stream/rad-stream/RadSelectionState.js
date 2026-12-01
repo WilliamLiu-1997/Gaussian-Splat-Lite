@@ -1,5 +1,18 @@
+import { lowerBound } from "../../../data/splatData.js";
 import { prepareRadFade } from "./radFade.js";
+import { radChunkIndex } from "./radLod.js";
 const EMPTY_INDICES = new Uint32Array(0);
+
+function chunkEnds(meta, indices) {
+  const ends = [];
+  for (let start = 0; start < indices.length; ) {
+    const chunk = radChunkIndex(meta, indices[start]);
+    const { base, count } = meta.chunks[chunk];
+    start = lowerBound(indices, base + count);
+    ends.push(chunk, start);
+  }
+  return Uint32Array.from(ends);
+}
 /** Worker-owned cuts. Requests pin the baseline, displayed and waiting cuts;
  * at most those three plus the new result survive. Replies copy cached buffers. */
 export class RadSelectionState {
@@ -8,12 +21,13 @@ export class RadSelectionState {
     this.nextId = 1;
   }
   /** Copy local file indices for relocation without changing the selection ID. */
-  snapshot(id) {
+  snapshot(id, metaBySource) {
     const cut = this.cuts.get(id);
     if (!cut) throw new Error("RAD: displayed selection is unavailable");
     return Array.from(cut, ([source, indices]) => ({
       source,
       indices: indices.slice(),
+      chunkEnds: chunkEnds(metaBySource.get(source), indices),
     }));
   }
   /** Remove only this source; surviving cuts keep their local addresses. */
@@ -53,22 +67,30 @@ export class RadSelectionState {
         fade,
       );
       for (const chunk of transition.changedChunks) changed.push(source, chunk);
-      return { source, indices, fade: transition.fade };
+      return transition.fade
+        ? { source, ...transition.fade }
+        : { source, indices };
     });
     let selectionId = previousId;
     if (changed.length) {
       selectionId = this.nextId++;
       this.cuts.set(
         selectionId,
-        new Map(sources.map(({ source, indices }) => [source, indices])),
+        new Map(
+          selected.sources.map(({ source, indices }) => [source, indices]),
+        ),
       );
       // Preserve cached cuts when transferring the complete result.
-      for (const source of sources) source.indices = source.indices.slice();
+      for (const cut of sources) {
+        cut.chunkEnds = chunkEnds(metaBySource.get(cut.source), cut.indices);
+        if (!cut.fades) cut.indices = cut.indices.slice();
+      }
     }
     return {
       ...selected,
       selectionId,
-      sources,
+      hasSelectedSplats: selected.sources.some((cut) => cut.indices.length > 0),
+      sources: changed.length ? sources : [],
       changedChunks: Uint32Array.from(changed),
       retainedBytes: this.byteLength,
     };

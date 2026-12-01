@@ -3,7 +3,7 @@ type SortMeshRange = {
   block: number;
   count: number;
   update?: boolean;
-  indices?: Blob;
+  indices?: Uint32Array | Blob;
   pageStart?: number;
 };
 export type SortCenterState = {
@@ -17,5 +17,5 @@ export type SortCenterState = {
 };
 export declare function setSortCenterState(
   state: SortCenterState,
-): Promise<number[]>;
+): Promise<{ id: number; xyz?: Float32Array }[]>;
 export {};

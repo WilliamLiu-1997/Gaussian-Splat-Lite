@@ -13,7 +13,7 @@ import type {
   prepareRadSelection,
 } from "./prepareRadSelection.js";
 import type { RadStreamSelection } from "./radFade.js";
-import type { RadSourceCut } from "./radLod.js";
+import type { RadChunkedCut } from "./radLod.js";
 
 export type RadStreamSourceOptions = Pick<
   RadSourceOptions,
@@ -88,7 +88,7 @@ export declare class RadStreamLoader {
   prepareSelection(
     request: Parameters<typeof prepareRadSelection>[0],
   ): Promise<RadSelectionPreparation>;
-  snapshotSelection(id: number): Promise<RadSourceCut[]>;
+  snapshotSelection(id: number): Promise<RadChunkedCut[]>;
   prepareMerge(
     request: Parameters<typeof prepareRadMerge>[0],
   ): Promise<ReturnType<typeof prepareRadMerge>>;

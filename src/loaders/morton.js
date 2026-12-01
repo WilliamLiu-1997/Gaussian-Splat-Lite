@@ -41,6 +41,7 @@ export function reorderSplats(
   );
   // Every sort worker can read this generation, including after a worker reset.
   data.sortCenterBlob = new Blob([sortCenters]);
+  data.sortCenters = sortCenters;
   data.storageOrder = storageOrder;
   data.inputToStorage = inputToStorage;
   data.centerOnlyBoundingBox = centerBounds;
@@ -52,6 +53,7 @@ export function restoreSplatOrder(data) {
   const { numSplats, splatArrays, storageOrder } = data;
   data.spatialBounds = undefined;
   data.sortCenterBlob = undefined;
+  data.sortCenters = undefined;
   if (!storageOrder) return;
   const order = data.inputToStorage;
   const [splat0, splat1] = splatArrays;

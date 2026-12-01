@@ -1,10 +1,11 @@
-export type SortBlockData = { id: number; centers: Blob };
+export type SortBlockData = { id: number; centers: Blob | Float32Array };
 export declare function createSortBlock(
-  centers: Blob | undefined,
+  data: { sortCenterBlob?: Blob; sortCenters?: Float32Array },
   keepCenters?: boolean,
 ): {
   id: number;
   centers?: Blob;
+  xyz?: Float32Array;
 };
 export type SortRange = {
   start: number;

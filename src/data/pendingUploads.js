@@ -7,8 +7,9 @@ export const PENDING_UPLOADS = Symbol("gslPendingUploads");
 export const MAX_PENDING_UPLOAD_BYTES = 24 * 1024 * 1024;
 /** Upload budget until the scheduler's dirty layers are submitted. */
 export class PendingUploads extends Set {
-  constructor(group) {
+  constructor(group, maxBytes = MAX_PENDING_UPLOAD_BYTES) {
     super();
+    this.maxBytes = maxBytes;
     group[PENDING_UPLOADS] = this;
   }
   discardSortCenters() {
@@ -24,6 +25,6 @@ export class PendingUploads extends Set {
     if (bytes === 0) return true;
     const pending = this.byteLength;
     // One indivisible oversized write can progress when no uploads are pending.
-    return pending === 0 || pending + bytes <= MAX_PENDING_UPLOAD_BYTES;
+    return pending === 0 || pending + bytes <= this.maxBytes;
   }
 }

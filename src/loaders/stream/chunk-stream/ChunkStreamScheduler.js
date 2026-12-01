@@ -7,7 +7,6 @@ import { getBlindUploadBytes } from "../../../data/blindData.js";
 import { PendingUploads } from "../../../data/pendingUploads.js";
 import {
   getSplatByteLength,
-  getSplatShDegree,
   getSplatTextureBytes,
 } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
@@ -25,6 +24,7 @@ import { ChunkStreamBatch } from "./ChunkStreamBatch.js";
 import { ChunkStreamLoader } from "./ChunkStreamLoader.js";
 const EMPTY_SELECTION = new Uint32Array(0);
 const MAX_REGION_WRITES = 64;
+const MAX_REGION_UPLOAD_BYTES = 8 * 1024 * 1024;
 function* retryDeadlines(chunks) {
   for (const chunk of chunks) yield chunk.retryAt;
 }
@@ -90,7 +90,7 @@ export class ChunkStreamScheduler {
     });
     this.options = { onChange: options.onChange, onError: options.onError };
     this.group = new THREE.Group();
-    this.uploads = new PendingUploads(this.group);
+    this.uploads = new PendingUploads(this.group, MAX_REGION_UPLOAD_BYTES);
     const settings = streamSettings(options, 4);
     this._splatBudget = settings.splatBudget;
     this._maxSh = settings.maxSh;
@@ -176,10 +176,10 @@ export class ChunkStreamScheduler {
       this.activeChunks.delete(chunk);
       this.chunks.delete(chunk.index);
     }
-    this.selection = this.selection.filter(
+    const selection = this.selection.filter(
       (_, offset, selection) => selection[offset - (offset % 2)] !== id,
     );
-    if (!this.selection.length) this.selection = EMPTY_SELECTION;
+    this.setSelection(selection.length ? selection : EMPTY_SELECTION);
     this.sourceLodVersion++;
     this.lastRequestedKey = "";
     this.updateEnvironments();
@@ -522,7 +522,7 @@ export class ChunkStreamScheduler {
       return changed;
     }
     if (!shown) {
-      this.selection = EMPTY_SELECTION;
+      this.setSelection(EMPTY_SELECTION);
       this.lastRequestedKey = "";
     }
     const refresh = this.regionsDirty;
@@ -611,7 +611,7 @@ export class ChunkStreamScheduler {
       )
         return;
       // Coalesce results; update() applies the latest one against current caches.
-      this.selection = selection;
+      this.setSelection(selection);
       this.selectionPending = true;
       this.regionsDirty = true;
       this.changed();
@@ -698,7 +698,7 @@ export class ChunkStreamScheduler {
         changed = true;
         continue;
       }
-      const numSh = getSplatShDegree(data.extra);
+      const { numSh } = pending;
       const { capacity, layerSize } = batch
         ? {
             capacity: batch.source.maxSplats,
@@ -779,8 +779,9 @@ export class ChunkStreamScheduler {
       const pending = {
         range,
         chunk,
+        numSh: source.info.numSh,
         bytes:
-          bytes + range.count * (5 + (source.info.blindTextureCount ?? 0)) * 4,
+          bytes + range.count * (8 + (source.info.blindTextureCount ?? 0)) * 4,
       };
       region.pending = pending;
       const batch = batches.get(chunk) ?? { source, regions: [] };
@@ -1067,6 +1068,6 @@ export class ChunkStreamScheduler {
     this.sources.clear();
     this.nodeRanges.clear();
     this.view = undefined;
-    this.selection = EMPTY_SELECTION;
+    this.setSelection(EMPTY_SELECTION);
   }
 }

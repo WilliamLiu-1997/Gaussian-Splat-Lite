@@ -2,7 +2,7 @@ import { RadPagedSplats } from "../../../data/RadPagedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "../../../data/defines.js";
 import { getSplatTextureBytes } from "../../../data/splatData.js";
 import { preparationRequestBytes } from "./prepareRadSelection.js";
-import { radPoolBytes } from "./radLod.js";
+import { radPageCosts, radPoolBytes } from "./radLod.js";
 /**
  * Plan freeing one pool after page reservation fails, including caches, by
  * consolidating pages into pools of the same SH degree. Drop only the oldest
@@ -215,7 +215,7 @@ export class RadPagePools {
         cpu + bytes.cpu <= scheduler.maxResidentCpuBytes &&
         gpu + bytes.gpu <= scheduler.maxResidentGpuBytes
       ) {
-        void this.allocate(numSh, indexedSh, costs);
+        void this.allocate(numSh, indexedSh);
         return false;
       }
       if (!oldest) return false;
@@ -229,10 +229,9 @@ export class RadPagePools {
     page.storage.slot = slot;
     return true;
   }
-  async allocate(numSh, indexedSh, costs) {
+  async allocate(numSh, indexedSh) {
     const { scheduler } = this;
     const allocation = {
-      residentBytes: radPoolBytes(costs),
       bytes: getSplatTextureBytes(
         RAD_POOL_PAGE_COUNT * RAD_PAGE_SIZE,
         numSh,
@@ -359,7 +358,8 @@ export class RadPagePools {
   async prepareMerge(merge) {
     const { scheduler } = this;
     try {
-      // Only file indices cross workers; live pool storage stays attached.
+      // Reserve one chunk/end pair per touched page before the snapshot arrives.
+      merge.bytes = (scheduler.displayed?.pages.size ?? 0) * 8;
       for (const batch of this.views()) merge.bytes += batch.numSplats * 4;
       const sources = await scheduler.snapshotDisplayed();
       if (merge.cancelled) return;
@@ -410,7 +410,13 @@ export class RadPagePools {
     }
     this.pools.add({
       storage,
-      residentBytes: allocation.residentBytes,
+      residentBytes: radPoolBytes(
+        radPageCosts(
+          storage.numSh,
+          storage.indexedSh,
+          this.scheduler.uploads.keepSortCenters === true,
+        ),
+      ),
       slots: new Array(RAD_POOL_PAGE_COUNT).fill(undefined),
       views: new Map(),
     });

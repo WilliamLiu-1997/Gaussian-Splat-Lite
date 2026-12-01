@@ -138,6 +138,7 @@ export declare abstract class ChunkStreamScheduler {
   protected updateRequests(now: number): void;
   /** Regions to load and show, in loading order. */
   protected abstract selectRegions(): unknown[];
+  protected abstract setSelection(selection: Uint32Array): void;
   private nodeRange;
   protected isRangeVisible(range: { node: number }): boolean;
   private regionState;

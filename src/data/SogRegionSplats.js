@@ -1,11 +1,15 @@
 import { IndexedSplats } from "./IndexedSplats.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "./defines.js";
+import {
+  readRegionIndex,
+  regionIndexWordCount,
+  writeRegionIndices,
+} from "./regionIndices.js";
 import { resetSplatBounds, unionSplatBounds } from "./splatData.js";
 import { getTextureSize } from "./textureLayout.js";
 // Small allocation blocks avoid a separate 2048-Splat texture row per region.
 const BLOCK_BITS = 6;
 const BLOCK_SIZE = 1 << BLOCK_BITS;
-const MIN_LAYER_SIZE = 8192;
 export function sogBatchAllocationSize(count) {
   return Math.ceil(count / BLOCK_SIZE) * BLOCK_SIZE;
 }
@@ -15,7 +19,7 @@ export function sogBatchTextureLayout(count) {
   const aligned = getTextureSize(count).maxSplats;
   const layerSize = Math.min(
     SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT,
-    Math.max(MIN_LAYER_SIZE, 2 ** Math.ceil(Math.log2(aligned / 256))),
+    Math.max(SPLAT_TEX_WIDTH, 2 ** Math.ceil(Math.log2(aligned / 256))),
   );
   return {
     capacity: Math.ceil(aligned / layerSize) * layerSize,
@@ -120,15 +124,24 @@ export class SogRegionSplats extends IndexedSplats {
   }
   ensureIndices() {
     if (!this.indicesDirty) return;
+    const count = this.numSplats;
     this.setIndexRanges(
-      Array.from(this.activeRanges.keys(), (start) => this.chunks.get(start)),
+      Array.from(this.activeRanges.keys(), (start) =>
+        this.chunks.get(start),
+      ).sort((a, b) => a.start - b.start),
     );
-    const indices = this.prepareIndices(this.numSplats);
-    let target = 0;
-    for (const [start, count] of this.activeRanges)
-      for (let source = start; source < start + count; source++)
-        indices[target++] = source;
+
+    const words = regionIndexWordCount(this.activeRanges, count);
+    const compact = words < count;
+    this.indexMode = compact ? 2 : 1;
+    const indices = this.prepareIndexWords(Math.min(words, count));
+    writeRegionIndices(indices, this.activeRanges, count, compact);
     this.indicesDirty = false;
+  }
+  getSourceIndex(index) {
+    return this.indexMode === 2
+      ? readRegionIndex(this.sourceIndices, index)
+      : this.sourceIndices[index];
   }
   dispose() {
     super.dispose();

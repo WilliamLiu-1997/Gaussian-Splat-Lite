@@ -11,7 +11,7 @@ import type {
   prepareRadMerge,
   prepareRadSelection,
 } from "./prepareRadSelection.js";
-import type { RadLodChunk, RadSourceCut } from "./radLod.js";
+import type { RadChunkedCut, RadLodChunk } from "./radLod.js";
 /** Workers own LOD traversal, display preparation, or a persistent page decoder. */
 export declare function createRadStreamHandlers(): {
   allocateRadStorage(request: {
@@ -21,7 +21,7 @@ export declare function createRadStreamHandlers(): {
   prepareRadSelection(
     request: Parameters<typeof prepareRadSelection>[0],
   ): RadSelectionPreparation;
-  snapshotRadSelection(request: { id: number }): RadSourceCut[];
+  snapshotRadSelection(request: { id: number }): RadChunkedCut[];
   prepareRadMerge(
     request: Parameters<typeof prepareRadMerge>[0],
   ): ReturnType<typeof prepareRadMerge>;

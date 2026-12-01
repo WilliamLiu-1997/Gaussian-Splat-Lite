@@ -270,7 +270,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   }
   resetSortWorker() {
     this.sortWorker?.dispose();
-    this.sortCenterCache.dispose();
     this.sortWorker = null;
     this.sortStateDirty = true;
   }
@@ -751,7 +750,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       const sortRadial = this.sortRadial;
       const fastSort = this.fastSort;
       if (shrinkOrdering || this.sortWorker?.disposed) this.resetSortWorker();
-      this.sortWorker ??= new SplatWorker();
+      this.sortWorker ??= new SplatWorker(() => this.sortCenterCache.dispose());
       const sortWorker = this.sortWorker;
       const { numSplats, maxSplats } = current;
       const orderingMaxSplats = this.backend.getOrderingCapacity(maxSplats);

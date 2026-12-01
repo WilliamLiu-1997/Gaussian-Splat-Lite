@@ -67,26 +67,22 @@ export function createChunkStreamHandlers(decodeSplats) {
       hasData: index.ranges.some((count, i) => i % 4 === 3 && count > 0),
       extra,
       urls: index.urls,
-      counts: index.counts.slice(),
+      counts: index.counts,
       ranges,
       batchStarts,
       batchCapacities,
-      bounds: index.bounds.slice(),
+      bounds: index.bounds,
       nodeBase,
       fileBase,
       environment: environment < 0 ? -1 : fileBase + environment,
-      parents: index.parents.slice(),
-      emptyCoverage: index.emptyCoverage.slice(),
+      parents: index.parents,
+      emptyCoverage: index.emptyCoverage,
       roots: index.roots.slice(),
       childOffsets: index.childOffsets.slice(),
       children: index.children.slice(),
       retainedIndexBytes:
-        index.bounds.byteLength +
         index.nodeBounds.byteLength +
         index.ranges.byteLength +
-        index.counts.byteLength +
-        index.parents.byteLength +
-        index.emptyCoverage.byteLength +
         index.roots.byteLength +
         index.childOffsets.byteLength +
         index.children.byteLength,

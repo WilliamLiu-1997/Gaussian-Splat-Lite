@@ -6,21 +6,43 @@ let meshes = new Map();
 let freeRangeIds = [];
 let nextRangeId = 0;
 
-async function readSelectedCenters(
-  source,
-  { count, indices: selection, pageStart },
-) {
-  const indices = selection && new Uint32Array(await selection.arrayBuffer());
-  // RAD indices are sorted and unique. Read only the span containing this cut.
-  const first = indices && count ? indices[0] - pageStart : 0;
-  const end = indices && count ? indices[count - 1] - pageStart + 1 : count;
-  const centers = new Float32Array(
-    await source.slice(first * 12, end * 12).arrayBuffer(),
-  );
-  if (end - first === count) return centers;
+// RAD cuts repeatedly select different records from the same immutable page.
+const pageCenters = new WeakMap();
+
+function readPage(source) {
+  if (source instanceof Float32Array) return source;
+  let page = pageCenters.get(source);
+  if (!page) {
+    page = source.arrayBuffer().then(
+      (buffer) => new Float32Array(buffer),
+      (error) => {
+        pageCenters.delete(source);
+        throw error;
+      },
+    );
+    pageCenters.set(source, page);
+  }
+  return page;
+}
+
+async function readSelectedCenters(source, { count, indices, pageStart }) {
+  if (!indices) {
+    if (source instanceof Float32Array) return source.subarray(0, count * 3);
+    return new Float32Array(await source.slice(0, count * 12).arrayBuffer());
+  }
+  const [centers, selection] = await Promise.all([
+    readPage(source),
+    indices instanceof Uint32Array
+      ? indices
+      : indices.arrayBuffer().then((buffer) => new Uint32Array(buffer)),
+  ]);
+  const first = selection[0] - pageStart;
+  if (selection[count - 1] - selection[0] + 1 === count)
+    return centers.subarray(first * 3, (first + count) * 3);
+
   const selected = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const offset = (indices[i] - pageStart - first) * 3;
+    const offset = (selection[i] - pageStart) * 3;
     selected[i * 3] = centers[offset];
     selected[i * 3 + 1] = centers[offset + 1];
     selected[i * 3 + 2] = centers[offset + 2];
@@ -102,7 +124,13 @@ export async function setSortCenterState({ meshes: updates, blockUploads }) {
   nextRangeId = nextId;
 
   const released = [];
-  for (const id of blocks.keys()) if (!activeBlocks.has(id)) released.push(id);
+  for (const [id, source] of blocks) {
+    if (!activeBlocks.has(id))
+      released.push({
+        id,
+        xyz: source instanceof Float32Array ? source : undefined,
+      });
+  }
   blocks = activeBlocks;
   return released;
 }

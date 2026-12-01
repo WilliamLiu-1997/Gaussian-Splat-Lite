@@ -18,7 +18,7 @@ uniform uint sourceBlockBits;
 uniform bool sourcePackedGroups;
 uniform usampler2DArray sourceBlocks;
 uniform usampler2DArray sourceOpacities;
-uniform bool sourceIndexed;
+uniform uint sourceIndexMode;
 uniform usampler2DArray sourceIndices;
 
 uniform int numSh;
@@ -458,12 +458,27 @@ bool applySdfEdits(
     return semanticOpacityDecoded;
 }
 
-void produceSplat(int index) {
-    uint sourceIndex = uint(index);
-    if (sourceIndexed) {
-        uvec4 indices = texelFetch(sourceIndices, splatTexCoord(index >> 2), 0);
-        sourceIndex = indices[index & 3];
+uint readSourceIndex(uint index) {
+    if (sourceIndexMode == 0u) return index;
+    if (sourceIndexMode == 3u) {
+        uint word = 64u + (index >> 1u);
+        uint pair = texelFetch(sourceIndices, splatTexCoord(int(word >> 2u)), 0)[word & 3u];
+        uint first = pair & 0x7ffffu;
+        uint gap = pair >> 19u;
+        uint lane = index & 1u;
+        if (lane == 0u || gap != 0u) return first + lane * gap;
+        index = first >> 13u;
+    } else if (sourceIndexMode == 2u) {
+        uvec2 block = texelFetch(sourceIndices, splatTexCoord(int(index >> 6u)), 0).xy;
+        uint lane = index & 63u;
+        if (block.y == 0u) return block.x + lane;
+        index = block.y + lane;
     }
+    return texelFetch(sourceIndices, splatTexCoord(int(index >> 2u)), 0)[index & 3u];
+}
+
+void produceSplat(int index) {
+    uint sourceIndex = readSourceIndex(uint(index));
     #if GSL_STOCHASTIC_SEEDS
     targetSeed = sourceIndex ^ stochasticSeedBase;
     #endif

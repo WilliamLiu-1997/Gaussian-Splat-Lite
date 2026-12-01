@@ -43,10 +43,15 @@ export function createSplatTextureArrays(capacity, numSh, indexedSh = false) {
 export function getSplatTextureBytes(capacity, numSh, indexedSh = false) {
   return capacity * (indexedSh ? 36 : getSplatTextureCount(numSh) * 16);
 }
+// The XYZ allocation still counts while its buffer belongs to the sort worker.
+export function getSortCenterBytes(snapshot, xyz) {
+  const snapshotBytes = snapshot?.size ?? 0;
+  return snapshotBytes + (xyz ? xyz.byteLength || snapshotBytes : 0);
+}
 /** Retained CPU arrays, including sort centers and extra attribute buffers. */
 export function getSplatByteLength(data) {
   let bytes =
-    (data.sortCenterBlob?.size ?? 0) +
+    getSortCenterBytes(data.sortCenterBlob, data.sortCenters) +
     (data.fileIndices?.byteLength ?? 0) +
     (data.storageOrder?.byteLength ?? 0) +
     (data.inputToStorage?.byteLength ?? 0) +
