@@ -335,12 +335,14 @@ button {
 
 .source-actions .button,
 .url-button {
+  border-color: color-mix(in srgb, var(--viewer-accent) 12%, var(--viewer-border));
   background: rgb(255 255 255 / 4%);
-  color: #c4c9d2;
+  color: var(--viewer-accent);
 }
 
 .source-actions .button:hover,
 .url-button:hover {
+  border-color: color-mix(in srgb, var(--viewer-accent) 25%, var(--viewer-border));
   background: rgb(255 255 255 / 8%);
 }
 
