@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        toolchain: [stable, "1.87.0"]
+        toolchain: [stable, "1.89.0"]
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@master
@@ -85,27 +85,27 @@ jobs:
         run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
       - name: Setup Node.js
-        if: matrix.toolchain == '1.87.0'
+        if: matrix.toolchain == '1.89.0'
         uses: actions/setup-node@v6
         with:
           node-version: 22
 
       - name: Setup Python
-        if: matrix.toolchain == '1.87.0'
+        if: matrix.toolchain == '1.89.0'
         id: python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Cache C WASM tools and sources
-        if: matrix.toolchain == '1.87.0'
+        if: matrix.toolchain == '1.89.0'
         uses: actions/cache@v6
         with:
           path: ~/.cache/gaussian-splat-lite/c
           key: c-wasm-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-${{ hashFiles('c/build_wasm.js', 'c/**/CMakeLists.txt') }}
 
       - name: Link C decoder with Rust WASM
-        if: matrix.toolchain == '1.87.0'
+        if: matrix.toolchain == '1.89.0'
         run: |
           rustup target add wasm32-unknown-unknown
           node --input-type=module <<'JS'

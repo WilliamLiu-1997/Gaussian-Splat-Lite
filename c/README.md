@@ -36,7 +36,7 @@ Both builds share the same verified source archive.
 After `npm run build:wasm`, run `npm run check:webp` to verify lossless
 RGB/RGBA encoding and SOG decoding, including RGB under zero alpha.
 `npm run release:check` includes this check. Rust CI additionally checks
-decoder linking with Rust 1.87, using the WASM target flags in
+decoder linking with Rust 1.89, using the WASM target flags in
 `rust/.cargo/config.toml`.
 
 Source: [libwebp](https://chromium.googlesource.com/webm/libwebp/+/refs/tags/v1.6.0).
