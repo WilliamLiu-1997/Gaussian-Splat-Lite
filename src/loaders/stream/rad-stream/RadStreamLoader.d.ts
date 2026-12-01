@@ -76,7 +76,7 @@ export declare class RadStreamLoader {
   loadChunk(
     sourceId: number,
     index: number,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<{ data: RadStreamChunk; registration: Promise<void> }>;
   private registerChunk;
   getChunkUrl(sourceId: number, index: number): string;

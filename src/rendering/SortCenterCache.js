@@ -46,7 +46,6 @@ export class SortCenterCache {
       count,
       centerVersion,
     } of mapping) {
-      if (!source) throw new Error("Splat mapping has no source");
       const previous = this.meshes.get(node);
       const matrix = previous?.matrix.equals(matrixWorld)
         ? previous.matrix

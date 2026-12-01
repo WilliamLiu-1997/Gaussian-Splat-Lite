@@ -23,14 +23,9 @@ export function wasmCall(call) {
   try {
     return call();
   } catch (error) {
-    let outOfMemory = isMemoryAllocationError(error);
-    try {
-      outOfMemory = wasm_allocation_failed() || outOfMemory;
-    } catch {
-      // The WASM instance may not be initialized; preserve the original error.
-    }
     if (
-      outOfMemory ||
+      isMemoryAllocationError(error) ||
+      wasm_allocation_failed() ||
       error instanceof WebAssembly.RuntimeError ||
       error instanceof RangeError ||
       error instanceof TypeError

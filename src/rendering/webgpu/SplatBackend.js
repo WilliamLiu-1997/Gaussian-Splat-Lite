@@ -10,9 +10,6 @@ export class WebGPUSplatBackend extends NodeSplatBackend {
     this.kind = "webgpu";
     this.projection = projection;
   }
-  getOrderingCapacity(count) {
-    return Math.max(1, count);
-  }
   dispose() {
     super.dispose();
     this.projection.dispose();

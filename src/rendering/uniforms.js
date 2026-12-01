@@ -112,7 +112,6 @@ export function makeGenerateUniforms() {
     blindStride: { value: 0 },
     blindLayerBits: { value: 11 },
     blindLayerMask: { value: 2047 },
-    numSdfs: { value: 0 },
     numEdits: { value: 0 },
     sdfTexture: { value: SplatEdits.emptyTexture },
     editTexture: { value: SplatEdits.emptyTexture },

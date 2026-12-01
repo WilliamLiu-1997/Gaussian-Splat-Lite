@@ -133,9 +133,7 @@ export class StreamWorkerPool {
     for (const wake of this.waiters) wake();
     this.waiters.clear();
   }
-  dispose(
-    reason = new DOMException("Streaming worker pool disposed", "AbortError"),
-  ) {
+  dispose(reason) {
     if (this.controller.signal.aborted) return;
     this.controller.abort(reason);
     this.peakBytes = this.peakWasmMemoryBytes;

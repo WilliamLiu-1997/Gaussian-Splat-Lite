@@ -161,8 +161,8 @@ export class NeuralDenoisePasses {
   }
   layout(width, height, external) {
     const { passes, groups, filter } = this;
-    const full = (format = HALF) => this.texture(format, width, height);
-    const pair = (format = HALF) => [full(format), full(format)];
+    const full = () => this.texture(HALF, width, height);
+    const pair = () => [full(), full()];
     const scaled = (divisor, format = HALF) =>
       this.texture(
         format,

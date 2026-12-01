@@ -572,7 +572,7 @@ function bucket(weight) {
 // as coarse LOD splats do. The step that makes about `size` rows follows
 // from a histogram of the weights. Without a workspace the sample stays in
 // memory and no progress shows.
-function sample(rows, size, workspace, label) {
+function sample(rows, size, workspace) {
   const { dims, length, Type } = rows;
   const result = new Sample(workspace, dims, Type, size);
   const bits = new Type(JOB * dims);
@@ -580,7 +580,7 @@ function sample(rows, size, workspace, label) {
   const picked = new Type(JOB * dims);
   const pickedWeights = new Float64Array(JOB);
   const progress =
-    workspace && new Progress(`Sampling ${label} for clustering`, 2 * length);
+    workspace && new Progress("Sampling SH for clustering", 2 * length);
   const counts = new Float64Array(32768);
   const sums = new Float64Array(32768);
   let total = 0;
@@ -911,13 +911,12 @@ export async function clusterRows(
   module,
   count,
   check = () => workspace.check(),
-  label = "SH",
 ) {
   const { dims, length, Type } = all;
   const rowBytes = dims * Type.BYTES_PER_ELEMENT;
   const samples = trainingRows(length, count);
   const sampled = length > samples;
-  const training = sampled ? sample(all, samples, workspace, label) : all;
+  const training = sampled ? sample(all, samples, workspace) : all;
   const LabelArray = count <= 65536 ? Uint16Array : Uint32Array;
   const labelBytes = LabelArray.BYTES_PER_ELEMENT;
   const labels = array(workspace, LabelArray, length);
@@ -1073,7 +1072,7 @@ export async function clusterRows(
       const progress =
         workspace &&
         new Progress(
-          `Clustering ${label} ${pass + 1}/${iterations + 1}`,
+          `Clustering SH ${pass + 1}/${iterations + 1}`,
           rows.length,
         );
       if (progress)

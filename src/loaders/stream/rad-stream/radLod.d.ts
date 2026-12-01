@@ -1,6 +1,6 @@
 export declare function radPageCosts(
   numSh: number,
-  indexedSh?: boolean,
+  indexedSh: boolean,
 ): {
   cpu: number;
   gpu: number;

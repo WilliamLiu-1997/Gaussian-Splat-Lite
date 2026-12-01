@@ -73,8 +73,8 @@ export declare class ChunkStreamLoader {
     maxConcurrentLoads: number,
     maxSh: number,
     onChange: () => void,
-    format?: "sog" | "lcc2",
-    blindData?: boolean,
+    format: "sog" | "lcc2",
+    blindData: boolean,
   );
   get stats(): {
     downloadedBytes: number;

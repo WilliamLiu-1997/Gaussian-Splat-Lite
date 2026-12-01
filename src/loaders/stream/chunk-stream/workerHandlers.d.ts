@@ -31,7 +31,6 @@ export declare function createChunkStreamHandlers(
       ...args
     }: SplatLoadArgs & {
       id: number;
-      maxSh: number;
     },
     options: {
       sendStatus: (data: SplatLoadStatus) => void;

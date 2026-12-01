@@ -44,7 +44,6 @@ uniform uint blindStride;
 uniform uint blindLayerBits;
 uniform uint blindLayerMask;
 
-uniform int numSdfs;
 uniform int numEdits;
 uniform usampler2D sdfTexture;
 uniform usampler2D editTexture;
@@ -303,7 +302,6 @@ float evaluateBlind(
     resultRgbaMask = vec4(0.0);
 
     if (fieldCount == 1) {
-        if (fieldFirst >= numSdfs) return 0.0;
         float distance;
         uint flags;
         if (!sampleBlindSelection(fieldFirst, sourceIndex, distance, flags)) return 0.0;
@@ -315,7 +313,7 @@ float evaluateBlind(
         return amount;
     }
 
-    int fieldLast = min(fieldFirst + fieldCount, numSdfs);
+    int fieldLast = fieldFirst + fieldCount;
     float distance = SDF_DISTANCE_LIMIT;
     float weightSum = 0.0;
     for (int index = fieldFirst; index < fieldLast; ++index) {
@@ -349,7 +347,6 @@ float evaluateSdfs(
     resultRgbaMask = vec4(0.0);
 
     if (sdfCount == 1) {
-        if (sdfFirst >= numSdfs) return 0.0;
         float distance;
         uint flags;
         if (!sampleSdfDistance(sdfFirst, position, distance, flags)) return 0.0;
@@ -361,7 +358,7 @@ float evaluateSdfs(
         return amount;
     }
 
-    int sdfLast = min(sdfFirst + sdfCount, numSdfs);
+    int sdfLast = sdfFirst + sdfCount;
     float distance = SDF_DISTANCE_LIMIT;
     float weightSum = 0.0;
     if (invSmoothAmount == 0.0) {

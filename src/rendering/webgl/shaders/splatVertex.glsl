@@ -91,10 +91,6 @@ void main() {
 
     ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
     uint splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
-    if (splatIndex == 0xffffffffu) {
-        // Special value reserved for "no splat"
-        return;
-    }
 
     ivec3 texCoord = splatTexCoord(int(splatIndex));
     uvec4 splat1 = texelFetch(splats, texCoord, 0);

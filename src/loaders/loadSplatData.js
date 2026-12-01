@@ -98,7 +98,6 @@ export async function loadSplatData(
                 });
               }
               if ("fileRequest" in status) {
-                if (!resolveFile) throw new Error("No external file resolver");
                 const input = await abortable(
                   Promise.resolve(
                     resolveFile(status.filename, controller.signal),

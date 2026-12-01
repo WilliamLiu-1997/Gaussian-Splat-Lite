@@ -115,7 +115,7 @@ function wrapSlot(index, mask) {
 // and workers through SharedColumns. A removed entry has its bit set in
 // `gone`, so that removing one leaves the pages of entries unchanged.
 export class Lookup {
-  constructor(entries, slots, gone, capacity, step, origin = [0, 0, 0]) {
+  constructor(entries, slots, gone, capacity, step, origin) {
     this.entries = entries;
     this.slots = slots;
     this.gone = gone;
@@ -420,7 +420,7 @@ export class Grid extends Lookup {
   // at a time, whose entries the pool's threads compute from the splats'
   // records. When most pages are on disk, gather the batch for the workers.
   build(active, removed, label) {
-    const progress = label && new Progress(`${label} grid`, active.length);
+    const progress = new Progress(`${label} grid`, active.length);
     const { pool, similarities } = this;
     const { nodes, results, records: values, recordWords: words } = pool;
     const { items } = active;
@@ -463,18 +463,18 @@ export class Grid extends Lookup {
         nodes[count++] = node;
         if (count === nodes.length) flush();
       }
-      if ((i & 4095) === 0) progress?.update(i);
+      if ((i & 4095) === 0) progress.update(i);
     }
     flush();
-    progress?.finish();
+    progress.finish();
     this.entries = this.sort(this.entries, this.length, label, range);
     this.sorted = this.length;
     // The cells that the sort counted size the table of slots at once.
     this.count = this.cells;
-    const indexing = label && new Progress(`${label} indexing`, this.length);
+    const indexing = new Progress(`${label} indexing`, this.length);
     this.resetLinks();
     this.linkRange(0, this.length, indexing);
-    indexing?.finish();
+    indexing.finish();
   }
 
   // Adds a merged splat and returns the hash of its cell.

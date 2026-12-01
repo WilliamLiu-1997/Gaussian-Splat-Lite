@@ -16,14 +16,13 @@ function isJson(bytes) {
     index++;
   return bytes[index] === 123;
 }
-export function isSogPrefix(bytes) {
+function isZip(bytes) {
   return (
-    (bytes[0] === 0x50 &&
-      bytes[1] === 0x4b &&
-      bytes[2] === 3 &&
-      bytes[3] === 4) ||
-    isJson(bytes.subarray(0, 4096))
+    bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4
   );
+}
+export function isSogPrefix(bytes) {
+  return isZip(bytes) || isJson(bytes.subarray(0, 4096));
 }
 /** @internal Loads SOG with range reads and grouped property decoding. */
 export async function loadSog(args) {
@@ -53,9 +52,9 @@ async function decodeSog(args, controller) {
   };
   const source = await openSogSource(args, progress, controller.signal);
   const prefix = await source.read(0, Math.min(source.size, 4096), true);
-  if (!isSogPrefix(prefix))
+  const zip = isZip(prefix) ? await readZip(source) : undefined;
+  if (!zip && !isJson(prefix))
     fail("input is neither a ZIP archive nor SOG metadata");
-  const zip = isJson(prefix) ? undefined : await readZip(source);
   const metadataBytes = zip
     ? join(await zip.read(zip.meta), zip.meta.compressedSize)
     : await source.read(0, source.size);
@@ -93,16 +92,15 @@ async function decodeSog(args, controller) {
     const downloadAsset = async (name) => {
       controller.signal.throwIfAborted();
       const entry = zip?.entry(name);
-      const chunks =
-        zip && entry
-          ? await zip.read(entry)
-          : await readSogAsset(
-              name,
-              args,
-              source.url,
-              progress,
-              controller.signal,
-            );
+      const chunks = entry
+        ? await zip.read(entry)
+        : await readSogAsset(
+            name,
+            args,
+            source.url,
+            progress,
+            controller.signal,
+          );
       return { entry, chunks };
     };
     // Start all property downloads while decoding one group at a time.

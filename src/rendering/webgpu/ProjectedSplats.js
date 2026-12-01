@@ -200,7 +200,6 @@ export class ProjectedSplats {
   /** Projection uniforms of the precompiled eyes after the first. */
   ensureEyeUniforms(eyeCount) {
     for (let eye = 1; eye < eyeCount; eye++) {
-      if (this.state[`projectionMatrix${eye}`]) continue;
       Object.assign(this.state, {
         [`projectionMatrix${eye}`]: { value: new THREE.Matrix4() },
         [`renderToViewQuat${eye}`]: { value: new THREE.Quaternion() },

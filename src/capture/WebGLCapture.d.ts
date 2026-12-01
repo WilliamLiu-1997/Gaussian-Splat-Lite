@@ -8,6 +8,10 @@ export declare class WebGLCapture {
   private readonly material;
   private readonly quad;
   constructor(renderer: THREE.WebGLRenderer);
-  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  render(
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    output: THREE.RenderTarget,
+  ): void;
   dispose(): void;
 }

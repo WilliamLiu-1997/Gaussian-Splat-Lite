@@ -88,7 +88,6 @@ export declare abstract class IndexedSplats extends Splats {
     fileStart: number,
     data: ReorderedSplatResult,
     allocation: number,
-    numSh?: number,
   ): void;
   /** Remaining dirty layers; successful uploads clear them in the renderer. */
   get pendingUploadBytes(): number;
@@ -97,7 +96,6 @@ export declare abstract class IndexedSplats extends Splats {
   /** Allocate empty pool textures and upload written layers before drawing. */
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
   protected getStorageIndex(index: number): number | undefined;
-  protected checkVisibleRange(start: number, count: number): void;
   getNumSh(): 0 | 1 | 2 | 3 | 4;
   /** Estimated GPU storage for packed records, render indices and opacity tables. */
   getTextureByteLength(): number;

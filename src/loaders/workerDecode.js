@@ -1,7 +1,6 @@
 import { decode_to_splats } from "gaussian-splat-rs";
 import { packBlindData } from "../data/blindData.js";
 import { packShPalette } from "../data/shPaletteData.js";
-import { getTextureSize } from "../data/textureLayout.js";
 import { abortable } from "../runtime/abort.js";
 import { wasmCall, wasmFree } from "../runtime/wasmCall.js";
 import { getAssetBaseUrl } from "./assetUrl.js";
@@ -34,27 +33,22 @@ async function decodeInput(args) {
     resolveAsset,
   } = args;
   let { fileBytes } = args;
-  if (
-    fileType === "rad" ||
-    (!fileType &&
-      (/\.rad(?:[?#]|$)/i.test(pathName ?? url ?? "") ||
-        (fileBytes && isRadPrefix(fileBytes)) ||
-        (file &&
-          isRadPrefix(new Uint8Array(await file.slice(0, 4).arrayBuffer())))))
-  ) {
-    return loadRad(args);
-  }
-  if (
-    fileType === "sog" ||
-    (!fileType &&
-      (/(?:\.sog|(?:^|\/)meta\.json)(?:[?#]|$)/i.test(pathName ?? url ?? "") ||
-        (fileBytes && isSogPrefix(fileBytes)) ||
-        (file &&
-          isSogPrefix(
-            new Uint8Array(await file.slice(0, 4096).arrayBuffer()),
-          ))))
-  ) {
-    return loadSog(args);
+  if (fileType === "rad") return loadRad(args);
+  if (fileType === "sog") return loadSog(args);
+  if (!fileType) {
+    const name = pathName ?? url ?? "";
+    if (/\.rad(?:[?#]|$)/i.test(name)) return loadRad(args);
+    const prefix =
+      fileBytes ??
+      (file
+        ? new Uint8Array(await file.slice(0, 4096).arrayBuffer())
+        : undefined);
+    if (prefix && isRadPrefix(prefix)) return loadRad(args);
+    if (
+      /(?:\.sog|(?:^|\/)meta\.json)(?:[?#]|$)/i.test(name) ||
+      (prefix && isSogPrefix(prefix))
+    )
+      return loadSog(args);
   }
   let streamLength = fileBytes?.length ?? file?.size ?? 0;
   let expectedInputLength = streamLength;
@@ -112,9 +106,9 @@ async function decodeInput(args) {
   try {
     // Keep the sniffed prefix for either decoder, including tiny stream chunks.
     const pending = [];
-    const prefix = new Uint8Array(4096);
-    let prefixSize = 0;
     if (!fileType && !file && !fileBytes) {
+      const prefix = new Uint8Array(4096);
+      let prefixSize = 0;
       while (prefixSize < prefix.length) {
         const chunk = await readInputChunk();
         if (!chunk) break;
@@ -135,7 +129,6 @@ async function decodeInput(args) {
           responseUrl &&
           new URL(url).origin !== new URL(responseUrl).origin;
         const streamingArgs = {
-          expectedSogCount: args.expectedSogCount,
           maxSh: args.maxSh,
           blindData: args.blindData,
           readChunk: async () => pending.shift() ?? readInputChunk(),
@@ -148,7 +141,7 @@ async function decodeInput(args) {
           signal: args.signal,
         };
         return isRadPrefix(sniffed)
-          ? await loadRad({ ...streamingArgs, postDecode: args.postDecode })
+          ? await loadRad(streamingArgs)
           : await loadSog(streamingArgs);
       }
     }
@@ -265,7 +258,7 @@ export async function loadSplats(args, options) {
   packBlindData(
     data.extra.blind,
     data.numSplats,
-    getTextureSize(data.splatArrays[0].length / 4).maxSplats,
+    data.splatArrays[0].length / 4,
   );
   return data;
 }

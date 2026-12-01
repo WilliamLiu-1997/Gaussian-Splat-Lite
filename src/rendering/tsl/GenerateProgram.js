@@ -321,7 +321,6 @@ export function createGenerateProgram({
   const objectQuaternion = bindUniform("objectQuaternion", "vec4");
   const objectReflected = bindUniform("objectReflected", "bool");
   const recolor = bindUniform("recolor", "vec4");
-  const numSdfs = bindUniform("numSdfs", "int");
   const numEdits = bindUniform("numEdits", "int");
   const sdfTexture = bindTexture("sdfTexture");
   const editTexture = bindTexture("editTexture");
@@ -399,28 +398,22 @@ export function createGenerateProgram({
     const factor = N.float(0).toVar();
 
     const evaluateSelections = (sample, spatial) => {
-      N.If(
-        selectionCount.equal(1).and(selectionFirst.lessThan(numSdfs)),
-        () => {
-          const { flags, distance, active } = sample(selectionFirst);
-          N.If(active, () => {
-            factor.assign(
-              sdfEditAmount(
-                N.select(invert, distance.negate(), distance),
-                invSoftEdge,
-              ),
-            );
-            N.If(factor.greaterThan(0), () => {
-              rgba.assign(N.uintBitsToFloat(loadSdf(4, selectionFirst)));
-              mask.assign(sdfRgbaMask(flags));
-            });
+      N.If(selectionCount.equal(1), () => {
+        const { flags, distance, active } = sample(selectionFirst);
+        N.If(active, () => {
+          factor.assign(
+            sdfEditAmount(
+              N.select(invert, distance.negate(), distance),
+              invSoftEdge,
+            ),
+          );
+          N.If(factor.greaterThan(0), () => {
+            rgba.assign(N.uintBitsToFloat(loadSdf(4, selectionFirst)));
+            mask.assign(sdfRgbaMask(flags));
           });
-        },
-      ).Else(() => {
-        const selectionLast = selectionFirst
-          .add(selectionCount)
-          .min(numSdfs)
-          .toVar();
+        });
+      }).Else(() => {
+        const selectionLast = selectionFirst.add(selectionCount).toVar();
         const distance = N.float(SDF_DISTANCE_LIMIT).toVar();
         const weightSum = N.float(0).toVar();
         const evaluateUnion = () => {

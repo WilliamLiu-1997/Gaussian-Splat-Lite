@@ -17,7 +17,6 @@ pub struct SplatsData {
     sh_labels: Option<Uint32Array>,
     sh_degree: usize,
     blind: Vec<Uint32Array>,
-    pub max_splats: usize,
     pub num_splats: usize,
     pub max_sh_degree: usize,
     pub splat_arrays: [Uint32Array; 2],
@@ -42,7 +41,6 @@ impl SplatsData {
             sh_labels: None,
             sh_degree: 0,
             blind: Vec::new(),
-            max_splats: 0,
             num_splats: 0,
             max_sh_degree: 0,
             splat_arrays: [
@@ -83,20 +81,8 @@ impl SplatsData {
         }
         Reflect::set(
             &object,
-            &JsValue::from_str("maxSplats"),
-            &JsValue::from(self.max_splats as u32),
-        )
-        .unwrap();
-        Reflect::set(
-            &object,
             &JsValue::from_str("numSplats"),
             &JsValue::from(self.num_splats as u32),
-        )
-        .unwrap();
-        Reflect::set(
-            &object,
-            &JsValue::from_str("maxShDegree"),
-            &JsValue::from(self.max_sh_degree as u32),
         )
         .unwrap();
         Reflect::set(
@@ -324,7 +310,6 @@ impl SplatReceiver for SplatsData {
             max_splats as u64 * 4 <= u32::MAX as u64,
             "packed output exceeds the typed-array length range"
         );
-        self.max_splats = max_splats;
         self.num_splats = init.num_splats;
         self.max_sh_degree = init.max_sh_degree.min(self.max_sh);
         self.sh_labels = init

@@ -269,9 +269,6 @@ export function createSplatNodeMaterial({
         );
       }
     };
-    if (!accumulator || !orderingNode) {
-      throw new Error("Accumulator splat drawing requires an ordering texture");
-    }
     const view = splatViewUniforms(uniforms, camera);
     const project = createProjectionProgram(uniforms, view);
     const index = N.uint(N.instanceIndex)

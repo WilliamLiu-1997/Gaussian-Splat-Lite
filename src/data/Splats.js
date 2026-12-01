@@ -421,7 +421,7 @@ export class Splats {
     this.needsUpdate = false;
   }
   getSplatTextures() {
-    if (this.maxSplats === 0 || this.splatArrays[0].length === 0) {
+    if (this.maxSplats === 0) {
       return [Splats.emptyTexture, Splats.emptyTexture];
     }
     if (this.textures[0] === Splats.emptyTexture) {

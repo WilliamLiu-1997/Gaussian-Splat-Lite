@@ -145,7 +145,7 @@ function collectConditionFlowBlock(
   nextIndices,
   sourceIndices,
   stage,
-  initialCount = 0,
+  initialCount,
 ) {
   let count = initialCount;
   let sourceIndex = heads[stage];
@@ -234,7 +234,7 @@ function runProgram(
   for (let blockStart = 0; blockStart < processCount; blockStart += blockSize) {
     let blockCount = Math.min(blockSize, processCount - blockStart);
     let sourceIndices;
-    if (attributeIndices && data.sourceIds) {
+    if (attributeIndices) {
       let count = 0;
       for (let lane = 0; lane < blockCount; lane++) {
         if (data.sourceIds[blockStart + lane] < attributeCount)

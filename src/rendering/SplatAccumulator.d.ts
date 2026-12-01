@@ -4,7 +4,7 @@ import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 export type SplatMapping = {
   node: SplatMesh;
   matrixWorld: THREE.Matrix4;
-  source: SplatMesh["splats"];
+  source: NonNullable<SplatMesh["splats"]>;
   version: number;
   sortVersion: number;
   centerVersion: number;

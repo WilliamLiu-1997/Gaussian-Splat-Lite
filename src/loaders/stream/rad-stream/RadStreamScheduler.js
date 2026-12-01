@@ -515,7 +515,7 @@ export class RadStreamScheduler {
     const preparation = this.preparation;
     if (preparation?.result && !this.displayed?.transition) {
       this.preparation = undefined;
-      if (!preparation.cancelled && shown)
+      if (shown)
         changed =
           this.applySelection(
             preparation.result,
@@ -979,7 +979,7 @@ export class RadStreamScheduler {
     if (this.pools.busy) return;
     // Missing pages are ordered by the LOD traversal's refinement priority.
     for (const page of this.wanted) {
-      const storage = page?.storage;
+      const storage = page.storage;
       if (storage?.phase !== "decoded" || storage.slot !== undefined) continue;
       if (!this.pools.reserve(page)) {
         // Reclaim capacity when no slot is free and no new pool fits.
@@ -1040,7 +1040,7 @@ export class RadStreamScheduler {
   }
   *retryDeadlines() {
     for (const page of this.wanted) {
-      if (page && !page.storage) yield page.retryAt;
+      if (!page.storage) yield page.retryAt;
     }
   }
   dispose() {

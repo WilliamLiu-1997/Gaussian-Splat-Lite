@@ -19,17 +19,10 @@ export class RadPagedSplats extends IndexedSplats {
     this.pageCount = RAD_POOL_PAGE_COUNT;
     this.selectedPages = new Uint32Array(this.pageCount);
   }
-  /** Copies data and zeros SH above numSh; callers retain the packed buffers. */
-  writePage(slot, fileStart, data, numSh) {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= this.pageCount)
-      throw new Error("Invalid RAD page slot");
-    this.writeRecords(
-      slot * RAD_PAGE_SIZE,
-      fileStart,
-      data,
-      RAD_PAGE_SIZE,
-      numSh,
-    );
+  /** Copy a decoded page into its pool slot. */
+  writePage(slot, fileStart, data) {
+    if (!Number.isInteger(slot)) throw new Error("Invalid RAD page slot");
+    this.writeRecords(slot * RAD_PAGE_SIZE, fileStart, data, RAD_PAGE_SIZE);
   }
   releasePage(slot) {
     this.releaseChunk(slot * RAD_PAGE_SIZE);
@@ -161,7 +154,7 @@ export class RadPageView extends IndexedSplats {
   }
   /** A retained hit is read from the view that holds its page now. */
   getSplat(index, includeSh, includeBlind) {
-    const view = this.resolveView ? this.resolveView(index) : this;
+    const view = this.resolveView(index);
     return view?.readSplat(index, includeSh, includeBlind);
   }
   readSplat(index, includeSh, includeBlind) {

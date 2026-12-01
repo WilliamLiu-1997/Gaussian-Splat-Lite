@@ -23,10 +23,8 @@ export class WebGPUCapture {
       N.ivec2(N.screenCoordinate.xy),
     ).r;
   }
-  render(scene, camera) {
+  render(scene, camera, output) {
     const { renderer, target, material } = this;
-    const output = renderer.getRenderTarget();
-    if (!output) throw new Error("WebGPU capture requires a render target");
     const face = renderer.getActiveCubeFace();
     const mip = renderer.getActiveMipmapLevel();
     const workingColorSpace = THREE.ColorManagement.workingColorSpace;

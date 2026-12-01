@@ -262,7 +262,7 @@ export class RadPagePools {
   write(pages) {
     let changed = false;
     for (const page of pages) {
-      const storage = page?.storage;
+      const storage = page.storage;
       if (storage?.phase !== "decoded" || storage.slot === undefined) continue;
       const palette = this.scheduler.loader.palette(page.input.id);
       if (palette && !palette.prepareUpload(this.scheduler.uploads)) {
@@ -272,7 +272,7 @@ export class RadPagePools {
       const { pool, slot } = storage;
       const bytes = pool.storage.getUploadBytes(slot, slot + 1);
       if (!this.scheduler.uploads.canAdd(bytes)) break;
-      pool.storage.writePage(slot, page.base, storage.data, pool.storage.numSh);
+      pool.storage.writePage(slot, page.base, storage.data);
       page.storage = { phase: "resident", pool, slot };
       page.expiresAt = undefined;
       changed = true;

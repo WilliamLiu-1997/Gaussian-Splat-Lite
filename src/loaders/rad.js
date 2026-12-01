@@ -61,15 +61,10 @@ function copyRadChunk(result, chunk, offset) {
       out++;
     }
   }
-  if (!childCount) {
-    if (result.sourceIds)
-      for (let i = 0; i < chunk.numSplats; i++)
-        result.sourceIds[output + i] = chunk.base + i;
-    return output + chunk.numSplats;
-  }
+  if (!childCount) return output + chunk.numSplats;
   for (let i = 0; i < chunk.numSplats; i++) {
     if (childCount[i]) continue;
-    if (result.sourceIds) result.sourceIds[output] = chunk.base + i;
+    result.sourceIds[output] = chunk.base + i;
     output++;
   }
   return output;
@@ -96,10 +91,8 @@ export async function loadRad(args) {
   let decoder;
   let parsedHeader;
   const validateHeader = (bytes) => {
-    const header = wasmCall(() => decode_rad_header(bytes));
-    if (!header) throw new Error("RAD: truncated header");
-    parsedHeader = header;
-    return header;
+    parsedHeader = wasmCall(() => decode_rad_header(bytes));
+    return parsedHeader;
   };
   let { file, fileBytes } = args;
   let loaded = 0;
@@ -130,7 +123,7 @@ export async function loadRad(args) {
     }
     source = new RadSource(
       {
-        url: file || fileBytes ? undefined : args.url,
+        url: args.url,
         file,
         fileBytes,
         baseUrl: args.baseUrl,
@@ -145,7 +138,7 @@ export async function loadRad(args) {
     );
     const header =
       parsedHeader ?? validateHeader(await source.readHeader(signal));
-    if (args.url && !file && !fileBytes) {
+    if (args.url) {
       total =
         header.chunksStart +
         header.meta.chunks.reduce((sum, chunk) => sum + chunk.bytes, 0);
@@ -155,7 +148,7 @@ export async function loadRad(args) {
       () =>
         new RadDecoder(
           JSON.stringify(header.meta),
-          Math.min(header.meta.maxSh ?? 0, args.maxSh ?? 3),
+          Math.min(header.meta.maxSh ?? 0, args.maxSh),
         ),
     );
     const activeDecoder = decoder;

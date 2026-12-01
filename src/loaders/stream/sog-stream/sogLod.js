@@ -8,8 +8,7 @@ function object(value) {
   return value;
 }
 function integer(value, name) {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    fail(`invalid ${name}`);
+  if (!Number.isSafeInteger(value) || value < 0) fail(`invalid ${name}`);
   return value;
 }
 function resolve(value, baseUrl) {
@@ -56,10 +55,7 @@ export function parseSogLodManifest(value, baseUrl) {
         node.children.length !== 2
       )
         fail("interior nodes must have exactly two children and no lods");
-      const children = node.children.map(parseNode);
-      // Include children despite rounding in older writers' parent bounds.
-      for (const child of children) bound.union(child.bound);
-      return { bound, children };
+      return { bound, children: node.children.map(parseNode) };
     }
     const lods = [];
     for (const [key, value] of Object.entries(object(node.lods))) {
@@ -106,7 +102,7 @@ export function parseSogLodManifest(value, baseUrl) {
     fail("per-LOD counts mismatch");
   const environment =
     root.environment == null ? undefined : resolve(root.environment, baseUrl);
-  if (environment && files.some((file) => file.url === environment))
+  if (urls.has(environment))
     fail("environment must be separate from LOD chunks");
   return {
     tree,

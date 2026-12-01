@@ -12,6 +12,5 @@ export declare class WebGPUSplatBackend extends NodeSplatBackend {
     uniforms: Uniforms,
     options: SplatMaterialOptions,
   );
-  getOrderingCapacity(count: number): number;
   dispose(): void;
 }

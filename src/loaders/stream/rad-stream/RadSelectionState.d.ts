@@ -11,12 +11,12 @@ type SourceMetadata = ReadonlyMap<
 >;
 export type RadSelectionRequest = RadLodRequest & {
   /** Fade baseline: the preparing cut, or the displayed cut when none is pending. */
-  previousId?: number;
+  previousId: number;
   /** Retain the displayed cut if preparation is cancelled. */
   displayedId?: number;
   /** Retain a waiting cut that may start preparation while traversal runs. */
   readyId?: number;
-  fade?: boolean;
+  fade: boolean;
 };
 export type RadSelectionReply = RadStreamSelection & {
   retainedBytes: number;

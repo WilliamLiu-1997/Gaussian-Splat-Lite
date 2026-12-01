@@ -140,7 +140,7 @@ export declare abstract class ChunkStreamScheduler {
   protected abstract selectRegions(): unknown[];
   protected abstract setSelection(selection: Uint32Array): void;
   private nodeRange;
-  protected isRangeVisible(range: { node: number }): boolean;
+  protected abstract isRangeVisible(range: { node: number }): boolean;
   private regionState;
   private applySelection;
   private updateRegionVisibility;

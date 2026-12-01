@@ -39,6 +39,6 @@ export declare class StreamWorkerPool<W extends StreamWorker> {
   ): Promise<T>;
   private acquire;
   private wake;
-  dispose(reason?: unknown): void;
+  dispose(reason: unknown): void;
 }
 export {};

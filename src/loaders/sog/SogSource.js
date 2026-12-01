@@ -50,7 +50,6 @@ function rangeSource(size, readRange, url, cache = []) {
           index++;
           continue;
         }
-        if (!readRange) fail("truncated buffered input");
         const next = Math.min(end, cached?.offset ?? end);
         const bytes = await readRange(cursor, next - cursor);
         if (bytes.byteLength !== next - cursor) fail("truncated input range");
@@ -215,9 +214,7 @@ export async function readSogAsset(name, args, sourceUrl, progress, signal) {
   signal.throwIfAborted();
   if (typeof input === "string") {
     const initialUrl = new URL(input, directoryBase).href;
-    const url = args.resolveAsset
-      ? await abortable(args.resolveAsset(initialUrl), signal)
-      : initialUrl;
+    const url = await abortable(args.resolveAsset(initialUrl), signal);
     signal.throwIfAborted();
     const response = await fetch(url, {
       ...requestOptions(args, url, requestBase),

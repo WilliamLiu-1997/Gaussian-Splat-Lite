@@ -45,11 +45,6 @@ export class SogRegionSplats extends IndexedSplats {
     this.regionBounds = new Map();
   }
   write(start, fileStart, data) {
-    if (
-      data.centerOnlyBoundingBox?.length !== 6 ||
-      data.boundingBox?.length !== 6
-    )
-      throw new Error("SOG region bounds must contain six values");
     this.writeRecords(
       start,
       fileStart,
@@ -60,8 +55,6 @@ export class SogRegionSplats extends IndexedSplats {
       centers: data.centerOnlyBoundingBox.slice(),
       full: data.boundingBox.slice(),
     });
-    if (this.activeRanges.has(start))
-      this.indicesDirty = this.boundsDirty = true;
   }
   setOpacity(start, count, opacity) {
     this.assertLive();
@@ -93,7 +86,6 @@ export class SogRegionSplats extends IndexedSplats {
       resetSplatBounds(this.bounds);
       for (const start of this.activeRanges.keys()) {
         const bounds = this.regionBounds.get(start);
-        if (!bounds) throw new Error("Visible SOG region has no cached bounds");
         unionSplatBounds(this.centerOnlyBounds, bounds.centers);
         unionSplatBounds(this.bounds, bounds.full);
       }

@@ -202,15 +202,9 @@ const RUN = 256;
 // equal keys: a radix sort by byte, skipping bytes that all items share.
 // Items are read a block at a time, and those of a bucket written a run at
 // a time: one by one, every item would look up its page.
-export function sortItems(
-  items,
-  count,
-  workspace,
-  byKey = false,
-  label = undefined,
-) {
+export function sortItems(items, count, workspace, byKey, label) {
   const first = byKey ? 4 : 0;
-  const progress = label && new Progress(label, count * (10 - first));
+  const progress = new Progress(label, count * (10 - first));
   const counts = Array.from({ length: 8 }, () => new Float64Array(256));
   // Byte `pass` of the index, then of the key, inverted to sort descending.
   const digit = (key, index, pass) =>
@@ -222,7 +216,7 @@ export function sortItems(
     for (let i = 0; i < size; i++)
       for (let pass = first; pass < 8; pass++)
         counts[pass][digit(block[i * 2], block[i * 2 + 1], pass)]++;
-    progress?.update(base + size);
+    progress.update(base + size);
   }
   // The items of each bucket that wait to be written.
   const runs = new Uint32Array(256 * RUN * 2);
@@ -255,14 +249,14 @@ export function sortItems(
         runs[at + 1] = index;
         if (++filled[b] === RUN) flush(b);
       }
-      progress?.update(count * (1 + pass - first) + base + size);
+      progress.update(count * (1 + pass - first) + base + size);
     }
     for (let b = 0; b < 256; b++) if (filled[b]) flush(b);
     if (source !== items) source.dispose();
     source = sorted;
   }
   if (source !== items) {
-    progress?.finish();
+    progress.finish();
     return source;
   }
   const copy = new IndexArray(workspace);
@@ -270,9 +264,9 @@ export function sortItems(
     const size = Math.min(BLOCK, count - base);
     items.stream(base * 2, block, size * 2);
     copy.write(base * 2, block, size * 2);
-    progress?.update(count * (9 - first) + base + size);
+    progress.update(count * (9 - first) + base + size);
   }
-  progress?.finish();
+  progress.finish();
   return copy;
 }
 

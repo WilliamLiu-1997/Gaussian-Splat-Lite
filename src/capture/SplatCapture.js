@@ -203,7 +203,7 @@ export class SplatCapture {
       }
       await this.renderCapture({ scene, camera: captureCamera }, () => {
         this.renderer.setRenderTarget(target);
-        this.capturePass.render(scene, captureCamera);
+        this.capturePass.render(scene, captureCamera, target);
       });
       if (target !== this.target) {
         [this.target, this.backTarget] = [this.backTarget, this.target];
@@ -264,7 +264,7 @@ export class SplatCapture {
         // Generate cube mipmaps only after all six resolved faces are ready.
         if (face === 5) target.texture.mipmapsAutoUpdate = mipmapsAutoUpdate;
         renderer.setRenderTarget(target, face, camera.activeMipmapLevel);
-        this.capturePass.render(scene, camera.children[face]);
+        this.capturePass.render(scene, camera.children[face], target);
       }
       target.texture.needsPMREMUpdate = true;
     } finally {

@@ -229,7 +229,7 @@ export class RadSource {
     // Workers transfer buffers; never detach the caller's source bytes.
     return new Uint8Array(slice);
   }
-  async readRemote(remote, offset, length, signal, wholeFile = false) {
+  async readRemote(remote, offset, length, signal, wholeFile) {
     checkRange(offset, length, remote.total);
     if (!length) return new Uint8Array();
     if (remote.full)

@@ -143,7 +143,7 @@ export class RadStreamLoader {
     );
   }
   async loadChunk(sourceId, index, signal) {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     this.controller.signal.throwIfAborted();
     // The scheduler owns each page's load and requests roots before children.
     const input = this.sources.get(sourceId);
@@ -283,7 +283,7 @@ export class RadStreamLoader {
   }
   /** Request without waiting; a live reply may report retained bytes. */
   send(worker, name, args, onBytes) {
-    if (!worker || worker.disposed) return;
+    if (worker.disposed) return;
     void worker
       .call(name, args)
       .then((bytes) => {

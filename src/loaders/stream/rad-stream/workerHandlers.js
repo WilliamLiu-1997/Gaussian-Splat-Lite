@@ -55,7 +55,6 @@ export function createRadStreamHandlers() {
     },
     addRadSource({ id, bytes }) {
       const header = wasmCall(() => decode_rad_header(bytes));
-      if (!header) throw new Error("RAD: truncated header");
       if (header.meta.count && !header.meta.lodTree) {
         const error = new Error(
           "RAD streaming requires a LOD tree; load this file with SplatMesh instead",

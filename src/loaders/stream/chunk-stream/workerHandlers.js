@@ -49,11 +49,14 @@ export function createChunkStreamHandlers(decodeSplats) {
     const batchCapacities = new Float64Array(index.urls.length);
     // Manifest validation guarantees disjoint ranges within each chunk.
     // Preserve stable slots without rebuilding per-range Maps on the main thread.
+    let hasData = false;
     for (let offset = 0; offset < ranges.length; offset += 4) {
       const file = ranges[offset + 1];
+      const count = ranges[offset + 3];
+      if (count > 0) hasData = true;
       if (file < 0) continue;
       batchStarts[offset / 4] = batchCapacities[file];
-      batchCapacities[file] += sogBatchAllocationSize(ranges[offset + 3]);
+      batchCapacities[file] += sogBatchAllocationSize(count);
       ranges[offset + 1] += fileBase;
     }
     sources.set(id, {
@@ -64,7 +67,7 @@ export function createChunkStreamHandlers(decodeSplats) {
     nextNode = nodeEnd;
     nextFile = fileEnd;
     return {
-      hasData: index.ranges.some((count, i) => i % 4 === 3 && count > 0),
+      hasData,
       extra,
       urls: index.urls,
       counts: index.counts,
@@ -120,6 +123,9 @@ export function createChunkStreamHandlers(decodeSplats) {
     // A custom loader may have reordered the whole chunk. Restore file ranges
     // once; each extracted region is reordered independently below.
     restoreSplatOrder(data);
+    return storeChunk(id, data);
+  }
+  function storeChunk(id, data) {
     const { shPalette, extra } = data.extra;
     data.extra.shPalette = undefined;
     data.extra.extra = undefined;
@@ -143,7 +149,7 @@ export function createChunkStreamHandlers(decodeSplats) {
         options,
       );
       controller.signal.throwIfAborted();
-      return cacheChunk({ id, data, maxSh: args.maxSh });
+      return storeChunk(id, data);
     } finally {
       loads.delete(id);
     }

@@ -93,8 +93,6 @@ function readAttributeBlock(
     for (let lane = 0; lane < blockCount; lane += 1) {
       const storageIndex = blockStart + (sourceIndices?.[lane] ?? lane);
       const fileIndex = sourceIds?.[storageIndex] ?? storageIndex;
-      if (fileIndex >= attribute.count)
-        throw new Error("postDecode attribute does not cover source indices");
       registers[componentOutput + lane] = read(
         data,
         attribute.byteOffset +

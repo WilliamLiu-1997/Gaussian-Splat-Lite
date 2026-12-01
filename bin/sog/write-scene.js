@@ -10,7 +10,7 @@ import {
 } from "#gsl/files";
 import { Buffer } from "#gsl/host";
 import { chunkDirectory, openOutput, publishManifest } from "#gsl/output";
-import { basename, dirname, join } from "#gsl/path";
+import { dirname, join } from "#gsl/path";
 import { GENERATOR } from "../generator.js";
 import { initialize } from "../rad/input.js";
 import { WorkerGroup, clusterers } from "../rad/parallel.js";
@@ -26,8 +26,6 @@ import { writeChunk } from "./write-chunk.js";
 import { writeFile } from "./write-file.js";
 
 export function checkOutput(output) {
-  if (basename(output) !== "lod-meta.json")
-    throw new Error("Output must end in lod-meta.json");
   let parent = dirname(output);
   let stats = statSync(parent, { throwIfNoEntry: false });
   while (!stats) {

@@ -40,11 +40,7 @@ export class RadSelectionState {
       for (const indices of cut.values()) bytes += indices.byteLength;
     return bytes;
   }
-  prepare(
-    metaBySource,
-    selected,
-    { previousId = 0, displayedId = 0, readyId = 0, fade = false },
-  ) {
+  prepare(metaBySource, selected, { previousId, displayedId, readyId, fade }) {
     const previous = previousId ? this.cuts.get(previousId) : new Map();
     if (
       !previous ||

@@ -180,7 +180,6 @@ export class SplatAccumulator {
     const blindBits = 11 + Math.ceil(Math.log2(blind.image.height));
     uniforms.blindLayerBits.value = blindBits;
     uniforms.blindLayerMask.value = 2 ** blindBits - 1;
-    uniforms.numSdfs.value = edits?.numSdfs ?? 0;
     uniforms.numEdits.value = edits?.numEdits ?? 0;
     uniforms.sdfTexture.value = edits?.sdfTexture ?? SplatEdits.emptyTexture;
     uniforms.editTexture.value = edits?.editTexture ?? SplatEdits.emptyTexture;
@@ -445,7 +444,7 @@ function collectShownMeshes(node, nodes) {
 }
 function hasViewDependentColor(mapping) {
   for (const { node, source } of mapping) {
-    if (node.maxSh > 0 && (source?.getNumSh() ?? 0) > 0) return true;
+    if (node.maxSh > 0 && source.getNumSh() > 0) return true;
   }
   return false;
 }

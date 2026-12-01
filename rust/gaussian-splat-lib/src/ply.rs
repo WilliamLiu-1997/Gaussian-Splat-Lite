@@ -404,19 +404,10 @@ impl<T: SplatReceiver> PlyDecoder<T> {
         };
         let mut offset = 0;
         while state.current_element < state.elements.len() {
-            let elem_kind;
-            let elem_count;
-            let elem_record_size;
-            let elem_read;
-            {
-                let elem = &state.elements[state.current_element];
-                elem_kind = elem.kind;
-                elem_count = elem.desc.count;
-                elem_record_size = elem.desc.record_size;
-                elem_read = elem.read;
-            }
-
-            let remaining = elem_count - elem_read;
+            let elem = &state.elements[state.current_element];
+            let elem_record_size = elem.desc.record_size;
+            let elem_read = elem.read;
+            let remaining = elem.desc.count - elem_read;
             if remaining == 0 {
                 state.current_element += 1;
                 continue;
@@ -427,7 +418,7 @@ impl<T: SplatReceiver> PlyDecoder<T> {
                 break;
             }
 
-            match elem_kind {
+            match elem.kind {
                 PlyElementKind::Chunk => {
                     state.decode_chunks(chunk, offset, elem_record_size, &self.buffer);
                 }
@@ -475,7 +466,7 @@ impl<T: SplatReceiver> PlyDecoder<T> {
                         }
                     }
                     Some(_) => {
-                        state.decode_sh(chunk, elem_read, offset, elem_record_size, &self.buffer);
+                        state.decode_sh(chunk, offset, elem_record_size, &self.buffer);
                         self.splats.set_sh(
                             elem_read,
                             chunk,
@@ -905,7 +896,6 @@ struct SuperSplatShProps {
     sh2_props: Vec<usize>,
     sh3_props: Vec<usize>,
     sh4_props: Vec<usize>,
-    num_f_rest: usize,
 }
 
 #[derive(Debug, Default)]
@@ -1057,7 +1047,6 @@ impl SuperSplatState {
                     sh2_props,
                     sh3_props,
                     sh4_props,
-                    num_f_rest,
                 }
             })
         } else {
@@ -1217,19 +1206,9 @@ impl SuperSplatState {
         Ok(())
     }
 
-    fn decode_sh(
-        &mut self,
-        count: usize,
-        _base_index: usize,
-        offset: usize,
-        record_size: usize,
-        data: &[u8],
-    ) {
+    fn decode_sh(&mut self, count: usize, offset: usize, record_size: usize, data: &[u8]) {
         let sh_props = self.sh_props.as_ref().unwrap();
-        let num_f_rest = sh_props.num_f_rest;
-        if self.temp_rest.len() < num_f_rest {
-            self.temp_rest.resize(num_f_rest, 0.0);
-        }
+        self.temp_rest.resize(sh_props.f_rest.len(), 0.0);
         self.output.ensure(
             count,
             array::from_fn(|band| band < self.max_sh_degree),

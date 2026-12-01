@@ -129,7 +129,7 @@ export class Splats {
       this.length = base;
       this.records.length = base * 16;
       this.inputSh = values[0];
-      this.maxSh = Math.min(this.maxSh, this.inputSh, 3);
+      this.maxSh = Math.min(this.maxSh, this.inputSh);
       for (let band = 0; band < this.maxSh; band++)
         this.sh[band].length = base * SH_DIMS[band];
       this.pool = this.filter.start(base);

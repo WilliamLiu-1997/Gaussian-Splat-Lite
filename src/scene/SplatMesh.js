@@ -168,9 +168,7 @@ export class SplatMesh extends THREE.Object3D {
         "Cannot get bounding box before SplatMesh is initialized",
       );
     }
-    return (
-      this.splats?.getBoundingBox(centersOnly, target) ?? target.makeEmpty()
-    );
+    return this.splats.getBoundingBox(centersOnly, target);
   }
   frameUpdate(
     { time, deltaTime, globalEdits, shrinkResources = false },

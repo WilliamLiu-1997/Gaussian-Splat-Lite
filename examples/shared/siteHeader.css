@@ -65,13 +65,13 @@
   border-block: 2px solid transparent;
 }
 
-.site-nav a:hover,
-.site-nav a[aria-current="page"] {
+.site-nav a:hover {
   color: #fff;
 }
 
 .site-nav a[aria-current="page"] {
-  border-bottom-color: var(--viewer-accent);
+  color: var(--viewer-accent);
+  border-bottom-color: currentColor;
 }
 
 .site-github {

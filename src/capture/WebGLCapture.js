@@ -53,10 +53,8 @@ export class WebGLCapture {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
     this.quad.frustumCulled = false;
   }
-  render(scene, camera) {
+  render(scene, camera, output) {
     const { renderer, target, material } = this;
-    const output = renderer.getRenderTarget();
-    if (!output) throw new Error("WebGL capture requires a render target");
     const face = renderer.getActiveCubeFace();
     const mip = renderer.getActiveMipmapLevel();
     // Keep float outputs unclamped; other types blend in 8 bits like the canvas.

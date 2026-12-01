@@ -647,9 +647,6 @@ export class ChunkStreamScheduler {
     }
     return range;
   }
-  isRangeVisible(range) {
-    return !!this.regions.get(range.node)?.target;
-  }
   regionState(id) {
     let region = this.regions.get(id);
     if (!region) {
@@ -690,7 +687,6 @@ export class ChunkStreamScheduler {
       }
       const { data, chunk } = pending;
       const start = range.batchStart;
-      if (start === undefined) throw new Error("Missing chunk region slot");
       let batch = chunk.batch;
       const palette = batch?.source.palette ?? chunk.data.palette;
       if (palette && !palette.prepareUpload(this.uploads)) {
@@ -780,8 +776,7 @@ export class ChunkStreamScheduler {
         range,
         chunk,
         numSh: source.info.numSh,
-        bytes:
-          bytes + range.count * (5 + (source.info.blindTextureCount ?? 0)) * 4,
+        bytes: bytes + range.count * (5 + source.info.blindTextureCount) * 4,
       };
       region.pending = pending;
       const batch = batches.get(chunk) ?? { source, regions: [] };

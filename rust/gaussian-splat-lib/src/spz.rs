@@ -966,13 +966,8 @@ impl SpzDecoderState {
     }
 
     fn chunk_size(&self, input_len: usize, bytes_per_item: usize) -> Option<usize> {
-        let available = input_len / bytes_per_item;
-        let remaining = self.num_splats - self.next_splat;
-        if available < remaining && available < MAX_SPLAT_CHUNK {
-            None
-        } else {
-            Some(remaining.min(available).min(MAX_SPLAT_CHUNK))
-        }
+        let count = (self.num_splats - self.next_splat).min(MAX_SPLAT_CHUNK);
+        (input_len / bytes_per_item >= count).then_some(count)
     }
 }
 

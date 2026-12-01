@@ -12,8 +12,8 @@ export declare class RadStreamBatch extends SplatMesh {
   constructor(
     storage: RadPagedSplats,
     maxSh: number,
-    palette?: ShPalette,
-    resolveView?: (index: number) => RadPageView | undefined,
+    palette: ShPalette | undefined,
+    resolveView: (index: number) => RadPageView | undefined,
   );
   /** Redraw after the pool's fade coefficients change. */
   fadeChanged(): boolean;

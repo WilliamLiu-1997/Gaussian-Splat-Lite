@@ -57,13 +57,8 @@ export declare class RadPagedSplats extends IndexedSplats {
   private fadeProgress;
   private fadeKinds;
   constructor(options: RadPagedSplatsOptions);
-  /** Copies data and zeros SH above numSh; callers retain the packed buffers. */
-  writePage(
-    slot: number,
-    fileStart: number,
-    data: ReorderedSplatResult,
-    numSh?: number,
-  ): void;
+  /** Copy a decoded page into its pool slot. */
+  writePage(slot: number, fileStart: number, data: ReorderedSplatResult): void;
   releasePage(slot: number): void;
   /** Stage packed textures in a free slot while the original page is displayed. */
   copyPageTextures(
@@ -97,12 +92,12 @@ export declare class RadPageView extends IndexedSplats {
   sortIndices?: SortData<Uint32Array>;
   /** @internal */
   rebuildSortIndices(): Uint32Array;
-  private readonly resolveView?;
+  private readonly resolveView;
   private readSplat;
   constructor(
     storage: RadPagedSplats,
-    palette?: ShPalette,
-    resolveView?: (index: number) => RadPageView | undefined,
+    palette: ShPalette | undefined,
+    resolveView: (index: number) => RadPageView | undefined,
   );
   protected forEachRaycastRange(
     query: SplatRaycastQuery,

@@ -5,7 +5,7 @@ import {
 } from "../../../data/defines.js";
 import { getSplatTextureBytes } from "../../../data/splatData.js";
 /** Conservative page reservations at the storage SH degree. */
-export function radPageCosts(numSh, indexedSh = false) {
+export function radPageCosts(numSh, indexedSh) {
   const splatBytes = getSplatTextureBytes(1, numSh, indexedSh);
   const boundsBlocks = RAD_PAGE_SIZE / SPLAT_BOUNDS_BLOCK_SIZE;
   const gpu = RAD_PAGE_SIZE * (splatBytes + 4 + 0.25) + 16;

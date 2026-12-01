@@ -7,7 +7,7 @@ import {
   getBlindUploadBytes,
 } from "./blindData.js";
 import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
-import { SPLAT_BOUNDS_BLOCK_SIZE, SPLAT_TEX_WIDTH } from "./defines.js";
+import { SPLAT_TEX_WIDTH } from "./defines.js";
 import {
   createSortData,
   sortDataBytes,
@@ -90,9 +90,6 @@ export class IndexedSplats extends Splats {
       this.sourceArrays = storage.sourceArrays;
       this.sourceCenters = storage.sourceCenters;
       this.sourceTextures = storage.sourceTextures;
-      this.splatExtra.blind = storage.splatExtra.blind;
-      this.blindTexture = storage.blindTexture;
-      this.blindFieldGroups = storage.blindFields;
       this.needsUpdate = true;
       return;
     }
@@ -192,9 +189,8 @@ export class IndexedSplats extends Splats {
     return this.sourceIndices;
   }
   /** Copies packed records. Input buffers remain caller-owned for both formats. */
-  writeRecords(start, fileStart, data, allocation, numSh = this.numSh) {
+  writeRecords(start, fileStart, data, allocation) {
     this.assertLive();
-    if (this.storage) throw new Error("Write records through a view's storage");
     const count = data.numSplats;
     if (
       !Number.isSafeInteger(start) ||
@@ -206,8 +202,6 @@ export class IndexedSplats extends Splats {
       start + allocation > this.maxSplats
     )
       throw new Error("Invalid streaming Splat write range");
-    if (!Number.isInteger(numSh) || numSh < 0 || numSh > this.numSh)
-      throw new Error("Invalid streaming Splat SH degree");
     if (!!data.extra.shDegree !== this.indexedSh)
       throw new Error("Streaming SH storage representation mismatch");
     if (getBlindLayoutKey(data.extra.blind) !== this.blindLayout)
@@ -216,12 +210,12 @@ export class IndexedSplats extends Splats {
       ...data.splatArrays,
       ...(this.indexedSh
         ? [data.extra.shLabels]
-        : SH_KEYS.slice(0, SH_ARRAY_COUNTS[numSh]).map(
+        : SH_KEYS.slice(0, SH_ARRAY_COUNTS[this.numSh]).map(
             (key) => data.extra[key],
           )),
     ];
     if (
-      arrays.length !== getSplatTextureCount(numSh, this.indexedSh) ||
+      arrays.length !== getSplatTextureCount(this.numSh, this.indexedSh) ||
       arrays.some(
         (array, index) =>
           count > 0 &&
@@ -230,15 +224,6 @@ export class IndexedSplats extends Splats {
       )
     )
       throw new Error("Incomplete packed Splat or SH records");
-    if (
-      data.spatialBounds?.length !==
-      Math.ceil(count / SPLAT_BOUNDS_BLOCK_SIZE) * 6
-    )
-      throw new Error("Incorrect spatial bounds block length");
-    for (const { data: array } of data.extra.blind ?? []) {
-      if (!(array instanceof Uint32Array) || array.length < count)
-        throw new Error("Incomplete blind records");
-    }
     this.releaseChunk(start);
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
@@ -262,14 +247,8 @@ export class IndexedSplats extends Splats {
       const target = this.sourceArrays[index];
       const source = arrays[index];
       const stride = target.length / this.maxSplats;
-      if (source)
-        target.set(source.subarray(0, count * stride), start * stride);
-      // A lower-SH page may reuse a slot previously occupied by higher SH.
-      target.fill(
-        0,
-        (start + (source ? count : 0)) * stride,
-        (start + allocation) * stride,
-      );
+      if (count) target.set(source.subarray(0, count * stride), start * stride);
+      target.fill(0, (start + count) * stride, (start + allocation) * stride);
       for (let layer = firstLayer; layer < lastLayer; layer++)
         this.sourceTextures[index].addLayerUpdate(layer);
       this.sourceTextures[index].needsUpdate = true;
@@ -356,16 +335,6 @@ export class IndexedSplats extends Splats {
       this.lastRange = range = findRange(this.storageRanges, "start", slot);
     return range.fileStart + range.storageOrder[slot - range.start];
   }
-  checkVisibleRange(start, count) {
-    if (
-      !Number.isSafeInteger(start) ||
-      start < 0 ||
-      !Number.isSafeInteger(count) ||
-      count < 0 ||
-      start + count > this.numSplats
-    )
-      throw new Error("Invalid visible Splat range");
-  }
   getNumSh() {
     return this.numSh;
   }
@@ -404,9 +373,7 @@ export class IndexedSplats extends Splats {
     return this.storage?.sortCenterOwner ?? this.uploadQueue ?? this;
   }
   discardSortCenters() {
-    const storage = this.storage ?? this;
-    for (const chunk of storage.chunks.values())
-      chunk.sortBlock.data = undefined;
+    for (const chunk of this.chunks.values()) chunk.sortBlock.data = undefined;
   }
   rebuildSortCenters({ start, count }) {
     return unpackSortCenters(this.sourceArrays, start, count);
@@ -417,9 +384,6 @@ export class IndexedSplats extends Splats {
   copySplatRecords(firstTarget, secondTarget, sourceStart, count) {
     this.assertLive();
     this.ensureIndices();
-    this.checkVisibleRange(sourceStart, count);
-    if (firstTarget.length < count * 4 || secondTarget.length < count * 4)
-      throw new Error("Splat record target is too small");
     for (let index = 0; index < count; index++) {
       const source = this.getSourceIndex(sourceStart + index) * 4;
       for (let word = 0; word < 4; word++) {

@@ -373,8 +373,7 @@ export class WebGPURadixSort {
         .slice(0, lastLevel + 1)
         .map((level) => level.scan);
       for (let index = lastLevel - 1; index >= 0; index--) {
-        const add = this.prefixLevels[index].add;
-        if (add) nodes.push(add);
+        nodes.push(this.prefixLevels[index].add);
       }
       return nodes;
     });

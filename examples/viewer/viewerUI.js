@@ -144,7 +144,7 @@ export function createViewerUI({
     setSourcePanelOpen(!hasModel);
   }
 
-  function showModelInfo(file, { numSplats = 0, streamed = false } = {}) {
+  function showModelInfo(file, { numSplats, streamed }) {
     hasModel = true;
     resetViewButton.hidden = false;
     showFileMeta(fileMeta, file, numSplats, { streamed });
