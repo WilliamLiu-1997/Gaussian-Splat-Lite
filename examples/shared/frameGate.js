@@ -6,48 +6,21 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
   let fence = null;
   let pending = false;
   let pendingFrame;
-  let polling = false;
-  let pollId = 0;
   let notifyFirstFrameComplete = onFirstFrameComplete;
 
-  // MessageChannel avoids the minimum delay of nested setTimeout(0) calls.
-  const channel = gl ? new MessageChannel() : null;
-  if (channel) {
-    channel.port1.onmessage = ({ data }) => {
-      // Ignore polls cancelled or superseded since they were posted.
-      if (!polling || data !== pollId) return;
-      polling = false;
-      const draw = pendingFrame;
-      if (gate.isReady(draw)) draw?.();
-    };
-  }
-
-  const gate = {
+  return {
     isReady(onReady) {
-      if (gl?.isContextLost()) return false;
-      // A zero timeout checks completion without blocking the main thread.
-      if (
-        fence !== null &&
-        gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED
-      ) {
+      if (gl) {
+        if (gl.isContextLost()) return false;
+        if (fence === null) return true;
+        // The animation loop retries a busy fence on the next frame.
+        if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
         gl.deleteSync(fence);
         fence = null;
+        return true;
       }
-      const ready = !pending && fence === null;
-      if (ready) {
-        // A RAF draw supersedes the pending poll and callback.
-        polling = false;
-        pendingFrame = undefined;
-      } else if (onReady) {
-        // Replace the waiting draw; readiness-only checks leave it intact.
-        pendingFrame = onReady;
-        // WebGL has no completion promise. Poll only while a draw is waiting.
-        if (gl && !polling) {
-          polling = true;
-          channel.port2.postMessage(++pollId);
-        }
-      }
-      return ready;
+      if (pending && onReady) pendingFrame = onReady;
+      return !pending;
     },
 
     submitted() {
@@ -79,14 +52,10 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
     },
 
     dispose() {
-      polling = false;
       pendingFrame = undefined;
       notifyFirstFrameComplete = undefined;
-      channel?.port1.close();
-      channel?.port2.close();
       if (fence !== null) gl.deleteSync(fence);
       fence = null;
     },
   };
-  return gate;
 }
