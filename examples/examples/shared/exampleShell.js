@@ -1,9 +1,9 @@
-import { createCameraHelp } from "./cameraHelp.js";
-import { createExampleCameraModeSelector } from "./cameraMode.js";
+import { createCameraHelp } from "../../shared/cameraHelp.js";
+import { showFileMeta } from "../../shared/fileMeta.js";
+import { createLoadingProgress } from "../../shared/loadingPanel.js";
+import { createPerformanceStats } from "../../shared/performanceStats.js";
 import { restoreControlsPopover } from "./controlsPreference.js";
-import { showFileMeta } from "./fileMeta.js";
-import { createLoadingProgress } from "./loadingPanel.js";
-import { createPerformanceStats } from "./performanceStats.js";
+import { createExampleCameraModeSelector } from "./exampleCameraMode.js";
 
 const markup = `
     <main id="viewport"></main>

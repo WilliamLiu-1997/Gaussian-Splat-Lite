@@ -28,12 +28,14 @@ function restoreSidebar() {
 for (const { id, title, thumbnail } of examples) {
   const link = document.createElement("a");
   link.href = `#${id}`;
+  link.draggable = false;
   link.title = title;
   link.setAttribute("aria-label", title);
   if (thumbnail) {
     const image = document.createElement("img");
     image.src = thumbnail;
     image.alt = "";
+    image.draggable = false;
     link.append(image);
   }
   const label = document.createElement("span");

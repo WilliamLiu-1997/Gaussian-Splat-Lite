@@ -3,9 +3,9 @@ import { PerspectiveCamera, Scene } from "three";
 import { screenUV, uniform } from "three/tsl";
 import { RenderPipeline } from "three/webgpu";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { mountExampleShell } from "../../shared/exampleShell.js";
 import { flySpeedForBounds } from "../../shared/frameBounds.js";
-import { junkShop as file } from "../../shared/models.js";
+import { mountExampleShell } from "../shared/exampleShell.js";
+import { junkShop as file } from "../shared/models.js";
 
 const SETTLE_FRAMES = 128;
 

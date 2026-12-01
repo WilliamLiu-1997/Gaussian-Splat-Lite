@@ -1,10 +1,10 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
-import { bindBackendSelect } from "../../shared/backendSelect.js";
-import { replaceRenderer } from "../../shared/exampleRenderer.js";
-import { mountExampleShell } from "../../shared/exampleShell.js";
 import { flySpeedForBounds } from "../../shared/frameBounds.js";
-import { bindPerformanceMode } from "../../shared/performanceMode.js";
+import { bindBackendSelect } from "../shared/backendSelect.js";
+import { mountExampleShell } from "../shared/exampleShell.js";
+import { bindPerformanceMode } from "../shared/performanceMode.js";
+import { replaceRenderer } from "../shared/replaceRenderer.js";
 import { SplatReveal } from "./SplatReveal.js";
 import { junkShopReveal as preset } from "./junkShopReveal.js";
 

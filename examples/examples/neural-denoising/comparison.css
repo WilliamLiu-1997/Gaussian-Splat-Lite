@@ -1,4 +1,4 @@
-@import "../../shared/exampleLayout.css";
+@import "../shared/exampleLayout.css";
 
 .comparison {
   --split: 50%;

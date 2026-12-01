@@ -1,5 +1,5 @@
 import { SogStreamScheduler } from "gaussian-splat-lite";
-import { mountJasStream } from "../../shared/globe/jasStream.js";
+import { mountJasStream } from "../shared/globe/jasStream.js";
 
 mountJasStream(
   "Streaming SOG",

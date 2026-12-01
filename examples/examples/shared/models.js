@@ -4,7 +4,7 @@ import { SplatFileType } from "gaussian-splat-lite";
 export const junkShop = {
   name: "JunkShop-SH3.sog",
   size: 16245327,
-  url: new URL("../JunkShop-SH3.sog", import.meta.url).href,
+  url: new URL("./JunkShop-SH3.sog", import.meta.url).href,
   fileType: SplatFileType.SOG,
   rotationX: Math.PI,
 };

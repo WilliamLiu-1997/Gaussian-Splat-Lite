@@ -1,9 +1,9 @@
-@import "../theme.css";
+@import "../../theme.css";
 @import "./exampleChrome.css";
-@import "./toolbarControls.css";
-@import "./renderOptions.css";
-@import "./viewerInspector.css";
-@import "./loadingPanel.css";
+@import "../../shared/toolbarControls.css";
+@import "../../shared/renderOptions.css";
+@import "../../shared/viewerInspector.css";
+@import "../../shared/loadingPanel.css";
 
 * {
   box-sizing: border-box;

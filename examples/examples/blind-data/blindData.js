@@ -1,11 +1,11 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
-import { bindBackendSelect } from "../../shared/backendSelect.js";
-import { replaceRenderer } from "../../shared/exampleRenderer.js";
-import { mountExampleShell } from "../../shared/exampleShell.js";
 import { frameBounds } from "../../shared/frameBounds.js";
-import { junkShop as file } from "../../shared/models.js";
-import { bindPerformanceMode } from "../../shared/performanceMode.js";
+import { bindBackendSelect } from "../shared/backendSelect.js";
+import { mountExampleShell } from "../shared/exampleShell.js";
+import { junkShop as file } from "../shared/models.js";
+import { bindPerformanceMode } from "../shared/performanceMode.js";
+import { replaceRenderer } from "../shared/replaceRenderer.js";
 import { createBlindObjectColors } from "./blindObjectColors.js";
 import { createObjectInspection } from "./objectInspection.js";
 

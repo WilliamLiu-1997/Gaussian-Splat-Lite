@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { junkShop } from "../../shared/models.js";
+import { junkShop } from "../shared/models.js";
 
 /**
  * What the Reveal example tunes for one scene. `center` and `range` are in

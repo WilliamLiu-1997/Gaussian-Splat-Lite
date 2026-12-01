@@ -1,11 +1,11 @@
 import { createCameraHelp } from "../../shared/cameraHelp.js";
-import {
-  controlsExpanded,
-  rememberControlsExpanded,
-} from "../../shared/controlsPreference.js";
 import { showFileMeta } from "../../shared/fileMeta.js";
 import { createLoadingProgress } from "../../shared/loadingPanel.js";
 import { createPerformanceStats } from "../../shared/performanceStats.js";
+import {
+  controlsExpanded,
+  rememberControlsExpanded,
+} from "../shared/controlsPreference.js";
 
 export function createExampleUI({
   document = globalThis.document,

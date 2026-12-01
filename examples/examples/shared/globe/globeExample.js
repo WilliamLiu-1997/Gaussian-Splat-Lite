@@ -7,7 +7,7 @@ import {
   Sphere,
   Vector3,
 } from "three";
-import { createRenderer } from "../exampleRenderer.js";
+import { createRenderer } from "../../../shared/exampleRenderer.js";
 import { mountExampleShell } from "../exampleShell.js";
 import { bindPerformanceMode } from "../performanceMode.js";
 import { createGlobe } from "./globe.js";

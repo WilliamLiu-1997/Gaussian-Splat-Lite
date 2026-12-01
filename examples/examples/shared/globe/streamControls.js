@@ -1,10 +1,10 @@
-import { createRenderOptionsPanel } from "../renderOptionsPanel.js";
+import { createRenderOptionsPanel } from "../../../shared/renderOptionsPanel.js";
 import {
   chunkLodOptions,
   radCacheOptions,
   splatBudgetModeOption,
   splatBudgetOption,
-} from "../streamOptions.js";
+} from "../../../shared/streamOptions.js";
 
 export function createStreamControls(isRad, resetButton, onChange) {
   const options = [

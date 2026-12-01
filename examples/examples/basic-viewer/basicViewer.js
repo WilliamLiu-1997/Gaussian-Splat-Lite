@@ -1,14 +1,14 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
-import { createExampleCameraModeSelector } from "../../shared/cameraMode.js";
 import {
   createRenderer,
   getStorageLimits,
 } from "../../shared/exampleRenderer.js";
 import { frameBounds } from "../../shared/frameBounds.js";
-import { junkShop as file } from "../../shared/models.js";
 import { createViewerDenoise } from "../../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../../shared/viewerHalfFloat.js";
+import { createExampleCameraModeSelector } from "../shared/exampleCameraMode.js";
+import { junkShop as file } from "../shared/models.js";
 import { createExampleUI } from "./exampleUI.js";
 import { renderOptionGroups } from "./renderOptions.js";
 import { createRenderOptionsPanel } from "./renderOptionsPanel.js";

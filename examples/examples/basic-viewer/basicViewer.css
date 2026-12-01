@@ -1,5 +1,5 @@
 @import "../../theme.css";
-@import "../../shared/exampleChrome.css";
+@import "../shared/exampleChrome.css";
 @import "../../shared/toolbarControls.css";
 @import "../../shared/renderOptions.css";
 @import "../../shared/viewerInspector.css";

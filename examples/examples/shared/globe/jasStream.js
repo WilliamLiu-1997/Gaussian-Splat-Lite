@@ -1,6 +1,6 @@
 import { RadStreamScheduler } from "gaussian-splat-lite";
 import { LoadingManager, Matrix4, Sphere, Vector3 } from "three";
-import { formatStreamStats } from "../fileMeta.js";
+import { formatStreamStats } from "../../../shared/fileMeta.js";
 import { mountGlobeExample } from "./globeExample.js";
 import { createStreamControls } from "./streamControls.js";
 

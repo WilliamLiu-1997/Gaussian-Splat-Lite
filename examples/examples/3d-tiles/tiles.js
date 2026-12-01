@@ -1,4 +1,4 @@
-import { mountGlobeExample } from "../../shared/globe/globeExample.js";
+import { mountGlobeExample } from "../shared/globe/globeExample.js";
 import { createTileStatus } from "./tileStatus.js";
 import { createTileset } from "./tileset.js";
 

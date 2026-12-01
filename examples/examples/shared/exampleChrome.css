@@ -1,6 +1,6 @@
-@import "./viewerChrome.css";
-@import "./cameraMode.css";
-@import "./cameraHelp.css";
+@import "../../shared/viewerChrome.css";
+@import "../../shared/cameraMode.css";
+@import "../../shared/cameraHelp.css";
 
 :root {
   --example-inset: clamp(0.5rem, 1vw, 0.75rem);
