@@ -460,15 +460,7 @@ bool applySdfEdits(
 
 uint readSourceIndex(uint index) {
     if (sourceIndexMode == 0u) return index;
-    if (sourceIndexMode == 3u) {
-        uint word = 64u + (index >> 1u);
-        uint pair = texelFetch(sourceIndices, splatTexCoord(int(word >> 2u)), 0)[word & 3u];
-        uint first = pair & 0x7ffffu;
-        uint gap = pair >> 19u;
-        uint lane = index & 1u;
-        if (lane == 0u || gap != 0u) return first + lane * gap;
-        index = first >> 13u;
-    } else if (sourceIndexMode == 2u) {
+    if (sourceIndexMode == 2u) {
         uvec2 block = texelFetch(sourceIndices, splatTexCoord(int(index >> 6u)), 0).xy;
         uint lane = index & 63u;
         if (block.y == 0u) return block.x + lane;

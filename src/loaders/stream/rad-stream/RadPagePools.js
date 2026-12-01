@@ -411,11 +411,7 @@ export class RadPagePools {
     this.pools.add({
       storage,
       residentBytes: radPoolBytes(
-        radPageCosts(
-          storage.numSh,
-          storage.indexedSh,
-          this.scheduler.uploads.keepSortCenters === true,
-        ),
+        radPageCosts(storage.numSh, storage.indexedSh),
       ),
       slots: new Array(RAD_POOL_PAGE_COUNT).fill(undefined),
       views: new Map(),

@@ -612,20 +612,9 @@ export function createGenerateProgram({
       }).Else(() => {
         sourceIndex.assign(readIndex(block.y.add(lane)));
       });
-    })
-      .ElseIf(sourceIndexMode.equal(3), () => {
-        const pair = readIndex(N.uint(index).shiftRight(1).add(64)).toVar();
-        const first = pair.bitAnd(0x7ffff).toVar();
-        const gap = pair.shiftRight(19).toVar();
-        const lane = N.uint(index).bitAnd(1);
-        sourceIndex.assign(first.add(lane.mul(gap)));
-        N.If(lane.equal(1).and(gap.equal(0)), () => {
-          sourceIndex.assign(readIndex(first.shiftRight(13)));
-        });
-      })
-      .ElseIf(sourceIndexMode.equal(1), () => {
-        sourceIndex.assign(readIndex(index));
-      });
+    }).ElseIf(sourceIndexMode.equal(1), () => {
+      sourceIndex.assign(readIndex(index));
+    });
     return sourceIndex;
   };
 

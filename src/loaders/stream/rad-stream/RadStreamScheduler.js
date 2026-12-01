@@ -57,7 +57,6 @@ export class RadStreamScheduler {
     this.nextSourceId = 0;
     this.sourceRevision = 0;
     this.pageBudget = 0;
-    this.budgetIncludesSortCenters = false;
     this.rootPages = new Set();
     this.disposed = false;
     this.shown = true;
@@ -333,6 +332,7 @@ export class RadStreamScheduler {
       const codeCount = metadata.header.meta.shCodeCount ?? 0;
       input.indexedSh = input.numSh > 0 && codeCount > 0;
       input.storageSh = input.indexedSh ? 4 + input.numSh : input.numSh;
+      input.costs = radPageCosts(input.numSh, input.indexedSh);
       if (metadata.header.meta.count) {
         this.rootPages.add(this.page(id, 0));
       }
@@ -395,13 +395,7 @@ export class RadStreamScheduler {
     let cpu = Number.POSITIVE_INFINITY;
     let gpu = Number.POSITIVE_INFINITY;
     for (const input of this.inputs.values()) {
-      if (!input.metadata) continue;
-      input.costs = radPageCosts(
-        input.numSh,
-        input.indexedSh,
-        this.uploads.keepSortCenters === true,
-      );
-      if (!input.metadata.header.meta.count) continue;
+      if (!input.metadata?.header.meta.count) continue;
       pages += input.metadata.header.meta.chunks.length;
       cpu = Math.min(cpu, input.costs.cpu);
       gpu = Math.min(gpu, input.costs.gpu);
@@ -442,21 +436,6 @@ export class RadStreamScheduler {
     const now = performance.now();
     for (const batch of this.pools.views())
       batch.layers.mask = this.group.layers.mask;
-    // addSource() can finish before the first render identifies the backend.
-    if (
-      !this.refinementStopped &&
-      this.uploads.keepSortCenters &&
-      !this.budgetIncludesSortCenters
-    ) {
-      this.budgetIncludesSortCenters = true;
-      this.updatePageBudget();
-      try {
-        this.checkRootBudget();
-      } catch (error) {
-        this.stopRefinement(error);
-      }
-      this.revision++;
-    }
     if (this.refinementStopped) {
       let changed = this.updateFade(now);
       changed = this.pools.releaseUnused(now, true) || changed;

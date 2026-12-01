@@ -5,13 +5,14 @@ import {
 } from "../../../data/defines.js";
 import { getSplatTextureBytes } from "../../../data/splatData.js";
 /** Conservative page reservations at the storage SH degree. */
-export function radPageCosts(numSh, indexedSh = false, keepSortCenters = true) {
+export function radPageCosts(numSh, indexedSh = false) {
   const splatBytes = getSplatTextureBytes(1, numSh, indexedSh);
   const boundsBlocks = RAD_PAGE_SIZE / SPLAT_BOUNDS_BLOCK_SIZE;
   const gpu = RAD_PAGE_SIZE * (splatBytes + 4 + 0.25) + 16;
   // Allow for padded indices and overlapping selections.
   const cpuHeadroom = RAD_PAGE_SIZE * 4;
-  // Decoding produces XYZ and its immutable snapshot on both backends.
+  // XYZ and its immutable snapshot. Reserved on every backend, like the
+  // sort indices below, so the page budget does not depend on the renderer.
   const centerBytes = RAD_PAGE_SIZE * 24;
   return {
     gpu,
@@ -21,7 +22,8 @@ export function radPageCosts(numSh, indexedSh = false, keepSortCenters = true) {
       boundsBlocks * 72 +
       2 * (48 + 4) +
       cpuHeadroom +
-      (keepSortCenters ? centerBytes + RAD_PAGE_SIZE * 8 : 0),
+      centerBytes +
+      RAD_PAGE_SIZE * 8,
     pending:
       RAD_PAGE_SIZE * (splatBytes + 34) + boundsBlocks * 80 + centerBytes,
   };

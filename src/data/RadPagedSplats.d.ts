@@ -32,9 +32,9 @@ type RadPreparedCut = {
   pages: [slot: number, selectedCount: number][];
   /** Pool slots whose selected records differ from the preceding displayed cut. */
   changedPages: number;
+  /** Selected storage indices, ascending; shared with `sortIndices.values`. */
+  indices: Uint32Array;
   sortIndices?: RadSortIndices;
-  count: number;
-  packedIndices: Uint32Array;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
 };
@@ -109,7 +109,6 @@ export declare class RadPageView extends IndexedSplats {
     palette?: ShPalette,
     resolveView?: (index: number) => RadPageView | undefined,
   );
-  protected getSourceIndex(index: number): number;
   protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,

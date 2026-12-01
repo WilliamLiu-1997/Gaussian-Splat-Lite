@@ -50,7 +50,7 @@ export declare abstract class IndexedSplats extends Splats {
   readonly indexedSh: boolean;
   readonly numSh: 0 | 1 | 2 | 3 | 4;
   protected readonly opacities: SplatOpacityTable;
-  protected indexMode: 1 | 2 | 3;
+  protected indexMode: 1 | 2;
   protected getSourceIndex(index: number): number;
   private getFileIndexFromSlot;
   protected sourceIndices: Uint32Array<ArrayBuffer>;

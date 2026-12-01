@@ -47,7 +47,6 @@ export declare class RadStreamScheduler {
   private nextSourceId;
   private sourceRevision;
   private pageBudget;
-  private budgetIncludesSortCenters;
   private rootPages;
   private disposed;
   private shown;

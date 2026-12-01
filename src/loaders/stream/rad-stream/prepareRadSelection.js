@@ -2,7 +2,6 @@ import {
   RAD_PAGE_SIZE,
   SPLAT_BOUNDS_BLOCK_SIZE,
 } from "../../../data/defines.js";
-import { packRadIndices, radIndexWordCount } from "../../../data/radIndices.js";
 import { resetSplatBounds, unionSplatBounds } from "../../../data/splatData.js";
 /** Index and fade arrays of cuts sent for preparation. */
 export function selectionIndexBytes(sources = []) {
@@ -27,11 +26,9 @@ export function preparationRequestBytes(sources, pools, cutsPerInput) {
     bytes +=
       pool.opacityBlocks.byteLength +
       pool.opacityBlocks.length * 2 + // One selection bit per source.
+      (pool.opacityBlocks.length * 16) / SPLAT_BOUNDS_BLOCK_SIZE + // One flag byte per bounds block.
       pool.pageCount * 9 + // Current/final page counts and dirty flags.
-      (count * (pool.sortIndices ? 8 : 4) +
-        4 * (Math.ceil(count / 2) + inputs * radIndexWordCount(1)) +
-        inputs * 48) *
-        cutsPerInput; // Indices and bounds per cut.
+      (count * (pool.sortIndices ? 8 : 4) + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
   }
   return bytes;
 }
@@ -79,8 +76,8 @@ function packCut(cut, indices, sortIndices) {
   return {
     pages: cut.pages,
     changedPages: cut.changedPages,
-    count: indices.length,
-    packedIndices: packRadIndices(indices),
+    indices,
+    // The display sort worker takes the same array after the view copies it.
     sortIndices: sortIndices
       ? { values: indices, snapshot: new Blob([indices]) }
       : undefined,
