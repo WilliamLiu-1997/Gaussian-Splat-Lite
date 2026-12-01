@@ -260,12 +260,13 @@ button {
 }
 
 .empty-state {
-  grid-area: 1 / 1;
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 15;
   width: min(32rem, calc(100vw - 2rem));
-  /* Scroll inside the stage when a short viewport cannot fit the panel. */
-  max-height: 100%;
+  height: fit-content;
+  max-height: calc(100% - 2rem);
+  margin: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #4f5662 transparent;
