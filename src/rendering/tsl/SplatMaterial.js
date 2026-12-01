@@ -280,22 +280,13 @@ export function createSplatNodeMaterial({
       .toVar();
     const splatIndex = N.uint(0xffffffff).toVar();
     // Every view, including both WebXR eyes, draws the one shared order.
-    const loadOrdered = () => {
+    N.If(index.lessThan(uniformBinding(uniforms, "splatCount", "uint")), () => {
       const texel = index.shiftRight(2);
       const coord = N.ivec2(
         texel.mod(ORDERING_TEXTURE_WIDTH),
         texel.div(N.uint(ORDERING_TEXTURE_WIDTH)),
       );
       splatIndex.assign(load2D(orderingNode, coord).element(index.bitAnd(3)));
-    };
-    N.If(index.lessThan(uniformBinding(uniforms, "splatCount", "uint")), () => {
-      if (!stochastic) {
-        loadOrdered();
-        return;
-      }
-      // Unsorted stochastic draws use source indices directly.
-      splatIndex.assign(index);
-      N.If(uniformBinding(uniforms, "stochasticOrdering", "bool"), loadOrdered);
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
       const texCoord = splatTexCoord(splatIndex);
@@ -316,6 +307,7 @@ export function createSplatNodeMaterial({
           modify(
             source,
             useSeed ? loadArray(accumulator.seeds, texCoord).r : N.uint(0),
+            splatIndex,
           );
         });
       }

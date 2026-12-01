@@ -131,6 +131,10 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
     resetViewButton: find("#reset-view"),
     stats: createPerformanceStats(document),
     showLoading(file) {
+      loading.hidden = backdrop.hidden = false;
+      retry.hidden = true;
+      find("#loading-progress").hidden = false;
+      find("#reset-view").hidden = true;
       progress.setName(file.name);
       progress.update(0, file.size, "download");
     },

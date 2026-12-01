@@ -21,11 +21,15 @@ export type RadSelectionRange = {
 };
 export type RadSelectionSnapshot = {
   pageCount: number;
+  sortIndices: boolean;
   /** Sixteen two-bit RAD group IDs per word, in source storage order. */
   opacityBlocks: Uint32Array;
   ranges: RadSelectionRange[];
 };
 type RadPreparedCut = {
+  /** Pool slots whose selected records differ from the preceding displayed cut. */
+  changedPages: number;
+  sortIndices?: Blob;
   indices: Uint32Array;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
@@ -87,6 +91,9 @@ export declare class RadPagedSplats extends IndexedSplats {
  */
 export declare class RadPageView extends IndexedSplats {
   private finalCut?;
+  private sortIndices?: Blob;
+  protected getSortIndices(start: number, count: number): Blob;
+  private discardSortIndices;
   private readonly resolveView?;
   private readSplat;
   constructor(
@@ -101,7 +108,7 @@ export declare class RadPageView extends IndexedSplats {
   /** Keep record indices and bounds on the same cut. */
   private commitCut;
   /** Internal commit of worker-prepared data; the caller gives up the arrays. */
-  commitSelection(cut: RadPreparedViewCut): void;
+  commitSelection(cut: RadPreparedViewCut): boolean;
   /** The worker already removed outgoing records from the final cut. */
   finishFade(): boolean;
   getByteLength(): number;

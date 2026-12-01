@@ -36,14 +36,13 @@ function createRadOutput(numSplats, hasLod) {
     numSplats: 0,
     splat0: new Uint32Array(capacity * 4),
     splat1: new Uint32Array(capacity * 4),
-    sortCenters: new Float32Array(numSplats * 3),
     sourceIds: hasLod ? new Uint32Array(numSplats) : undefined,
   };
 }
 /** Copy one chunk without retaining its arrays across reads. */
 function copyRadChunk(result, chunk, offset) {
   let output = offset;
-  const { sortCenters: centers, childCount } = chunk;
+  const { childCount } = chunk;
   for (const key of TEXTURE_KEYS) {
     const source = chunk[key];
     if (!source?.length) continue;
@@ -66,18 +65,11 @@ function copyRadChunk(result, chunk, offset) {
     if (result.sourceIds)
       for (let i = 0; i < chunk.numSplats; i++)
         result.sourceIds[output + i] = chunk.base + i;
-    result.sortCenters.set(
-      centers.subarray(0, chunk.numSplats * 3),
-      output * 3,
-    );
     return output + chunk.numSplats;
   }
   for (let i = 0; i < chunk.numSplats; i++) {
     if (childCount[i]) continue;
     if (result.sourceIds) result.sourceIds[output] = chunk.base + i;
-    result.sortCenters[output * 3] = centers[i * 3];
-    result.sortCenters[output * 3 + 1] = centers[i * 3 + 1];
-    result.sortCenters[output * 3 + 2] = centers[i * 3 + 2];
     output++;
   }
   return output;
@@ -92,8 +84,6 @@ function trimRadOutput(result, numSplats) {
     if (array && array.length !== capacity * stride)
       result[key] = array.slice(0, capacity * stride);
   }
-  if (result.sortCenters.length !== numSplats * 3)
-    result.sortCenters = result.sortCenters.slice(0, numSplats * 3);
   if (result.sourceIds && result.sourceIds.length !== numSplats)
     result.sourceIds = result.sourceIds.slice(0, numSplats);
   return result;

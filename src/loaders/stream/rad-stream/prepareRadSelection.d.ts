@@ -9,7 +9,9 @@ export type RadSelectionChunk = Pick<
   "sourceToStorage" | "boundsBlocks"
 >;
 export type RadSelectionPreparation = {
-  selection: RadStreamSelection;
+  selectionId: number;
+  touchedChunks: Uint32Array;
+  hasSelectedSplats: boolean;
   fade: boolean;
   pools: RadPreparedSelection[];
 };
@@ -23,6 +25,11 @@ export declare function preparationRequestBytes(
   pools: readonly RadSelectionSnapshot[],
   cutsPerInput: number,
 ): number;
+export declare function radSelectionResult(
+  selection: RadStreamSelection,
+  pools?: RadPreparedSelection[],
+  fade?: boolean,
+): RadSelectionPreparation;
 /** The scheduler snapshots and pins resident pages before dispatching this work. */
 export declare function prepareRadSelection(
   request: {

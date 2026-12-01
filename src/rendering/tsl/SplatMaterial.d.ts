@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { Node } from "three/webgpu";
 import type { NodeMaterial, TextureNode } from "three/webgpu";
-import type { SplatModifierStack } from "../SplatModifierStack.js";
+import type { ModifierBinding } from "../SplatModifier.js";
 import type { Uniforms } from "../uniforms.js";
 export type ProjectedVertexData = {
   clipPosition: Node<"vec4">;
@@ -32,7 +32,7 @@ export declare function createSplatNodeMaterial({
 }: {
   uniforms: Uniforms;
   /** CPU ordering for drawing from accumulator textures. */
-  modifier?: SplatModifierStack | null;
+  modifier?: ModifierBinding | null;
   orderingNode?: TextureNode<"uvec4">;
   /** Replaces accumulator projection, e.g. with a GPU projection cache. */
   vertexData?: (

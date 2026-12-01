@@ -29,14 +29,7 @@ export async function createRenderer(
   scene,
   camera,
   onDirty,
-  {
-    alpha,
-    requiredLimits,
-    onFirstFrameComplete = onDirty,
-    beforeDraw,
-    onResize,
-    maxPixelRatio = 2,
-  } = {},
+  { alpha, requiredLimits, beforeDraw, onResize, maxPixelRatio = 2 } = {},
 ) {
   const options = {
     alpha,
@@ -73,7 +66,7 @@ export async function createRenderer(
       damping: 0.1,
     });
     overlay.add(controls.indicator);
-    frameGate = createFrameGate(renderer, onFirstFrameComplete);
+    frameGate = createFrameGate(renderer, onDirty);
   } catch (error) {
     controls?.dispose();
     splats?.dispose();
@@ -101,7 +94,6 @@ export async function createRenderer(
   }
 
   return {
-    frameGate,
     backend: activeBackend,
     renderer,
     splats,
@@ -169,6 +161,8 @@ export async function createRenderer(
       }
     },
     dispose() {
+      this.denoiser?.dispose();
+      this.halfFloat?.dispose();
       splats.removeFromParent();
       renderer.domElement.remove();
       renderer.setAnimationLoop(null);

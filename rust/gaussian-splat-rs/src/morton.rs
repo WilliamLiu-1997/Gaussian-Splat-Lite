@@ -1,10 +1,10 @@
-use js_sys::{Array, Float32Array, Function, Uint32Array};
-
 use crate::bounds::SplatBounds;
+use gaussian_splat_lib::splat_encode::decode_splat_center;
+use js_sys::{Array, Float32Array, Function, Uint32Array};
+use wasm_bindgen::prelude::*;
 
 // Keep in sync with SPLAT_BOUNDS_BLOCK_SIZE in data/defines.js.
 const BOUNDS_BLOCK_SIZE: usize = 256;
-use wasm_bindgen::prelude::*;
 
 const fn interleave(value: u32) -> u32 {
     let mut bits = value & 0x3ff;
@@ -156,12 +156,20 @@ fn report_progress(progress: Option<&Function>, loaded: f64, total: f64) -> Resu
     Ok(())
 }
 
+fn sort_center(record: &[u32], attributes: &[u32]) -> [f32; 3] {
+    if attributes[1] >> 16 == 0xfc00 && attributes[2] == 0xfc00fc00 {
+        [f32::NAN; 3]
+    } else {
+        decode_splat_center(record)
+    }
+}
+
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)] // Flat arguments match the WASM/caller interface.
 pub fn morton_reorder(
     count: u32,
     arrays: Array,
-    sort_centers: Option<Uint32Array>,
+    sort_centers: Float32Array,
     storage_order: Option<Uint32Array>,
     center_only_bounds: Float32Array,
     bounds: Float32Array,
@@ -201,9 +209,7 @@ pub fn morton_reorder(
     }
     if arrays.len() < 2
         || arrays.iter().any(|array| array.length() < words)
-        || sort_centers
-            .as_ref()
-            .is_some_and(|array| array.length() < count * 3)
+        || sort_centers.length() != count * 3
         || scalar_arrays.iter().any(|array| array.length() < count)
         || input_to_storage
             .as_ref()
@@ -220,12 +226,8 @@ pub fn morton_reorder(
     // Work units count sorting passes, attribute/bounds passes, and output copies.
     // Recursive cell refinement occupies the seventh sorting pass.
     let work_count = count.max(1) as f64;
-    let total = (7
-        + arrays.len()
-        + usize::from(sort_centers.is_some())
-        + usize::from(storage_order.is_some())
-        + scalar_arrays.len()
-        + 1) as f64
+    let total = (7 + arrays.len() + usize::from(storage_order.is_some()) + scalar_arrays.len() + 1)
+        as f64
         * work_count;
     let progress = progress.as_ref();
     report_progress(progress, 0.0, total)?;
@@ -262,6 +264,7 @@ pub fn morton_reorder(
         if index == 1 {
             // Scratch still holds sorted centers. Build spatial bounds while
             // replacing them with the matching attributes for every load path.
+            let mut xyz = [0.0; BOUNDS_BLOCK_SIZE * 3];
             let mut block_bounds = vec![0.0; block_count * 6];
             let mut output = bounds_blocks.as_ref().map(|_| vec![0.0; block_count * 12]);
             for (block_index, (centers, indices)) in scratch
@@ -272,15 +275,23 @@ pub fn morton_reorder(
                 let mut center_min = [f64::INFINITY; 3];
                 let mut center_max = [f64::NEG_INFINITY; 3];
                 let mut local = SplatBounds::new();
-                for (record, &source_index) in centers.chunks_exact_mut(4).zip(indices) {
+                for (i, (record, &source_index)) in
+                    centers.chunks_exact_mut(4).zip(indices).enumerate()
+                {
                     let offset = source_index as usize * 4;
                     let attributes = &source[offset..offset + 4];
                     local.include(record, attributes);
+                    xyz[i * 3..i * 3 + 3].copy_from_slice(&sort_center(record, attributes));
                     if output.is_some() {
                         include_center(&mut center_min, &mut center_max, position(record, 0));
                     }
                     record.copy_from_slice(attributes);
                 }
+                let start = (block_index * BOUNDS_BLOCK_SIZE * 3) as u32;
+                let values = indices.len() * 3;
+                sort_centers
+                    .subarray(start, start + values as u32)
+                    .copy_from(&xyz[..values]);
                 block_bounds[block_index * 6..block_index * 6 + 6].copy_from_slice(&local.values);
                 full_bounds.union(&local.values);
                 if let Some(output) = &mut output {
@@ -310,15 +321,6 @@ pub fn morton_reorder(
         report_progress(progress, completed, total)?;
     }
     bounds.copy_from(&full_bounds.values);
-    if let Some(centers) = sort_centers {
-        let size = count as usize * 3;
-        let centers = centers.subarray(0, count * 3);
-        centers.copy_to(&mut source[..size]);
-        permute::<3>(&source, &mut scratch, &order);
-        centers.copy_from(&scratch[..size]);
-        completed += work_count;
-        report_progress(progress, completed, total)?;
-    }
     for labels in scalar_arrays {
         let size = count as usize;
         let labels = labels.subarray(0, count);

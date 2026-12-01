@@ -326,24 +326,11 @@ export class ProjectedSplats {
     // cache load, including the unused tail of the final instance.
     N.If(i.lessThan(count), () => {
       // Every eye draws the one shared order of compact slots.
-      const cacheIndex = i.toVar();
-      const loadOrdered = () => {
-        cacheIndex.assign(
-          N.storage(this.sorter.ordering, "uint")
-            .onObjectUpdate(() => this.sorter.ordering)
-            .toReadOnly()
-            .element(i),
-        );
-      };
-      if (stochastic) {
-        // Unsorted stochastic draws read compacted slots directly.
-        N.If(
-          uniformBinding(this.uniforms, "stochasticOrdering", "bool"),
-          loadOrdered,
-        );
-      } else {
-        loadOrdered();
-      }
+      const cacheIndex = N.storage(this.sorter.ordering, "uint")
+        .onObjectUpdate(() => this.sorter.ordering)
+        .toReadOnly()
+        .element(i)
+        .toVar();
       stochasticSeed?.assign(
         bindBuffer(this.seeds).toReadOnly().element(cacheIndex),
       );
@@ -428,16 +415,9 @@ export class ProjectedSplats {
       this.seeds.value,
       stochastic ? this.capacity : 1,
     );
-    // Unsorted stochastic draws need no keys or sort.
-    const sortMode = !stochastic
-      ? fastSort
-        ? "fast"
-        : "full"
-      : uniforms.stochasticOrdering.value
-        ? "front"
-        : null;
-    if (sortMode) this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
-    this.state.sortRadial.value = radial;
+    const sortMode = stochastic ? "front" : fastSort ? "fast" : "full";
+    this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
+    this.state.sortRadial.value = !stochastic && radial;
     // Denoising exposes its unjittered projection during scene capture. Project and
     // sort without the jitter so a still view reuses the compute results;
     // drawing applies the jitter as an NDC translation.
@@ -465,9 +445,8 @@ export class ProjectedSplats {
     inputs[length++] = accumulator.viewOrigin.z;
     inputs[length++] = cameras.length;
     inputs[length++] = geometry.index.count;
-    inputs[length++] = stochastic;
     // Each mode keys only the sort options it reads.
-    inputs[length++] = !stochastic && radial;
+    inputs[length++] = this.state.sortRadial.value;
     inputs[length++] = sortMode;
     inputs[length++] = uniforms.maxStdDev.value;
     inputs[length++] = uniforms.minPixelRadius.value;
@@ -480,6 +459,9 @@ export class ProjectedSplats {
     inputs[length++] = this.renderModifierStack?.version;
     for (const { node } of accumulator.mapping) {
       inputs[length++] = node.layers.mask;
+      inputs[length++] = node.meshModifierStack;
+      if (node.meshModifierStack)
+        inputs[length++] = node.meshModifierStack.version;
     }
     for (const view of cameras) {
       for (const value of view.matrixWorld.elements) inputs[length++] = value;
@@ -545,8 +527,8 @@ export class ProjectedSplats {
     );
   }
   /**
-   * Generates, projects, compacts and sorts the meshes any view draws. Sorted
-   * modes also visit hidden meshes, which only mark their keys absent.
+   * Generates, projects, compacts and sorts the meshes any view draws.
+   * Hidden meshes mark their keys absent.
    */
   dispatch(slots, views, accumulator, sortMode) {
     const pending = [this.resetCount];
@@ -554,8 +536,6 @@ export class ProjectedSplats {
     let slotCount = 0;
     for (const { node, base, count, matrixWorld } of accumulator.mapping) {
       const drawn = views.some((view) => view.layers.test(node.layers));
-      // Sorting reads a key for every mapped Splat, including hidden meshes.
-      if (!drawn && !sortMode) continue;
       // A slot's uniforms can only be changed after its preceding batch has
       // been submitted. Keep the last batch open for draw arguments and sorting.
       if (slotCount === slots.length) {
@@ -598,8 +578,7 @@ export class ProjectedSplats {
       pending.push(slot.node);
     }
     pending.push(this.finish);
-    if (sortMode)
-      pending.push(...this.sorter.prepare(accumulator.numSplats, sortMode));
+    pending.push(...this.sorter.prepare(accumulator.numSplats, sortMode));
     this.renderer.compute(pending);
     this.clearModifierSlots(used);
   }

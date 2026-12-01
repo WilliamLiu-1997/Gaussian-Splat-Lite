@@ -81,6 +81,10 @@ export declare class SplatMesh extends THREE.Object3D {
   forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
   /** @internal Ordered shader bindings. */
   readonly meshModifierStack: SplatModifierStack | null;
+  /** @internal Stable seed mixed with the physical source index. */
+  readonly stochasticSeedBase: number;
+  /** @internal Detect stack changes made while a mesh was outside the scene. */
+  static readonly modifierRevision: number;
   /** A copy of this mesh's modifiers, in the order they run. */
   readonly meshModifiers: SplatModifier[];
   private meshModifierChanged;

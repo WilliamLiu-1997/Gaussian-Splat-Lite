@@ -46,7 +46,6 @@ export declare const SPLAT_BOUNDS_BLOCK_SIZE = 256;
 export type SplatResult = {
   numSplats: number;
   splatArrays: [Uint32Array, Uint32Array];
-  sortCenters?: Float32Array;
   /** Original file indices of retained RAD leaves, in decoded order. */
   fileIndices?: Uint32Array;
   /** Morton storage slot to decoded input index. */
@@ -62,6 +61,8 @@ export type SplatResult = {
 };
 /** Spatially reordered records with cached local bounds. */
 export type ReorderedSplatResult = SplatResult & {
+  /** Immutable Morton-ordered XYZ snapshot prepared by the loader worker. */
+  sortCenterBlob: Blob;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;
   centerOnlyBoundingBox: Float32Array;

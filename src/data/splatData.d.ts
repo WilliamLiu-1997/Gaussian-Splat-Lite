@@ -36,7 +36,7 @@ export declare function getSplatTextureBytes(
 /** Retained CPU arrays, including sort centers and extra attribute buffers. */
 export declare function getSplatByteLength(data: {
   splatArrays: readonly Uint32Array[];
-  sortCenters?: Float32Array;
+  sortCenterBlob?: Blob;
   fileIndices?: Uint32Array;
   storageOrder?: Uint32Array;
   inputToStorage?: Uint32Array;

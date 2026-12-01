@@ -780,7 +780,7 @@ export class ChunkStreamScheduler {
         range,
         chunk,
         bytes:
-          bytes + range.count * (2 + (source.info.blindTextureCount ?? 0)) * 4,
+          bytes + range.count * (5 + (source.info.blindTextureCount ?? 0)) * 4,
       };
       region.pending = pending;
       const batch = batches.get(chunk) ?? { source, regions: [] };

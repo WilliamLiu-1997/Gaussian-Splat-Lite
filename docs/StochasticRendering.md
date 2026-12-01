@@ -14,13 +14,7 @@ With an existing [GaussianSplatRenderer](GaussianSplatRenderer.md):
 splatRenderer.stochastic = true;
 ```
 
-Splats are sorted from front to back by default. To skip this sorting:
-
-```js
-splatRenderer.stochasticSort = false;
-```
-
-Both can be changed at any time. While stochastic rendering is active, Splats are drawn without blending and with depth testing and depth writing on. Your `transparent`, `depthTest`, and `depthWrite` settings apply again when you return to sorted rendering.
+Stochastic rendering draws Splats from front to back without blending and with depth testing and depth writing on. Your `transparent`, `depthTest`, and `depthWrite` settings apply again when you return to sorted rendering.
 
 ## Smooth the noise
 

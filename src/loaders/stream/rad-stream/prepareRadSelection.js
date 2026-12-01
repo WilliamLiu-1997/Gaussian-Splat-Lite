@@ -27,25 +27,32 @@ export function preparationRequestBytes(sources, pools, cutsPerInput) {
       pool.opacityBlocks.byteLength +
       pool.opacityBlocks.length * 2 + // One selection bit per source.
       pool.pageCount * 9 + // Current/final page counts and dirty flags.
-      (count * 4 + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
+      (count * (pool.sortIndices ? 8 : 4) + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
   }
   return bytes;
+}
+export function radSelectionResult(selection, pools = [], fade = false) {
+  return {
+    selectionId: selection.selectionId,
+    touchedChunks: selection.touchedChunks,
+    hasSelectedSplats: selection.sources.some((cut) => cut.indices.length > 0),
+    pools,
+    fade,
+  };
 }
 /** The scheduler snapshots and pins resident pages before dispatching this work. */
 export function prepareRadSelection({ selection, pools }, chunks) {
   const sources = new Map(selection.sources.map((cut) => [cut.source, cut]));
+  const changed = new Set();
+  const { changedChunks } = selection;
+  for (let i = 0; i < changedChunks.length; i += 2)
+    changed.add(chunks.get(changedChunks[i])?.get(changedChunks[i + 1]));
   const fade = selection.sources.some((cut) => cut.fade);
-  return {
-    selection: {
-      ...selection,
-      sources: selection.sources.map(({ source, indices }) => ({
-        source,
-        indices,
-      })),
-    },
+  return radSelectionResult(
+    selection,
+    pools.map((pool) => preparePool(sources, fade, pool, chunks, changed)),
     fade,
-    pools: pools.map((pool) => preparePool(sources, fade, pool, chunks)),
-  };
+  );
 }
 /** Rebuild affected views after relocating a settled cut between pools. */
 export function prepareRadMerge({ sources, pools }, chunks) {
@@ -57,13 +64,14 @@ function emptyCut() {
   const boundingBox = new Float32Array(6);
   resetSplatBounds(centerOnlyBoundingBox);
   resetSplatBounds(boundingBox);
-  return { count: 0, centerOnlyBoundingBox, boundingBox };
+  return { count: 0, changedPages: 0, centerOnlyBoundingBox, boundingBox };
 }
 function preparePool(
   sources,
   fading,
-  { pageCount, opacityBlocks, ranges },
+  { pageCount, opacityBlocks, ranges, sortIndices },
   chunks,
+  changed,
 ) {
   // Each page belongs to one input, whose view draws only that input's records.
   const cuts = new Map();
@@ -95,6 +103,7 @@ function preparePool(
     const pageStart = slot * RAD_PAGE_SIZE;
     selectedPages[slot] = end - start;
     const selectedBlocks = [];
+    let pageFades = 0;
     for (let index = start; index < end; index++) {
       const source = pageStart + order[indices[index] - sourceBase];
       const fade = fades?.[index] ?? 0;
@@ -104,7 +113,7 @@ function preparePool(
         blockFlags[block] = 1;
         selectedBlocks.push(block);
       }
-      fadeKinds |= fade;
+      pageFades |= fade;
       const word = source >>> 4;
       const shift = (source & 15) * 2;
       if (((opacityBlocks[word] >>> shift) & 3) !== fade + 1) {
@@ -118,6 +127,10 @@ function preparePool(
         finalSelectedPages[slot]++;
       }
     }
+    fadeKinds |= pageFades;
+    // Incoming points change the fade union; outgoing points leave only at fade completion.
+    if (fades ? pageFades & 1 : changed?.has(chunk))
+      cut.changedPages |= 1 << slot;
     // Merge once per selected block, keeping bounds work out of the per-node loop.
     const blockBase = pageStart / SPLAT_BOUNDS_BLOCK_SIZE;
     for (const block of selectedBlocks) {
@@ -139,7 +152,6 @@ function preparePool(
     cut.offset = 0;
   }
   // Enumerate selected bits in Morton storage order without sorting the cut.
-  // Unsorted stochastic draws traverse this order directly.
   for (let slot = 0; slot < pageCount; slot++) {
     const cut = pageCuts[slot];
     if (!cut) continue;
@@ -160,6 +172,7 @@ function preparePool(
       if (final && final.count < cut.count) {
         // The post-fade cut is a subset of the sorted target; omit outgoing group 3.
         finalCut = {
+          changedPages: 0, // Removing records already changes each affected page's count.
           indices: new Uint32Array(final.count),
           centerOnlyBoundingBox: final.centerOnlyBoundingBox,
           boundingBox: final.boundingBox,
@@ -172,8 +185,12 @@ function preparePool(
           if (group !== 3) finalCut.indices[offset++] = source;
         }
       }
+      if (sortIndices && finalCut)
+        finalCut.sortIndices = new Blob([finalCut.indices]);
       return {
         input,
+        sortIndices: sortIndices ? new Blob([indices]) : undefined,
+        changedPages: cut.changedPages,
         indices,
         centerOnlyBoundingBox,
         boundingBox,

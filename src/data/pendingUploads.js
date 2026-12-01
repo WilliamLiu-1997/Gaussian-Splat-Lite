@@ -11,6 +11,10 @@ export class PendingUploads extends Set {
     super();
     group[PENDING_UPLOADS] = this;
   }
+  discardSortCenters() {
+    // Sources written before the first render are still queued for upload.
+    for (const source of this) source.discardSortCenters?.();
+  }
   get byteLength() {
     let bytes = 0;
     for (const source of this) bytes += source.pendingUploadBytes;

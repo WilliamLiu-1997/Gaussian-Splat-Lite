@@ -32,6 +32,8 @@ function validateSplatMeshInitializationInputs(options) {
 }
 /** A scene object backed by a fixed encoded splat source and RGBA SDF edits. */
 export class SplatMesh extends THREE.Object3D {
+  static modifierRevision = 0;
+
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
   get maxSh() {
     return this._maxSh;
@@ -77,6 +79,7 @@ export class SplatMesh extends THREE.Object3D {
     this.edits = null;
     this.sdfEdits = null;
     this.meshModifierStack = null;
+    this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
     this.version = 0;
     this.sortVersion = 0;
     this.centerVersion = 0;
@@ -139,18 +142,17 @@ export class SplatMesh extends THREE.Object3D {
     if (next === this.meshModifierStack) return;
     this.meshModifierStack?.dispose();
     this.meshModifierStack = next;
+    SplatMesh.modifierRevision++;
     this.meshModifierChanged();
   }
   meshModifierChanged() {
-    this.updateVersion({ sort: false });
     this.traverseAncestors((parent) => {
       if (parent.isScene)
         parent.dispatchEvent({ type: "splatModifierChanged" });
     });
   }
   dispose() {
-    this.meshModifierStack?.dispose();
-    this.meshModifierStack = null;
+    this.clearMeshModifiers();
     super.dispose();
     this.sdfEdits?.dispose();
     this.sdfEdits = null;

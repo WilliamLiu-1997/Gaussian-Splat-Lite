@@ -100,6 +100,11 @@ export class SogRegionSplats extends IndexedSplats {
   getByteLength() {
     return super.getByteLength() + this.regionBounds.size * 48;
   }
+  /** Visit immutable region records in the same draw order as ensureIndices(). */
+  *sortRegions() {
+    for (const [start, count] of this.activeRanges)
+      yield [this.chunks.get(start), count];
+  }
   forEachRaycastRange(query, callback) {
     this.assertLive();
     this.ensureIndices();

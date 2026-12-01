@@ -17,6 +17,7 @@ import { RadStreamBatch } from "./RadStreamBatch.js";
 import { RadStreamLoader } from "./RadStreamLoader.js";
 import {
   preparationRequestBytes,
+  radSelectionResult,
   selectionIndexBytes,
 } from "./prepareRadSelection.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
@@ -537,8 +538,7 @@ export class RadStreamScheduler {
       if (selected.changedChunks.length) void this.prepareSelection(selected);
       else
         changed =
-          this.applySelection({ selection: selected, fade: false }, [], now) ||
-          changed;
+          this.applySelection(radSelectionResult(selected), [], now) || changed;
       if (reselect) this.revision++;
     }
     if (shown) {
@@ -767,17 +767,16 @@ export class RadStreamScheduler {
     this.changed();
   }
   applySelection(prepared, pools, now) {
-    const { selection, fade } = prepared;
+    const { selectionId, touchedChunks, hasSelectedSplats, fade } = prepared;
     this.commitPools(prepared.pools, pools);
     this.displayed = {
       // The worker retains the baseline; the main thread only needs its ID.
-      selectionId: selection.selectionId,
-      pages: new Set(this.selectionPages(selection.touchedChunks)),
+      selectionId,
+      pages: new Set(this.selectionPages(touchedChunks)),
       transition: fade ? { startedAt: now, pools } : undefined,
     };
     this.cancelUnusedLoads();
-    if (selection.sources.some((cut) => cut.indices.length) && !fade)
-      this.resolveFirst(this);
+    if (hasSelectedSplats && !fade) this.resolveFirst(this);
     return pools.length > 0;
   }
   commitPools(prepared, pools) {

@@ -5,6 +5,8 @@ import {
   getStorageLimits,
 } from "../../shared/exampleRenderer.js";
 import { frameBounds } from "../../shared/frameBounds.js";
+import { requestedBackend } from "../../shared/rendererBackend.js";
+import { switchViewerRenderer } from "../../shared/viewerBackend.js";
 import { createViewerDenoise } from "../../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../../shared/viewerHalfFloat.js";
 import { createExampleCameraModeSelector } from "../shared/exampleCameraMode.js";
@@ -35,66 +37,33 @@ camera.position.set(0, 0, 3);
 
 THREE.ColorManagement.workingColorSpace = THREE.SRGBColorSpace;
 
-async function createRendererState(backend, previous, onFailure = () => {}) {
-  const state = await createRenderer(backend, scene, camera, requestRender, {
-    alpha: true,
-    requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
-    onFirstFrameComplete: previous ? null : requestRender,
-    onResize: () => state.denoiser?.setSize(),
-  });
-  try {
-    if (backend !== state.backend) {
-      state.failureMessage =
-        "Native WebGPU was not initialized. Check browser support to use WebGPU.";
-      onFailure(state.failureMessage);
-    }
-    state.renderer.setClearColor(0x000000, 0);
-    if (previous) {
-      for (const group of renderOptionGroups) {
-        for (const option of group.options) {
-          if (!renderOptionActions[option.property]) {
-            state.splats[option.property] = previous.splats[option.property];
-          }
-        }
-      }
-    }
-    if (denoiseEnabled && state.splats.stochastic) {
-      state.denoiser = createViewerDenoise(state.renderer, scene, camera, {
-        mode: denoiserMode,
-        msaa,
-      });
-    }
-    if (previous) {
-      state.controls.minDistance = previous.controls.minDistance;
-      state.controls.flySpeedMultiplier = previous.controls.flySpeedMultiplier;
-    }
-    state.drawPendingFrame = () => {
-      if (rendererState === state && !state.disposed) {
-        drawFrame(performance.now());
-      }
-    };
-    return state;
-  } catch (error) {
-    await disposeRendererState(state);
-    throw error;
-  }
-}
-
-function disposeRendererState(state) {
-  if (!state || state.disposed) return;
-  state.disposed = true;
-  state.denoiser?.dispose();
-  state.halfFloat?.dispose();
-  return state.dispose();
-}
-
-let rendererState;
 let renderOnDemand = true;
 let halfFloatBlending = true;
 let denoiseEnabled = true;
 let denoiserMode = "performance";
 let msaa = false;
-activateRendererState(await createRendererState("webgpu"));
+const backend = requestedBackend();
+let rendererState = null;
+
+async function createRendererState(backend) {
+  const state = await createRenderer(backend, scene, camera, requestRender, {
+    alpha: true,
+    requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
+    onResize() {
+      state.denoiser?.setSize();
+    },
+  });
+  state.renderer.setClearColor(0x000000, 0);
+  return state;
+}
+
+function activateRenderer(state, attachInspector = true) {
+  rendererState = state;
+  state.mount(viewport, attachInspector ? toolbar : null);
+  bindCameraMode(state.controls);
+}
+
+activateRenderer(await createRendererState(backend));
 
 function requestRender() {
   rendererState?.requestFrame();
@@ -107,14 +76,11 @@ function renderFrame(time) {
   drawFrame(time);
 }
 
-function drawFrame(time) {
+function drawFrame(time = performance.now()) {
   const { denoiser, renderer, splats } = rendererState;
   // Replay a blocked draw without waiting for another animation tick.
   if (
-    !rendererState.canDraw(
-      rendererState.drawPendingFrame,
-      !renderOnDemand || denoiser?.needsRender,
-    )
+    !rendererState.canDraw(drawFrame, !renderOnDemand || denoiser?.needsRender)
   ) {
     ui.updateStats(time, false);
     return;
@@ -174,137 +140,27 @@ function replaceDenoiser() {
     : null;
 }
 
-let rendererSwitchToken = 0;
-let rendererSwitchTask = Promise.resolve();
-let retiringRendererState = null;
 let viewerDisposed = false;
-
-function syncRendererOption(backend, disabled = false) {
-  optionsPanel.setValue("rendererBackend", backend);
-  optionsPanel.setDisabled("rendererBackend", disabled);
-}
-
-function switchRendererBackend(backend) {
-  const switchToken = ++rendererSwitchToken;
-  // Reset can request another backend while the selector is disabled.
-  rendererSwitchTask = rendererSwitchTask
-    .then(() => performRendererSwitch(backend, switchToken))
-    .catch((error) => console.error("Renderer switch failed", error));
-  return rendererSwitchTask;
-}
-
-function detachRendererState(state) {
-  state.renderer.setAnimationLoop(null);
-  state.controls.enabled = false;
-  state.controls.removeEventListener("update", requestRender);
-  state.splats.removeFromParent();
-}
-
-function activateRendererState(state, attachInspector = true) {
-  rendererState = state;
-  state.mount(viewport, attachInspector ? toolbar : null);
-  bindCameraMode(state.controls);
-}
-
-async function performRendererSwitch(backend, switchToken) {
-  if (viewerDisposed || switchToken !== rendererSwitchToken) return;
-  if (backend === rendererState.backend) {
-    syncRendererOption(backend);
-    return;
-  }
-
-  syncRendererOption(backend, true);
-  const previous = rendererState;
-  const previousCanvas = previous.renderer.domElement;
-  const previousOpacity = previousCanvas.style.opacity;
-  const previousControlsEnabled = previous.controls.enabled;
-  let next;
-  let activated = false;
-  let committed = false;
-  let webGPUFailureMessage;
-  try {
-    next = await createRendererState(backend, previous, (message) => {
-      webGPUFailureMessage = message;
-      if (switchToken === rendererSwitchToken) ui.showToast(message);
-    });
-    checkRendererSwitch(switchToken);
-    // Prepare the replacement in the DOM while the old canvas stays visible.
-    const canvas = next.renderer.domElement;
-    canvas.style.opacity = "0";
-    canvas.style.pointerEvents = "none";
-    viewport.append(canvas);
-    await waitForCanvasPaint(switchToken);
-
-    retiringRendererState = previous;
-    activated = true;
-    detachRendererState(previous);
-    // Attach the replacement Inspector after disposing the old console hook.
-    activateRendererState(next, false);
-    await next.splats.update({ scene, camera });
-    checkRendererSwitch(switchToken);
-    canvas.style.removeProperty("opacity");
-    await waitForCanvasPaint(switchToken);
-
-    previousCanvas.style.opacity = "0";
-    requestRender();
-    renderFrame(performance.now());
-    while (!next.frameGate.isReady()) {
-      await waitForCanvasPaint(switchToken);
-    }
-    await waitForCanvasPaint(switchToken);
-
-    canvas.style.removeProperty("pointer-events");
-    next.controls.enabled = previousControlsEnabled;
-    await next.renderer.setAnimationLoop(renderFrame);
-    checkRendererSwitch(switchToken);
-    committed = true;
-    if (next.failureMessage) {
-      ui.showToast(`${next.failureMessage} Using WebGL2.`);
-    }
-    await disposeRendererState(previous);
-    if (!viewerDisposed) next.attachInspector(toolbar);
-  } catch (error) {
-    if (committed) {
-      console.error("Renderer cleanup or Inspector setup failed", error);
-      return;
-    }
-    if (!viewerDisposed && activated) {
-      previousCanvas.style.opacity = previousOpacity;
-      detachRendererState(next);
-      disposeRendererState(next);
-      activateRendererState(previous);
-      previous.controls.enabled = previousControlsEnabled;
-      previous.renderer.setAnimationLoop(renderFrame);
-      requestRender();
-    }
-    if (viewerDisposed || switchToken !== rendererSwitchToken) return;
-    const detail = error instanceof Error ? error.message : String(error);
-    console.error("Could not switch renderer", error);
-    const message = `Could not switch renderer: ${detail}`;
-    ui.showToast(
-      webGPUFailureMessage ? `${webGPUFailureMessage}\n${message}` : message,
-    );
-  } finally {
-    if (!committed) disposeRendererState(next);
-    if (retiringRendererState === previous) retiringRendererState = null;
-    if (!viewerDisposed && switchToken === rendererSwitchToken) {
-      syncRendererOption(rendererState.backend);
-    }
-  }
-}
-
-function checkRendererSwitch(switchToken) {
-  if (viewerDisposed || switchToken !== rendererSwitchToken) {
-    throw new DOMException("Renderer switch cancelled", "AbortError");
-  }
-}
-
-async function waitForCanvasPaint(switchToken) {
-  checkRendererSwitch(switchToken);
-  await new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
+async function switchRendererBackend(backend) {
+  await switchViewerRenderer(backend, {
+    previous: rendererState,
+    toolbar,
+    create: createRendererState,
+    activate: activateRenderer,
+    clearModel() {
+      cancelLoading();
+      clearModel();
+    },
+    reload: loadScene,
+    isDisposed: () => viewerDisposed,
+    optionsPanel,
+    reset: renderOptionsReset,
+    renderOptionGroups,
+    renderOptionActions,
+    replaceDenoiser,
+    renderFrame,
+    ui,
   });
-  checkRendererSwitch(switchToken);
 }
 
 function applyRenderOption(property, value) {
@@ -332,7 +188,7 @@ const optionsPanel = createRenderOptionsPanel({
   groups: renderOptionGroups,
   onChange: applyRenderOption,
 });
-syncRendererOption(rendererState.backend);
+optionsPanel.setValue("rendererBackend", rendererState.backend);
 // Keep the initialized backend, including any automatic WebGL fallback.
 optionsPanel.reset({ skip: ["rendererBackend"] });
 
@@ -409,23 +265,20 @@ async function loadScene() {
 }
 
 renderOptionsReset.addEventListener("click", () => {
-  // Apply material defaults before the asynchronous backend switch copies them.
   optionsPanel.reset({ last: ["rendererBackend"] });
 });
 
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   viewerDisposed = true;
-  rendererSwitchToken += 1;
   cancelLoading();
   clearModel();
-  disposeRendererState(rendererState);
-  disposeRendererState(retiringRendererState);
+  rendererState.dispose();
   ui.dispose();
 });
 
-if (rendererState.failureMessage) {
-  ui.showToast(`${rendererState.failureMessage} Using WebGL2.`);
+if (rendererState.backend !== backend) {
+  ui.showToast("WebGPU is unavailable. Using the WebGL2 fallback.");
 }
 rendererState.renderer.setAnimationLoop(renderFrame);
 

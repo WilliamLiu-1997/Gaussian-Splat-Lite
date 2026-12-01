@@ -8,6 +8,7 @@ import {
 } from "./blindData.js";
 import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
 import { SPLAT_BOUNDS_BLOCK_SIZE, SPLAT_TEX_WIDTH } from "./defines.js";
+import { createSortBlock } from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
@@ -239,12 +240,20 @@ export class IndexedSplats extends Splats {
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
     const { storageOrder, inputToStorage } = data;
+    const sortBlock = createSortBlock(
+      data.sortCenterBlob,
+      this.sortCenterOwner.keepSortCenters,
+    );
     const bytes =
-      bounds.byteLength + storageOrder.byteLength + inputToStorage.byteLength;
+      bounds.byteLength +
+      storageOrder.byteLength +
+      inputToStorage.byteLength +
+      (sortBlock.centers?.size ?? 0);
     this.chunks.set(start, {
       start,
       fileStart,
       count,
+      sortBlock,
       bounds,
       storageOrder,
       inputToStorage,
@@ -378,28 +387,16 @@ export class IndexedSplats extends Splats {
       this.chunkBytes
     );
   }
-  copySortCenters(target, targetStart, count) {
-    this.assertLive();
-    this.ensureIndices();
-    this.checkVisibleRange(0, count);
-    if (
-      !Number.isSafeInteger(targetStart) ||
-      targetStart < 0 ||
-      targetStart + count * 3 > target.length
-    )
-      throw new Error("Invalid sort center target range");
-    const centers = this.sourceCenters;
-    const second = this.sourceArrays[1];
-    const indices = this.sourceIndices;
-    for (let index = 0; index < count; index++) {
-      const source = indices[index] * 4;
-      const offset = targetStart + index * 3;
-      const removed =
-        second[source + 1] >>> 16 === 0xfc00 &&
-        second[source + 2] === 0xfc00fc00;
-      target[offset] = removed ? Number.NaN : centers[source];
-      target[offset + 1] = removed ? Number.NaN : centers[source + 1];
-      target[offset + 2] = removed ? Number.NaN : centers[source + 2];
+  get sortCenterOwner() {
+    return this.storage?.sortCenterOwner ?? this.uploadQueue ?? this;
+  }
+  discardSortCenters() {
+    const storage = this.storage ?? this;
+    for (const chunk of storage.chunks.values()) {
+      const bytes = chunk.sortBlock.centers?.size ?? 0;
+      chunk.sortBlock.centers = undefined;
+      chunk.bytes -= bytes;
+      storage.chunkBytes -= bytes;
     }
   }
   releaseChunk(start) {

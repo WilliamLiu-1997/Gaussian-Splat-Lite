@@ -1,4 +1,3 @@
-import { emptyOrdering } from "../uniforms.js";
 import { OrderingTexture } from "./OrderingTexture.js";
 import { createWebGLSplatMaterial } from "./SplatMaterial.js";
 import { uploadU32DataTextureRows } from "./textureUtils.js";
@@ -40,11 +39,6 @@ export class WebGLSplatBackend {
         );
       },
     );
-  }
-  /** Unsorted draws read no ordering; the next sort allocates it again. */
-  releaseOrdering() {
-    this.ordering.dispose();
-    this.uniforms.ordering.value = emptyOrdering;
   }
   dispose() {
     this.ordering.dispose();

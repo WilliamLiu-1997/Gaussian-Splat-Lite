@@ -1,3 +1,5 @@
+import { rememberBackend } from "../../shared/rendererBackend.js";
+
 // applyBackend returns the backend the renderer actually initialized.
 export function bindBackendSelect(applyBackend) {
   const select = document.querySelector("#backend");
@@ -11,6 +13,7 @@ export function bindBackendSelect(applyBackend) {
     try {
       const backend = await applyBackend(requested);
       if (!backend) return;
+      if (current) rememberBackend(backend);
       current = backend;
       message.textContent = "WebGPU is unavailable. Using the WebGL2 fallback.";
       message.hidden = requested === backend;

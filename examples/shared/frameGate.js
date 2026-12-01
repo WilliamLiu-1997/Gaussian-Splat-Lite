@@ -6,21 +6,43 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
   let fence = null;
   let pending = false;
   let pendingFrame;
+  let polling = false;
   let notifyFirstFrameComplete = onFirstFrameComplete;
 
-  return {
+  // MessageChannel avoids the minimum delay of nested setTimeout(0) calls.
+  const channel = gl ? new MessageChannel() : null;
+  if (channel) {
+    channel.port1.onmessage = () => {
+      polling = false;
+      const draw = pendingFrame;
+      if (draw && gate.isReady(draw)) draw();
+    };
+  }
+
+  const gate = {
     isReady(onReady) {
-      if (gl) {
-        if (gl.isContextLost()) return false;
-        if (fence === null) return true;
-        // The animation loop retries a busy fence on the next frame.
-        if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
+      if (gl?.isContextLost()) return false;
+      // A zero timeout checks completion without blocking the main thread.
+      if (
+        fence !== null &&
+        gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED
+      ) {
         gl.deleteSync(fence);
         fence = null;
-        return true;
       }
-      if (pending && onReady) pendingFrame = onReady;
-      return !pending;
+      const ready = !pending && fence === null;
+      if (ready) {
+        pendingFrame = undefined;
+      } else if (onReady) {
+        // Replace the waiting draw; readiness-only checks leave it intact.
+        pendingFrame = onReady;
+        // WebGL has no completion promise. Poll only while a draw is waiting.
+        if (gl && !polling) {
+          polling = true;
+          channel.port2.postMessage(null);
+        }
+      }
+      return ready;
     },
 
     submitted() {
@@ -54,8 +76,11 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
     dispose() {
       pendingFrame = undefined;
       notifyFirstFrameComplete = undefined;
+      channel?.port1.close();
+      channel?.port2.close();
       if (fence !== null) gl.deleteSync(fence);
       fence = null;
     },
   };
+  return gate;
 }

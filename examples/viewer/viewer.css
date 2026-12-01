@@ -78,7 +78,12 @@ button {
 
 @media (min-width: 60rem) {
   .blind-panel {
-    top: calc(var(--site-header-height) + var(--panel-inset) + 2.35rem + var(--panel-gap));
+    top: calc(
+      var(--site-header-height) +
+      var(--panel-inset) +
+      2.35rem +
+      var(--panel-gap)
+    );
   }
 }
 
@@ -336,14 +341,22 @@ button {
 
 .source-actions .button,
 .url-button {
-  border-color: color-mix(in srgb, var(--viewer-accent) 12%, var(--viewer-border));
+  border-color: color-mix(
+    in srgb,
+    var(--viewer-accent) 12%,
+    var(--viewer-border)
+  );
   background: rgb(255 255 255 / 4%);
   color: var(--viewer-accent);
 }
 
 .source-actions .button:hover,
 .url-button:hover {
-  border-color: color-mix(in srgb, var(--viewer-accent) 25%, var(--viewer-border));
+  border-color: color-mix(
+    in srgb,
+    var(--viewer-accent) 25%,
+    var(--viewer-border)
+  );
   background: rgb(255 255 255 / 8%);
 }
 

@@ -36,21 +36,7 @@ export function loadProceduralSplats({
       ),
     );
   }
-  const data = {
-    numSplats,
-    splatArrays,
-    sortCenters:
-      centers.byteLength === centers.buffer.byteLength
-        ? centers
-        : centers.slice(),
-    extra: {},
-  };
-  if (scales) {
-    for (let i = 0; i < scales.length; i += 3) {
-      if (scales[i] === 0 && scales[i + 1] === 0 && scales[i + 2] === 0)
-        data.sortCenters.fill(Number.NaN, i, i + 3);
-    }
-  }
-  reorderSplats(data);
+  const data = { numSplats, splatArrays, extra: {} };
+  reorderSplats(data, { sortCenterBuffer: centers });
   return data;
 }

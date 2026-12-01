@@ -1,10 +1,11 @@
-import { set_sort_center_state, sort32_centers } from "gaussian-splat-rs";
+import { sort32_centers } from "gaussian-splat-rs";
 import { loadProceduralSplats } from "../loaders/loadProceduralSplats.js";
 import {
   loadSplats,
   resolveAsset,
   resolveFile,
 } from "../loaders/workerDecode.js";
+import { setSortCenterState } from "./sortCenterState.js";
 import { wasmCall } from "./wasmCall.js";
 import { startWorker } from "./workerServer.js";
 const rpcHandlers = {
@@ -16,27 +17,6 @@ const rpcHandlers = {
   resolveFile,
 };
 startWorker(rpcHandlers);
-function setSortCenterState({
-  centerUpdateRangeIndices,
-  updateCenters,
-  matrixUpdateRangeIndices,
-  updateMatrices,
-  rangeMeshIds,
-  rangeBases,
-  rangeCounts,
-}) {
-  wasmCall(() =>
-    set_sort_center_state(
-      centerUpdateRangeIndices,
-      updateCenters,
-      matrixUpdateRangeIndices,
-      updateMatrices,
-      rangeMeshIds,
-      rangeBases,
-      rangeCounts,
-    ),
-  );
-}
 /** Orders the Splats for one viewpoint; returns the active count. */
 function sortCenters32({
   numSplats,

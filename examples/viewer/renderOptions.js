@@ -121,15 +121,6 @@ export const renderOptionGroups = [
         trueLabel: "On",
       },
       {
-        property: "stochasticSort",
-        label: "Stochastic front sort",
-        description:
-          "Uses 16-bit front-to-back ordering to reduce overdraw. WebXR eyes share one head-based order. Off draws in source or compacted order.",
-        defaultValue: true,
-        falseLabel: "Off",
-        trueLabel: "On",
-      },
-      {
         property: "minSortIntervalMs",
         description:
           "Limits asynchronous WebGL sorting. Higher values save work but may lag while moving.",

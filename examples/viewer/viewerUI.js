@@ -141,12 +141,11 @@ export function createViewerUI({
     loadingProgress.reset();
     loadingBackdrop.hidden = true;
     loadingPanel.hidden = true;
-    syncBackgroundInteractivity();
+    setSourcePanelOpen(!hasModel);
   }
 
   function showModelInfo(file, { numSplats = 0, streamed = false } = {}) {
     hasModel = true;
-    setSourcePanelOpen(false);
     resetViewButton.hidden = false;
     showFileMeta(fileMeta, file, numSplats, { streamed });
     setStatus(streamed ? "Streaming visible regions" : "Loaded and ready");
@@ -156,16 +155,15 @@ export function createViewerUI({
     hasModel = false;
     resetViewButton.hidden = true;
     fileMeta.hidden = true;
-    setSourcePanelOpen(true);
+    syncBackgroundInteractivity();
   }
 
   function requestCancelLoad() {
     if (loadingPanel.hidden) return;
-    const sourcePanelOpen = !emptyState.hidden;
     onCancelLoad();
     clearLoading();
     setStatus("Loading canceled");
-    if (sourcePanelOpen) sourceAction.focus();
+    if (!emptyState.hidden) sourceAction.focus();
     else (sourcePanelToggle ?? resetViewButton).focus();
   }
 

@@ -15,7 +15,5 @@ export declare class WebGLFallbackSplatBackend extends NodeSplatBackend {
   getOrderingCapacity(count: number): number;
   get cpuOrdering(): Uint32Array | null;
   setCPUOrdering(update: CPUOrderingUpdate): void;
-  /** Unsorted draws read no ordering; the next sort allocates it again. */
-  releaseOrdering(): void;
   dispose(): void;
 }

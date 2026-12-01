@@ -13,6 +13,7 @@ import type {
 } from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
+import type { SortRange } from "./sortBlock.js";
 import type { decodeSplat } from "./unpack.js";
 
 type DecodedSplat = ReturnType<typeof decodeSplat> & {
@@ -43,7 +44,7 @@ export declare class Splats {
   maxSplats: number;
   numSplats: number;
   private splatArrays: [Uint32Array, Uint32Array];
-  private sortCenters?: Float32Array;
+  private sortRange;
   private fileIndices?;
   private storageOrder?: Uint32Array;
   private inputToStorage?: Uint32Array;
@@ -84,7 +85,7 @@ export declare class Splats {
   getBlindTexture(): THREE.DataArrayTexture | undefined;
   /** Estimated GPU storage for this source's cached textures. */
   getTextureByteLength(): number;
-  /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
+  /** Estimated CPU storage, including the retained sort center snapshot. */
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */
   takeData(): SplatResult;
@@ -116,12 +117,14 @@ export declare class Splats {
     sourceStart: number,
     count: number,
   ): void;
-  protected copySortCenters(
-    target: Float32Array,
-    targetStart: number,
-    count: number,
-  ): void;
-  private getSortCenters;
+  /** @internal */
+  get sortCenterOwner(): {
+    keepSortCenters?: boolean;
+    discardSortCenters(): void;
+  };
+  /** @internal */
+  discardSortCenters(): void;
+  protected sortRegions(): Iterable<[SortRange, number]>;
   /** @internal Convert a draw index to the original file index. */
   protected getFileIndex(drawIndex: number): number;
   forEachCenter(

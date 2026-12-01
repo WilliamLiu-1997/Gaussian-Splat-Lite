@@ -32,7 +32,6 @@ uniform usampler2DArray splats;
 uniform usampler2DArray splats2;
 
 #if GSL_STOCHASTIC
-uniform bool stochasticOrdering;
 uniform uint stochasticSample;
 uniform vec2 viewportOrigin;
 #endif
@@ -90,17 +89,8 @@ void main() {
     uint index = uint(gl_InstanceID) * uint(SPLATS_PER_INSTANCE) + uint(position.z);
     if (index >= splatCount) return;
 
-    uint splatIndex;
-    #if GSL_STOCHASTIC
-    if (!stochasticOrdering) {
-        // Use source indices when stochastic ordering is disabled or not ready.
-        splatIndex = index;
-    } else
-    #endif
-    {
-        ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
-        splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
-    }
+    ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
+    uint splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
     if (splatIndex == 0xffffffffu) {
         // Special value reserved for "no splat"
         return;
@@ -126,7 +116,7 @@ void main() {
     #else
     uint modifierSeed = 0u;
     #endif
-    mat4 modified = GSL_APPLY(center, scales, quaternion, rgba, modifierSeed);
+    mat4 modified = GSL_APPLY(center, scales, quaternion, rgba, modifierSeed, splatIndex);
     center = modified[0].xyz;
     scales = max(modified[1].xyz, vec3(0.0));
     quaternion = normalize(modified[2]);

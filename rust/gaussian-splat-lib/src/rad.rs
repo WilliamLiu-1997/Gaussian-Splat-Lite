@@ -638,6 +638,7 @@ impl DecodedChunk {
 #[derive(Debug)]
 pub struct RadChunk {
     pub base: u32,
+    pub centers: Vec<f32>,
     pub child_start: Option<Vec<u32>>,
     pub child_count: Option<Vec<u16>>,
     pub lod_radii: Option<Vec<f32>>,
@@ -729,6 +730,7 @@ impl RadDecoder {
             splats,
             RadChunk {
                 base: chunk.base,
+                centers: chunk.centers,
                 child_start: chunk.child_start,
                 child_count: chunk.child_count,
                 lod_radii: chunk.lod_radii,

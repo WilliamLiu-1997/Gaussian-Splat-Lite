@@ -53,7 +53,11 @@ impl RadDecoder {
         Ok(Self { decoder })
     }
 
-    pub fn decode_chunk(&mut self, bytes: Uint8Array) -> Result<JsValue, JsValue> {
+    pub fn decode_chunk(
+        &mut self,
+        bytes: Uint8Array,
+        include_lod_centers: Option<bool>,
+    ) -> Result<JsValue, JsValue> {
         let (splats, chunk) = self
             .decoder
             .decode_chunk(&bytes.to_vec(), SplatsData::new(3))
@@ -61,6 +65,13 @@ impl RadDecoder {
         let object = splats.into_splat_object();
         Reflect::set(&object, &"base".into(), &JsValue::from(chunk.base))?;
         Reflect::set(&object, &"fileType".into(), &JsValue::from_str("rad"))?;
+        if include_lod_centers == Some(true) {
+            Reflect::set(
+                &object,
+                &"lodCenters".into(),
+                &Float32Array::from(chunk.centers.as_slice()),
+            )?;
+        }
         if let Some(child_start) = chunk.child_start {
             Reflect::set(
                 &object,

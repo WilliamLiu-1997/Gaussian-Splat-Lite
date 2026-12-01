@@ -10,6 +10,8 @@ import { createCameraModeSelector } from "../shared/cameraMode.js";
 import { createRenderer, getStorageLimits } from "../shared/exampleRenderer.js";
 import { flySpeedForRadius } from "../shared/frameBounds.js";
 import { createRenderOptionsPanel } from "../shared/renderOptionsPanel.js";
+import { requestedBackend } from "../shared/rendererBackend.js";
+import { switchViewerRenderer } from "../shared/viewerBackend.js";
 import { createViewerDenoise } from "../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../shared/viewerHalfFloat.js";
 import { getModelRotationX } from "./modelOrientation.js";
@@ -47,59 +49,31 @@ camera.position.set(0, 0, 3);
 
 THREE.ColorManagement.workingColorSpace = THREE.SRGBColorSpace;
 
-async function createRendererState(backend, previous, onFailure = () => {}) {
+let modelInteraction = null;
+let activeStream = null;
+let renderOnDemand = true;
+let halfFloatBlending = true;
+let denoiseEnabled = true;
+let denoiserMode = "performance";
+let msaa = false;
+const backend = requestedBackend();
+let rendererState = null;
+
+async function createRendererState(backend) {
   const state = await createRenderer(backend, scene, camera, requestRender, {
     alpha: true,
     requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
-    onFirstFrameComplete: previous ? null : requestRender,
     onResize() {
       state.denoiser?.setSize();
       syncStreamResolution();
     },
   });
-  try {
-    if (backend !== state.backend) {
-      state.failureMessage =
-        "Native WebGPU was not initialized. Check browser support to use WebGPU.";
-      onFailure(state.failureMessage);
-    }
-    state.renderer.setClearColor(0x000000, 0);
-    if (previous) {
-      for (const group of renderOptionGroups) {
-        for (const option of group.options) {
-          if (!renderOptionActions[option.property]) {
-            state.splats[option.property] = previous.splats[option.property];
-          }
-        }
-      }
-    }
-    if (denoiseEnabled && state.splats.stochastic) {
-      state.denoiser = createViewerDenoise(state.renderer, scene, camera, {
-        mode: denoiserMode,
-        msaa,
-      });
-    }
-    state.drawPendingFrame = () => {
-      if (rendererState === state && !state.disposed) {
-        drawFrame(performance.now());
-      }
-    };
-    return state;
-  } catch (error) {
-    await disposeRendererState(state);
-    throw error;
-  }
+  state.renderer.setClearColor(0x000000, 0);
+  return state;
 }
 
-function disposeRendererState(state) {
-  if (!state || state.disposed) return;
-  state.disposed = true;
-  state.denoiser?.dispose();
-  state.halfFloat?.dispose();
-  return state.dispose();
-}
-
-function mountRendererState(state, attachInspector = true) {
+function activateRenderer(state, attachInspector = true) {
+  rendererState = state;
   state.mount(viewport, attachInspector ? toolbar : null);
   state.renderer.domElement.setAttribute("aria-label", "3D viewer");
   bindCameraMode(state.controls);
@@ -108,16 +82,7 @@ function mountRendererState(state, attachInspector = true) {
   referenceHelpers.setBackend(state.renderer.isWebGPURenderer === true);
 }
 
-let rendererState;
-let modelInteraction = null;
-let activeStream = null;
-let renderOnDemand = true;
-let halfFloatBlending = true;
-let denoiseEnabled = true;
-let denoiserMode = "performance";
-let msaa = false;
-rendererState = await createRendererState("webgpu");
-mountRendererState(rendererState);
+activateRenderer(await createRendererState(backend));
 
 function requestRender() {
   rendererState?.requestFrame();
@@ -133,14 +98,11 @@ function renderFrame(time) {
   modelInteraction?.update(time);
 }
 
-function drawFrame(time) {
+function drawFrame(time = performance.now()) {
   const { denoiser, renderer, splats } = rendererState;
   // Replay a blocked draw without waiting for another animation tick.
   if (
-    !rendererState.canDraw(
-      rendererState.drawPendingFrame,
-      !renderOnDemand || denoiser?.needsRender,
-    )
+    !rendererState.canDraw(drawFrame, !renderOnDemand || denoiser?.needsRender)
   ) {
     ui.updateStats(time, false, activeStream);
     return;
@@ -227,139 +189,27 @@ function replaceDenoiser() {
     : null;
 }
 
-let rendererSwitchToken = 0;
-let rendererSwitchTask = Promise.resolve();
-let retiringRendererState = null;
 let viewerDisposed = false;
-
-function syncRendererOption(backend, disabled = false) {
-  optionsPanel.setValue("rendererBackend", backend);
-  optionsPanel.setDisabled("rendererBackend", disabled);
-}
-
-function switchRendererBackend(backend) {
-  const switchToken = ++rendererSwitchToken;
-  // Reset can request another backend while the selector is disabled.
-  rendererSwitchTask = rendererSwitchTask
-    .then(() => performRendererSwitch(backend, switchToken))
-    .catch((error) => console.error("Renderer switch failed", error));
-  return rendererSwitchTask;
-}
-
-function detachRendererState(state) {
-  state.renderer.setAnimationLoop(null);
-  state.controls.enabled = false;
-  state.controls.removeEventListener("update", requestRender);
-  state.splats.removeFromParent();
-}
-
-function activateRendererState(state, attachInspector = true) {
-  state.controls.minDistance = rendererState.controls.minDistance;
-  state.controls.flySpeedMultiplier = rendererState.controls.flySpeedMultiplier;
-  rendererState = state;
-  mountRendererState(state, attachInspector);
-}
-
-async function performRendererSwitch(backend, switchToken) {
-  if (viewerDisposed || switchToken !== rendererSwitchToken) return;
-  if (backend === rendererState.backend) {
-    syncRendererOption(backend);
-    return;
-  }
-
-  syncRendererOption(backend, true);
-  modelInteraction?.clear();
-  const previous = rendererState;
-  const previousCanvas = previous.renderer.domElement;
-  const previousOpacity = previousCanvas.style.opacity;
-  const previousControlsEnabled = previous.controls.enabled;
-  let next;
-  let activated = false;
-  let committed = false;
-  let webGPUFailureMessage;
-  try {
-    next = await createRendererState(backend, previous, (message) => {
-      webGPUFailureMessage = message;
-      if (switchToken === rendererSwitchToken) ui.showToast(message);
-    });
-    checkRendererSwitch(switchToken);
-    // Prepare the replacement in the DOM while the old canvas stays visible.
-    const canvas = next.renderer.domElement;
-    canvas.style.opacity = "0";
-    canvas.style.pointerEvents = "none";
-    viewport.append(canvas);
-    await waitForCanvasPaint(switchToken);
-
-    retiringRendererState = previous;
-    activated = true;
-    detachRendererState(previous);
-    // Attach the replacement Inspector after disposing the old console hook.
-    activateRendererState(next, false);
-    await next.splats.update({ scene, camera });
-    checkRendererSwitch(switchToken);
-    canvas.style.removeProperty("opacity");
-    await waitForCanvasPaint(switchToken);
-
-    previousCanvas.style.opacity = "0";
-    requestRender();
-    renderFrame(performance.now());
-    while (!next.frameGate.isReady()) {
-      await waitForCanvasPaint(switchToken);
-    }
-    await waitForCanvasPaint(switchToken);
-
-    canvas.style.removeProperty("pointer-events");
-    next.controls.enabled = previousControlsEnabled;
-    await next.renderer.setAnimationLoop(renderFrame);
-    checkRendererSwitch(switchToken);
-    committed = true;
-    if (next.failureMessage) {
-      ui.showToast(`${next.failureMessage} Using WebGL2.`);
-    }
-    await disposeRendererState(previous);
-    if (!viewerDisposed) next.attachInspector(toolbar);
-  } catch (error) {
-    if (committed) {
-      console.error("Renderer cleanup or Inspector setup failed", error);
-      return;
-    }
-    if (!viewerDisposed && activated) {
-      previousCanvas.style.opacity = previousOpacity;
-      detachRendererState(next);
-      disposeRendererState(next);
-      activateRendererState(previous);
-      previous.controls.enabled = previousControlsEnabled;
-      previous.renderer.setAnimationLoop(renderFrame);
-      requestRender();
-    }
-    if (viewerDisposed || switchToken !== rendererSwitchToken) return;
-    const detail = error instanceof Error ? error.message : String(error);
-    console.error("Could not switch renderer", error);
-    const message = `Could not switch renderer: ${detail}`;
-    ui.showToast(
-      webGPUFailureMessage ? `${webGPUFailureMessage}\n${message}` : message,
-    );
-  } finally {
-    if (!committed) disposeRendererState(next);
-    if (retiringRendererState === previous) retiringRendererState = null;
-    if (!viewerDisposed && switchToken === rendererSwitchToken) {
-      syncRendererOption(rendererState.backend);
-    }
-  }
-}
-
-function checkRendererSwitch(switchToken) {
-  if (viewerDisposed || switchToken !== rendererSwitchToken) {
-    throw new DOMException("Renderer switch cancelled", "AbortError");
-  }
-}
-
-async function waitForCanvasPaint(switchToken) {
-  checkRendererSwitch(switchToken);
-  await new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
+async function switchRendererBackend(backend) {
+  await switchViewerRenderer(backend, {
+    previous: rendererState,
+    toolbar,
+    create: createRendererState,
+    activate: activateRenderer,
+    clearModel() {
+      cancelLoading();
+      clearActiveModel();
+    },
+    reload: () => selectedSource && loadModel(selectedSource, true),
+    isDisposed: () => viewerDisposed,
+    optionsPanel,
+    reset: renderOptionsReset,
+    renderOptionGroups,
+    renderOptionActions,
+    replaceDenoiser,
+    renderFrame,
+    ui,
   });
-  checkRendererSwitch(switchToken);
 }
 
 function applyRenderOption(property, value) {
@@ -381,10 +231,9 @@ function applyRenderOption(property, value) {
 const frameSize = new THREE.Vector3();
 const frameCenter = new THREE.Vector3();
 let activeSplat = null;
-let activeRadSource = null;
+let selectedSource = null;
 let radReloadQueued = false;
 let modelUpAxis = "auto";
-let disposeActiveSource = null;
 let cancelActiveLoad = null;
 export let activeLoad = 0;
 const remoteRequestByButton = new WeakMap();
@@ -416,7 +265,7 @@ for (const [control, property] of [
     );
 }
 syncModelOptions();
-syncRendererOption(rendererState.backend);
+optionsPanel.setValue("rendererBackend", rendererState.backend);
 // Apply denoising settings before enabling a saved Performance preference.
 optionsPanel.reset({
   skip: ["rendererBackend"],
@@ -448,12 +297,12 @@ function syncModelOptions() {
 }
 
 function reloadRadStream() {
-  if (radReloadQueued || !activeRadSource) return;
+  if (radReloadQueued || !(activeStream instanceof RadStreamScheduler)) return;
   radReloadQueued = true;
   // Reset emits both budgets together; reload once with their final values.
   queueMicrotask(() => {
     radReloadQueued = false;
-    if (!activeRadSource || viewerDisposed) return;
+    if (!(activeStream instanceof RadStreamScheduler) || viewerDisposed) return;
     if (
       activeStream.maxResidentCpuBytes ===
         optionsPanel.getValue("maxResidentCpuBytes") &&
@@ -461,8 +310,7 @@ function reloadRadStream() {
         optionsPanel.getValue("maxResidentGpuBytes")
     )
       return;
-    const { file, ...source } = activeRadSource;
-    void loadFile(file, { ...source, preserveView: true });
+    void loadModel(selectedSource, true);
   });
 }
 
@@ -485,11 +333,8 @@ function clearActiveModel() {
   if (activeSplat) scene.remove(activeSplat);
   if (activeStream) activeStream.dispose();
   else activeSplat?.dispose();
-  disposeActiveSource?.();
-  disposeActiveSource = null;
   activeSplat = null;
   activeStream = null;
-  activeRadSource = null;
   syncModelOptions();
   ui.clearModelInfo();
   requestRender();
@@ -646,9 +491,17 @@ async function initializeModel(
   }
 }
 
-export async function loadFile(
-  file,
-  { url, button, resolveFile, manager, dispose, preserveView = false } = {},
+export function loadFile(file, source = {}) {
+  const previous = selectedSource;
+  selectedSource = { ...source, file };
+  const loading = loadModel(selectedSource);
+  previous?.dispose?.();
+  return loading;
+}
+
+async function loadModel(
+  { file, url, button, resolveFile, manager },
+  preserveView = false,
 ) {
   const loadId = ++activeLoad;
   cancelActiveLoad?.();
@@ -660,7 +513,6 @@ export async function loadFile(
     if (model.splat && activeSplat === model.splat) clearActiveModel();
     else if (model.stream) model.stream.dispose();
     else model.splat?.dispose();
-    dispose?.();
   };
   cancelActiveLoad = disposeModel;
   if (button) {
@@ -687,10 +539,7 @@ export async function loadFile(
     applyModelOrientation(model.splat);
     activeSplat = model.splat;
     activeStream = model.stream;
-    if (activeStream instanceof RadStreamScheduler)
-      activeRadSource = { file, url, resolveFile };
     syncStreamResolution();
-    disposeActiveSource = dispose;
     scene.add(activeSplat);
     setSplatDataEnabled(optionsPanel.getValue("splatData"));
     syncModelOptions();
@@ -752,23 +601,21 @@ sourceUpAxis.addEventListener("change", (event) => {
 });
 
 renderOptionsReset.addEventListener("click", () => {
-  // Apply material defaults before the asynchronous backend switch copies them.
   optionsPanel.reset({ last: ["rendererBackend"] });
 });
 
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   viewerDisposed = true;
-  rendererSwitchToken += 1;
   cancelLoading();
   clearActiveModel();
+  selectedSource?.dispose?.();
   referenceHelpers.dispose();
-  disposeRendererState(rendererState);
-  disposeRendererState(retiringRendererState);
+  rendererState.dispose();
   ui.dispose();
 });
 
-if (rendererState.failureMessage) {
-  ui.showToast(`${rendererState.failureMessage} Using WebGL2.`);
+if (rendererState.backend !== backend) {
+  ui.showToast("WebGPU is unavailable. Using the WebGL2 fallback.");
 }
 rendererState.renderer.setAnimationLoop(renderFrame);

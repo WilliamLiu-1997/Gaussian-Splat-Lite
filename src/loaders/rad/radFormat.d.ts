@@ -30,9 +30,10 @@ export type RadChunkData = SplatResult & {
   childStart?: Uint32Array;
   childCount?: Uint16Array;
   lodRadii?: Float32Array;
+  lodCenters?: Float32Array;
 };
 /** Render records for streaming; tree arrays are transferred to the LOD worker. */
-export type RadStreamChunk = Omit<ReorderedSplatResult, "sortCenters"> & {
+export type RadStreamChunk = ReorderedSplatResult & {
   /** Root-page radius used when its initial bounds collapse to one point. */
   rootRadius?: number;
 };
@@ -41,6 +42,7 @@ export type RadDecodedChunk = PostDecodeSplatData & {
   childStart?: Uint32Array;
   childCount?: Uint16Array;
   lodRadii?: Float32Array;
+  lodCenters?: Float32Array;
 };
 export declare function unpackRadChunk(decoded: RadDecodedChunk): RadChunkData;
 /** Without chunkSize, the dataset is treated as one chunk. */

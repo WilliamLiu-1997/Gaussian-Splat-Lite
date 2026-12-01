@@ -233,7 +233,6 @@ export async function decodeSplats(args, { sendStatus }) {
   return {
     numSplats: decoded.numSplats,
     splatArrays: [decoded.splat0, decoded.splat1],
-    sortCenters: decoded.sortCenters,
     fileIndices: decoded.sourceIds,
     extra: {
       extra: decoded.extra,

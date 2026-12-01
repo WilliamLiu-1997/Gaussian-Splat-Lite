@@ -50,14 +50,12 @@ export function createProjectionKernel({
   const radial = u("sortRadial", "bool");
   const sortMode = u("sortMode", "uint");
   const front = sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.front));
-  const stochastic = u("stochastic", "bool");
   const centerRange = u("clipXY", "float").abs().max(1).mul(1.000001);
   return N.Fn(() => {
     const index = N.uint(N.instanceIndex);
     // Sorted draws key each Splat at its mapping index, not its atomic slot.
     // The first radix pass compacts keys in mapping order, so equal keys
     // keep source order every frame.
-    const sorted = stochastic.not().or(u("stochasticOrdering", "bool")).toVar();
     const mappingIndex = u("targetBase", "uint").add(index).toVar();
     // Without modifiers, cull each center before decoding the rest of the Splat.
     // Each eye projects the center again afterwards: keeping this result
@@ -115,56 +113,49 @@ export function createProjectionKernel({
           write();
         }
       });
-      N.If(stochastic, () => {
+      N.If(front, () => {
         seeds.element(slot).assign(generated.stochasticSeed);
       });
       // Sorted blending orders back to front by depth or distance;
       // stochastic ordering uses front-to-back depth.
-      N.If(sorted, () => {
-        const center = generated.center.add(sortOffset);
-        const metric = N.float().toVar();
-        N.If(radial.and(front.not()), () => {
-          metric.assign(center.length());
-        }).Else(() => {
-          metric.assign(center.dot(direction));
-        });
-        const bits = N.floatBitsToUint(metric);
-        // Non-finite metrics draw last; INVALID_SORT_KEY marks absence.
-        const key = N.uint(INVALID_SORT_KEY - 1).toVar();
-        N.If(
-          bits.bitAnd(N.uint(0x7fffffff)).lessThan(N.uint(0x7f800000)),
-          () => {
-            // Signed float bits in ascending order, preserved across
-            // negative view depths; inverted for back-to-front keys.
-            const ascending = N.select(
-              bits.bitAnd(N.uint(0x80000000)).notEqual(0),
-              bits.bitXor(N.uint(0xffffffff)),
-              bits.bitXor(N.uint(0x80000000)),
-            );
-            key.assign(
-              ascending.bitXor(N.select(front, N.uint(0), N.uint(0xffffffff))),
-            );
-          },
-        );
-        // Discard low mantissa bits before storing the key: front keys keep
-        // 16 bits and fast keys 24. Projection/depth cache precision is
-        // independent of this sorting approximation.
-        const shift = N.select(
-          front,
-          N.uint(16),
-          N.select(
-            sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.fast)),
-            N.uint(8),
-            N.uint(0),
-          ),
-        );
-        keys.element(mappingIndex).assign(key.shiftRight(shift));
-        sortValues.element(mappingIndex).assign(slot);
+      const center = generated.center.add(sortOffset);
+      const metric = N.float().toVar();
+      N.If(radial, () => {
+        metric.assign(center.length());
+      }).Else(() => {
+        metric.assign(center.dot(direction));
       });
+      const bits = N.floatBitsToUint(metric);
+      // Non-finite metrics draw last; INVALID_SORT_KEY marks absence.
+      const key = N.uint(INVALID_SORT_KEY - 1).toVar();
+      N.If(bits.bitAnd(N.uint(0x7fffffff)).lessThan(N.uint(0x7f800000)), () => {
+        // Signed float bits in ascending order, preserved across
+        // negative view depths; inverted for back-to-front keys.
+        const ascending = N.select(
+          bits.bitAnd(N.uint(0x80000000)).notEqual(0),
+          bits.bitXor(N.uint(0xffffffff)),
+          bits.bitXor(N.uint(0x80000000)),
+        );
+        key.assign(
+          ascending.bitXor(N.select(front, N.uint(0), N.uint(0xffffffff))),
+        );
+      });
+      // Discard low mantissa bits before storing the key: front keys keep
+      // 16 bits and fast keys 24. Projection/depth cache precision is
+      // independent of this sorting approximation.
+      const shift = N.select(
+        front,
+        N.uint(16),
+        N.select(
+          sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.fast)),
+          N.uint(8),
+          N.uint(0),
+        ),
+      );
+      keys.element(mappingIndex).assign(key.shiftRight(shift));
+      sortValues.element(mappingIndex).assign(slot);
     }).Else(() => {
-      N.If(sorted, () => {
-        keys.element(mappingIndex).assign(N.uint(INVALID_SORT_KEY));
-      });
+      keys.element(mappingIndex).assign(N.uint(INVALID_SORT_KEY));
     });
   })()
     .compute(1, [WORKGROUP_SIZE])

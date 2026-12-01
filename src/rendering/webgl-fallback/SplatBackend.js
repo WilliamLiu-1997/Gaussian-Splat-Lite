@@ -31,11 +31,6 @@ export class WebGLFallbackSplatBackend extends NodeSplatBackend {
       });
     });
   }
-  /** Unsorted draws read no ordering; the next sort allocates it again. */
-  releaseOrdering() {
-    this.ordering.dispose();
-    this.orderingNode.value = emptyOrdering;
-  }
   dispose() {
     super.dispose();
     this.ordering.dispose();

@@ -9,12 +9,11 @@ import type {
 } from "./defines.js";
 import type { PendingUploads } from "./pendingUploads.js";
 import type { ShPalette } from "./shPalette.js";
+import type { SortRange } from "./sortBlock.js";
 import type { decodeSplat } from "./unpack.js";
 
-type IndexRange = {
-  start: number;
+export type IndexRange = SortRange & {
   fileStart: number;
-  count: number;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;
   bounds: Float32Array;
@@ -65,10 +64,10 @@ export declare abstract class IndexedSplats extends Splats {
   protected readonly chunks: Map<number, IndexRange>;
   protected chunkBytes: number;
   private fileRanges;
-  private storageRanges;
+  protected storageRanges: IndexRange[];
   private lastRange?;
   protected setIndexRanges(ranges: IndexRange[]): void;
-  private storage?;
+  protected storage?: IndexedSplats;
   constructor(options: IndexedSplatsOptions);
   /** Create one packed texture from its array, which may come from a worker. */
   allocateTexture(array: Uint32Array): THREE.DataArrayTexture;
@@ -96,16 +95,11 @@ export declare abstract class IndexedSplats extends Splats {
   /** Allocate empty pool textures and upload written layers before drawing. */
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
   protected getStorageIndex(index: number): number | undefined;
-  private checkVisibleRange;
+  protected checkVisibleRange(start: number, count: number): void;
   getNumSh(): 0 | 1 | 2 | 3 | 4;
   /** Estimated GPU storage for packed records, render indices and opacity tables. */
   getTextureByteLength(): number;
   getByteLength(): number;
-  protected copySortCenters(
-    target: Float32Array,
-    targetStart: number,
-    count: number,
-  ): void;
   protected releaseChunk(start: number): void;
   protected copySplatRecords(
     firstTarget: Uint32Array,

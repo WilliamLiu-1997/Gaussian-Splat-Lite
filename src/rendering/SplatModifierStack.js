@@ -3,7 +3,6 @@ export class SplatModifierStack {
   constructor(items, onChange) {
     this.items = items;
     this.useSeed = items.some((item) => item.useSeed);
-    this.resources = new Map();
     this.onChange = onChange;
     for (const item of items) item.stacks.add(this);
   }
@@ -28,14 +27,7 @@ export class SplatModifierStack {
     return this.items.reduce((sum, item) => sum + item.version, 0);
   }
 
-  resource(key, create) {
-    if (!this.resources.has(key)) this.resources.set(key, create());
-    return this.resources.get(key);
-  }
-
   dispose() {
-    for (const value of this.resources.values()) value.dispose();
-    this.resources.clear();
     for (const item of this.items) item.stacks.delete(this);
   }
 }

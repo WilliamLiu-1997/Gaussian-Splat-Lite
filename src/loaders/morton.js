@@ -3,8 +3,11 @@ import { SPLAT_BOUNDS_BLOCK_SIZE } from "../data/defines.js";
 import { SH_KEYS } from "../data/splatData.js";
 import { wasmCall } from "../runtime/wasmCall.js";
 /** Keep both directions of the record permutation when preparing Morton storage. */
-export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
-  const { numSplats, splatArrays, sortCenters } = data;
+export function reorderSplats(
+  data,
+  { boundsBlocks, onProgress, sortCenterBuffer } = {},
+) {
+  const { numSplats, splatArrays } = data;
   const storageOrder = new Uint32Array(numSplats);
   const inputToStorage = new Uint32Array(numSplats);
   const centerBounds = new Float32Array(6);
@@ -17,17 +20,12 @@ export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
     const array = data.extra[key];
     if (array) arrays.push(array);
   }
+  const sortCenters = sortCenterBuffer ?? new Float32Array(numSplats * 3);
   wasmCall(() =>
     morton_reorder(
       numSplats,
       arrays,
-      sortCenters
-        ? new Uint32Array(
-            sortCenters.buffer,
-            sortCenters.byteOffset,
-            sortCenters.length,
-          )
-        : undefined,
+      sortCenters,
       storageOrder,
       centerBounds,
       bounds,
@@ -41,17 +39,19 @@ export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
       inputToStorage,
     ),
   );
+  // Every sort worker can read this generation, including after a worker reset.
+  data.sortCenterBlob = new Blob([sortCenters]);
   data.storageOrder = storageOrder;
   data.inputToStorage = inputToStorage;
   data.centerOnlyBoundingBox = centerBounds;
   data.boundingBox = bounds;
   data.spatialBounds = spatialBounds;
 }
-/** Restore packed chunk file order bit for bit; discard unused sort centers. */
+/** Restore packed chunk records to file order before extracting regions. */
 export function restoreSplatOrder(data) {
   const { numSplats, splatArrays, storageOrder } = data;
-  data.sortCenters = undefined;
   data.spatialBounds = undefined;
+  data.sortCenterBlob = undefined;
   if (!storageOrder) return;
   const order = data.inputToStorage;
   const [splat0, splat1] = splatArrays;

@@ -58,8 +58,7 @@ On native WebGPU, Splats are sorted before every draw. On WebGL, sorting finishe
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `stochastic` | `boolean` | `false` | Use stochastic rendering; smooth its noise with neural denoising |
-| `stochasticSort` | `boolean` | `true` | Sort Splats from front to back in stochastic rendering; `false` skips sorting |
+| `stochastic` | `boolean` | `false` | Use stochastic rendering, which draws Splats from front to back; smooth its noise with neural denoising |
 | `autoAdvanceStochasticSample` | `boolean` | `true` | Change the noise pattern on every render, including in WebXR |
 
 See [Stochastic rendering](StochasticRendering.md) for setup.

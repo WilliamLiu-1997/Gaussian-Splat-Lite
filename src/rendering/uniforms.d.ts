@@ -84,8 +84,5 @@ export declare function makeSplatUniforms(): {
   stochastic: {
     value: boolean;
   };
-  stochasticOrdering: {
-    value: boolean;
-  };
 };
 export declare function makeGenerateUniforms(): Uniforms;

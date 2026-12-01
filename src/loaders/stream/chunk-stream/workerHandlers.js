@@ -155,7 +155,6 @@ export function createChunkStreamHandlers(decodeSplats) {
   function extractRegions({ id, ranges }) {
     const source = chunks.get(id);
     if (!source) throw new Error("Streaming chunk is no longer cached");
-    // Fixed batch storage supplies alignment and reads centers from packed XYZ.
     return ranges.map(({ start, count }) => {
       const data = extractSplatRange(source, start, count);
       reorderSplats(data);

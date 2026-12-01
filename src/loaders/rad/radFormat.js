@@ -3,7 +3,6 @@ export function unpackRadChunk(decoded) {
     base: decoded.base,
     numSplats: decoded.numSplats,
     splatArrays: [decoded.splat0, decoded.splat1],
-    sortCenters: decoded.sortCenters,
     extra: {
       shPalette: decoded.shPalette,
       shDegree: decoded.shDegree,
@@ -18,6 +17,7 @@ export function unpackRadChunk(decoded) {
     childStart: decoded.childStart,
     childCount: decoded.childCount,
     lodRadii: decoded.lodRadii,
+    lodCenters: decoded.lodCenters,
   };
 }
 /** Without chunkSize, the dataset is treated as one chunk. */

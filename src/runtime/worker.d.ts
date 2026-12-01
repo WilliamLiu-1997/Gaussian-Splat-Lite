@@ -4,6 +4,7 @@ import type {
   resolveAsset,
   resolveFile,
 } from "../loaders/workerDecode.js";
+import type { setSortCenterState } from "./sortCenterState.js";
 declare const rpcHandlers: {
   setSortCenterState: typeof setSortCenterState;
   sortCenters32: typeof sortCenters32;
@@ -13,23 +14,6 @@ declare const rpcHandlers: {
   resolveFile: typeof resolveFile;
 };
 export type RpcHandlers = typeof rpcHandlers;
-declare function setSortCenterState({
-  centerUpdateRangeIndices,
-  updateCenters,
-  matrixUpdateRangeIndices,
-  updateMatrices,
-  rangeMeshIds,
-  rangeBases,
-  rangeCounts,
-}: {
-  centerUpdateRangeIndices: Uint32Array;
-  updateCenters: Float32Array;
-  matrixUpdateRangeIndices: Uint32Array;
-  updateMatrices: Float64Array;
-  rangeMeshIds: Uint32Array;
-  rangeBases: Uint32Array;
-  rangeCounts: Uint32Array;
-}): void;
 /** Orders the Splats for one viewpoint; returns the active count. */
 declare function sortCenters32({
   numSplats,

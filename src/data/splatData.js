@@ -46,7 +46,7 @@ export function getSplatTextureBytes(capacity, numSh, indexedSh = false) {
 /** Retained CPU arrays, including sort centers and extra attribute buffers. */
 export function getSplatByteLength(data) {
   let bytes =
-    (data.sortCenters?.byteLength ?? 0) +
+    (data.sortCenterBlob?.size ?? 0) +
     (data.fileIndices?.byteLength ?? 0) +
     (data.storageOrder?.byteLength ?? 0) +
     (data.inputToStorage?.byteLength ?? 0) +

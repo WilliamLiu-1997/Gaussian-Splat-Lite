@@ -11,11 +11,18 @@ export function radPageCosts(numSh, indexedSh = false) {
   const gpu = RAD_PAGE_SIZE * (splatBytes + 4 + 0.25) + 16;
   // Allow for padded indices and overlapping selections.
   const cpuHeadroom = RAD_PAGE_SIZE * 4;
+  const centerBytes = RAD_PAGE_SIZE * 12;
   return {
     gpu,
     cpu:
-      gpu + RAD_PAGE_SIZE * 36 + boundsBlocks * 72 + 2 * (48 + 4) + cpuHeadroom,
-    pending: RAD_PAGE_SIZE * (splatBytes + 34) + boundsBlocks * 80,
+      gpu +
+      RAD_PAGE_SIZE * 36 +
+      boundsBlocks * 72 +
+      2 * (48 + 4) +
+      cpuHeadroom +
+      centerBytes,
+    pending:
+      RAD_PAGE_SIZE * (splatBytes + 34) + boundsBlocks * 80 + centerBytes,
   };
 }
 /** Resident bytes of the whole eight-page pools that hold this many pages. */

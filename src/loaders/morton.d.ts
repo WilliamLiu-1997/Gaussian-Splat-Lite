@@ -3,9 +3,10 @@ import type { ReorderedSplatResult, SplatResult } from "../data/defines.js";
 export declare function reorderSplats(
   data: SplatResult,
   options?: {
+    sortCenterBuffer?: Float32Array;
     boundsBlocks?: Float32Array;
     onProgress?: (loaded: number, total: number) => void;
   },
 ): asserts data is ReorderedSplatResult;
-/** Restore packed chunk file order bit for bit; discard unused sort centers. */
+/** Restore packed chunk records to file order before extracting regions. */
 export declare function restoreSplatOrder(data: SplatResult): void;

@@ -15,6 +15,5 @@ export declare class SplatModifierStack {
     modifier: SplatModifier,
     onChange: () => void,
   ): SplatModifierStack | null;
-  resource<T extends { dispose(): void }>(key: string, create: () => T): T;
   dispose(): void;
 }

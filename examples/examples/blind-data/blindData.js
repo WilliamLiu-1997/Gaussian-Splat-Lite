@@ -1,11 +1,13 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
+import { createRenderer } from "../../shared/exampleRenderer.js";
 import { frameBounds } from "../../shared/frameBounds.js";
+import { requestedBackend } from "../../shared/rendererBackend.js";
+import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { junkShop as file } from "../shared/models.js";
 import { bindPerformanceMode } from "../shared/performanceMode.js";
-import { replaceRenderer } from "../shared/replaceRenderer.js";
 import { createBlindObjectColors } from "./blindObjectColors.js";
 import { createObjectInspection } from "./objectInspection.js";
 
@@ -51,22 +53,34 @@ function drawFrame(time = performance.now()) {
   stats.update(time, true);
 }
 
-async function setBackend(value) {
-  const next = await replaceRenderer(active, value, {
-    scene,
-    camera,
-    viewport,
+function clearModel() {
+  inspection?.dispose();
+  inspection = null;
+  objectColors.disabled = true;
+  colorEdit = null;
+  model?.removeFromParent();
+  model?.dispose();
+  model = null;
+}
+
+async function setBackend(backend) {
+  const next = await createRenderer(backend, scene, camera, requestRender);
+  await replaceRenderer(active, next, {
     toolbar,
-    onDirty: requestRender,
+    clearModel,
     isDisposed: () => disposed,
-    prepare: (next) => next.renderer.setAnimationLoop(render),
-    activate(next) {
-      next.setPerformanceMode(performanceMode.checked);
-      active = next;
-      shell.bindCameraMode(next.controls);
+    activate(state) {
+      active = state;
+      state.mount(viewport);
+      state.setPerformanceMode(performanceMode.checked);
+      shell.bindCameraMode(state.controls);
     },
   });
-  return next?.backend;
+  if (disposed) return;
+  shell.showLoading(file);
+  active.renderer.setAnimationLoop(render);
+  await loadModel().catch(shell.showError);
+  return active.backend;
 }
 
 function resetView() {
@@ -110,7 +124,7 @@ async function loadModel() {
 
 function setObjectColors(enabled) {
   objectColors.checked = enabled;
-  colorEdit.visible = enabled;
+  if (colorEdit) colorEdit.visible = enabled;
   document.querySelector('output[for="object-colors"]').value = enabled
     ? "On"
     : "Off";
@@ -129,15 +143,12 @@ window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
   stats.dispose();
-  inspection?.dispose();
+  clearModel();
   active?.dispose();
-  model?.dispose();
 });
 
 try {
-  shell.showLoading(file);
-  await selectBackend("webgpu");
-  if (!disposed) await loadModel();
+  await selectBackend(requestedBackend());
 } catch (error) {
   shell.showError(error);
 }

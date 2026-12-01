@@ -19,12 +19,7 @@ export function createWebGLSplatMaterial(
       GSL_STOCHASTIC: Number(stochastic),
     },
     glslVersion: THREE.GLSL3,
-    vertexShader: glslModifier(
-      shaders.splatVertex,
-      modifier,
-      "Render",
-      uniforms,
-    ),
+    vertexShader: glslModifier(shaders.splatVertex, modifier, uniforms),
     fragmentShader: shaders.splatFragment,
     uniforms,
     side: THREE.FrontSide,

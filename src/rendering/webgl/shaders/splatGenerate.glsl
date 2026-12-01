@@ -458,7 +458,6 @@ bool applySdfEdits(
     return semanticOpacityDecoded;
 }
 
-#define GSL_MODIFIER_HOOK
 void produceSplat(int index) {
     uint sourceIndex = uint(index);
     if (sourceIndexed) {
@@ -556,17 +555,6 @@ void produceSplat(int index) {
             shapeAmount = encodeWideSemanticOpacity(semanticOpacity);
         }
     }
-
-#ifdef GSL_MODIFIER
-    mat4 modified = GSL_APPLY(center, exp(lnScales), quaternion, rgba, sourceIndex ^ stochasticSeedBase);
-    center = modified[0].xyz;
-    vec3 scale = modified[1].xyz;
-    bvec3 positive = greaterThan(scale, vec3(0.0));
-    vec3 safeScale = mix(vec3(1.0), scale, positive);
-    lnScales = mix(vec3(uintBitsToFloat(0xff800000u)), log(safeScale), positive);
-    quaternion = normalize(modified[2]);
-    rgba = modified[3];
-#endif
 
     encodeMeshSplat(
         target,

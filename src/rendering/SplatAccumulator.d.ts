@@ -5,8 +5,6 @@ export type SplatMapping = {
   node: SplatMesh;
   matrixWorld: THREE.Matrix4;
   source: SplatMesh["splats"];
-  /** Mesh revision last drawn into these slots, including in-place refreshes. */
-  generatedVersion: number;
   version: number;
   sortVersion: number;
   centerVersion: number;
@@ -40,11 +38,6 @@ export declare class SplatAccumulator {
   getStochasticSeeds(): THREE.Texture;
   /** Whether this accumulator was generated for stochastic rendering. */
   readonly hasStochasticSeeds: boolean;
-  /**
-   * Regenerate moved meshes and changed mesh appearance in place, without changing the
-   * source ranges used by an in-flight sort. WebGL backends only.
-   */
-  refreshInPlace(renderer: GaussianSplatCompatibleRenderer): boolean;
   ensureGenerate({
     maxSplats,
     renderer,
@@ -97,6 +90,8 @@ export declare class SplatAccumulator {
   }): {
     version: number;
     sortUpdated: boolean;
+    meshNeedsSeeds: boolean;
+    compatibleMeshChanges: boolean;
     requiredMaxSplats: number;
     generate: (
       shrinkResources?: boolean,

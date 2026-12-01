@@ -8,6 +8,7 @@ import {
   SPLAT_TEX_WIDTH_BITS,
 } from "./defines.js";
 import { ShPalette } from "./shPalette.js";
+import { createSortBlock } from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_KEYS,
@@ -56,11 +57,10 @@ function createDecodedState(data) {
     throw new Error("numSplats must be an integer within splatArrays");
   }
   if (
-    data.sortCenters !== undefined &&
-    data.sortCenters.length < numSplats * 3
-  ) {
-    throw new Error("sortCenters is smaller than numSplats");
-  }
+    data.sortCenterBlob !== undefined &&
+    data.sortCenterBlob.size !== numSplats * 12
+  )
+    throw new Error("Incorrect sort center snapshot length");
   if (
     data.storageOrder?.length !== numSplats ||
     data.inputToStorage?.length !== numSplats ||
@@ -133,6 +133,7 @@ export class Splats {
     );
   }
   startInitialization(load) {
+    this.keepSortCenters = undefined;
     const state = createEmptyState();
     this.loadController?.abort();
     const controller = load ? new AbortController() : undefined;
@@ -170,7 +171,11 @@ export class Splats {
     this.maxSplats = state.maxSplats;
     this.numSplats = state.numSplats;
     this.splatArrays = state.splatArrays;
-    this.sortCenters = state.sortCenters;
+    this.sortRange = {
+      start: 0,
+      count: state.numSplats,
+      sortBlock: createSortBlock(state.sortCenterBlob, this.keepSortCenters),
+    };
     this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
     this.inputToStorage = state.inputToStorage;
@@ -266,13 +271,13 @@ export class Splats {
     if (this.shTextures.shLabels) bytes += this.palette?.byteLength ?? 0;
     return bytes;
   }
-  /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
+  /** Estimated CPU storage, including the retained sort center snapshot. */
   getByteLength() {
     return (
       (this.palette?.byteLength ?? 0) +
       getSplatByteLength({
         splatArrays: this.splatArrays,
-        sortCenters: this.sortCenters,
+        sortCenterBlob: this.sortRange.sortBlock.centers,
         storageOrder: this.storageOrder,
         fileIndices: this.fileIndices,
         inputToStorage: this.inputToStorage,
@@ -289,7 +294,6 @@ export class Splats {
     const data = {
       numSplats: this.numSplats,
       splatArrays: this.splatArrays,
-      sortCenters: this.sortCenters,
       storageOrder: this.storageOrder,
       fileIndices: this.fileIndices,
       inputToStorage: this.inputToStorage,
@@ -345,28 +349,14 @@ export class Splats {
     firstTarget.set(this.splatArrays[0].subarray(wordStart, wordEnd));
     secondTarget.set(this.splatArrays[1].subarray(wordStart, wordEnd));
   }
-  copySortCenters(target, targetStart, count) {
-    if (count > this.numSplats || targetStart + count * 3 > target.length) {
-      throw new Error("Invalid sort center copy range");
-    }
-    target.set(this.getSortCenters().subarray(0, count * 3), targetStart);
+  get sortCenterOwner() {
+    return this;
   }
-  getSortCenters() {
-    if (this.sortCenters) return this.sortCenters;
-    const centers = new Float32Array(this.numSplats * 3);
-    const [splatA, splatB] = this.splatArrays;
-    const centerView = packedCenters(splatA);
-    for (let index = 0; index < this.numSplats; index += 1) {
-      const i3 = index * 3;
-      const i4 = index * 4;
-      const disabled =
-        splatB[i4 + 1] >>> 16 === 0xfc00 && splatB[i4 + 2] === 0xfc00fc00;
-      centers[i3] = disabled ? Number.NaN : centerView[i4];
-      centers[i3 + 1] = disabled ? Number.NaN : centerView[i4 + 1];
-      centers[i3 + 2] = disabled ? Number.NaN : centerView[i4 + 2];
-    }
-    this.sortCenters = centers;
-    return centers;
+  discardSortCenters() {
+    this.sortRange.sortBlock.centers = undefined;
+  }
+  *sortRegions() {
+    yield [this.sortRange, this.sortRange.count];
   }
   getFileIndex(storageIndex) {
     const index = this.storageOrder[storageIndex];

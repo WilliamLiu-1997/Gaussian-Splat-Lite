@@ -126,7 +126,7 @@ export function createRadStreamHandlers() {
         );
         controller.signal.throwIfAborted();
         const decoded = unpackRadChunk(
-          wasmCall(() => decoder.decode_chunk(bytes)),
+          wasmCall(() => decoder.decode_chunk(bytes, true)),
         );
         const span = getRadChunkSpan(decoderHeader.meta, index);
         // Rust matches the count to its directory entry; verify the requested page.
@@ -141,15 +141,6 @@ export function createRadStreamHandlers() {
           throw new Error(
             "RAD: streaming requires a root at index 0 with child nodes",
           );
-        const centers = new Float32Array(decoded.numSplats * 3);
-        const positions = new Float32Array(
-          decoded.splatArrays[0].buffer,
-          decoded.splatArrays[0].byteOffset,
-          decoded.splatArrays[0].length,
-        );
-        for (let index = 0; index < decoded.numSplats; index++)
-          for (let axis = 0; axis < 3; axis++)
-            centers[index * 3 + axis] = positions[index * 4 + axis];
         // Page zero carries the input's shared SH palette; other pages only labels.
         const { shPalette } = decoded.extra;
         decoded.extra.shPalette = undefined;
@@ -165,7 +156,7 @@ export function createRadStreamHandlers() {
         );
         reorderSplats(data, { boundsBlocks });
         const tree = {
-          centers,
+          centers: decoded.lodCenters,
           radii,
           childStart,
           childCount,

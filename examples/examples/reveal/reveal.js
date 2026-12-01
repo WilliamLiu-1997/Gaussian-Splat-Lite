@@ -1,10 +1,12 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
+import { createRenderer } from "../../shared/exampleRenderer.js";
 import { flySpeedForBounds } from "../../shared/frameBounds.js";
+import { requestedBackend } from "../../shared/rendererBackend.js";
+import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { bindPerformanceMode } from "../shared/performanceMode.js";
-import { replaceRenderer } from "../shared/replaceRenderer.js";
 import { SplatReveal } from "./SplatReveal.js";
 import { junkShopReveal as preset } from "./junkShopReveal.js";
 
@@ -38,7 +40,6 @@ let reveal;
 let playing = true;
 let previousTime;
 let disposed = false;
-let switching = false;
 
 function requestRender() {
   active?.requestFrame();
@@ -88,7 +89,7 @@ async function createReveal() {
 }
 
 function drawFrame(time = performance.now()) {
-  if (switching || document.hidden || !reveal?.isInitialized) return;
+  if (document.hidden || !reveal?.isInitialized) return;
   if (!active.canDraw(drawFrame, playing)) {
     stats.update(time, false);
     return;
@@ -110,39 +111,35 @@ function render(time) {
   drawFrame(time);
 }
 
-async function setBackend(value) {
-  const wasDisabled = mode.disabled;
+function clearModel() {
+  reveal?.dispose();
+  reveal = null;
   setPlaybackDisabled(true);
-  switching = true;
-  try {
-    const next = await replaceRenderer(active, value, {
-      scene,
-      camera,
-      viewport,
-      toolbar,
-      onDirty: requestRender,
-      isDisposed: () => disposed,
-      async prepare(next) {
-        next.renderer.setClearColor(0x000000, 1);
-        next.splats.minPixelRadius = 0.7;
-        // The first renderer starts its loop once the reveal exists.
-        if (!reveal) return;
-        await reveal.initialized;
-        await next.splats.update({ scene, camera });
-        if (!disposed) await next.renderer.setAnimationLoop(render);
-      },
-      activate(next) {
-        next.setPerformanceMode(performanceMode.checked);
-        active = next;
-        shell.bindCameraMode(next.controls);
-      },
-    });
-    return next?.backend;
-  } finally {
-    switching = false;
-    previousTime = performance.now();
-    if (!disposed) setPlaybackDisabled(wasDisabled);
-  }
+  model?.removeFromParent();
+  model?.dispose();
+  model = null;
+}
+
+async function setBackend(backend) {
+  const next = await createRenderer(backend, scene, camera, requestRender);
+  await replaceRenderer(active, next, {
+    toolbar,
+    clearModel,
+    isDisposed: () => disposed,
+    activate(state) {
+      active = state;
+      state.mount(viewport);
+      state.setPerformanceMode(performanceMode.checked);
+      shell.bindCameraMode(state.controls);
+      state.renderer.setClearColor(0x000000, 1);
+      state.splats.minPixelRadius = 0.7;
+    },
+  });
+  if (disposed) return;
+  shell.showLoading(file);
+  active.renderer.setAnimationLoop(render);
+  await loadModel().catch(shell.showError);
+  return active.backend;
 }
 
 function restartMode() {
@@ -177,15 +174,12 @@ window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
   stats.dispose();
-  reveal?.dispose();
+  clearModel();
   active?.dispose();
-  model?.dispose();
 });
 
-async function start() {
-  shell.showLoading(file);
-  await selectBackend("webgpu");
-  if (disposed) return;
+async function loadModel() {
+  playing = true;
   model = new SplatMesh({
     url: file.url,
     fileName: file.name,
@@ -209,7 +203,6 @@ async function start() {
   setPlaybackDisabled(false);
   shell.showReady(file, model.numSplats);
   previousTime = performance.now();
-  active.renderer.setAnimationLoop(render);
 }
 
-start().catch(shell.showError);
+selectBackend(requestedBackend()).catch(shell.showError);

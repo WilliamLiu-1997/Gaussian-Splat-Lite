@@ -15,9 +15,10 @@ export class RadStreamBatch extends SplatMesh {
     return true;
   }
   commitSelection(cut) {
-    this.source.commitSelection(cut);
+    const changed = this.source.commitSelection(cut);
     this.numSplats = this.source.getNumSplats();
-    this.updateMappingVersion();
+    if (changed) this.updateMappingVersion();
+    else this.updateVersion({ sort: false });
   }
   /** Drop outgoing records, or redraw when only the fade opacity changed. */
   finishFade(faded) {

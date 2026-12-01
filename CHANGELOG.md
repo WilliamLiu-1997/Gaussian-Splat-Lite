@@ -16,13 +16,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** The `stochasticSort` option has been removed. Stochastic rendering always draws Splats from front to back; remove the option if you set it.
+- **Breaking:** A loaded model works with one kind of renderer: native WebGPU, or WebGL2, which includes `WebGLRenderer` and the WebGL2 fallback of `WebGPURenderer`. To show it with the other kind, load it again.
 - **Breaking:** Splat indices now follow the order in the file. `getSplat(index)`, the `forEachSplat()` and `forEachCenter()` callbacks, and raycast `hit.index` all use that index; they used the order after loading before. A RAD model with levels of detail keeps the indices of the whole file, so its indices can have gaps.
 - **Breaking:** In streamed scenes, a hit keeps the same index when the detail changes. `getSplat(index)` returns `undefined` once that Splat is no longer shown, where it could return a different Splat before.
 - **Breaking:** `getSplat(index)` returns `undefined` for an index it cannot read, where it threw before. Its TypeScript return type now includes `undefined`.
 - **Breaking:** `copySplatRecords()` and `copySortCenters()` are no longer public in the TypeScript types of `Splats`.
 - Models keep 4 more bytes per Splat in memory to support file indices. RAD files with levels of detail and streamed scenes keep 8 more for each Splat they hold.
+- On native WebGPU, models that are not streamed use 12 bytes less memory per Splat once they are drawn.
+- On WebGL2, streamed scenes spend less time on the main thread when their detail changes.
 - Reduced GPU uploads when resizing WebGPU projection and sorting buffers, initializing WebGL draw order textures, and allocating storage for streamed RAD pages.
 - Example controls open by default and remember whether you closed them.
+- In the viewer and examples, switching between WebGPU and WebGL reloads the open model, and the page address keeps the chosen renderer.
 
 ### Fixed
 

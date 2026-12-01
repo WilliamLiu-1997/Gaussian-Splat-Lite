@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IndexedSplats } from "../data/IndexedSplats.js";
 import { SPLAT_TEX_WIDTH } from "../data/defines.js";
 import { PENDING_UPLOADS } from "../data/pendingUploads.js";
 import { emptySplatTexture, getTextureSize } from "../data/textureLayout.js";
@@ -86,37 +87,6 @@ export class SplatAccumulator {
   getStochasticSeeds() {
     return this.target?.textures[2] ?? SplatAccumulator.emptyTexture;
   }
-  /**
-   * Regenerate moved meshes and changed mesh appearance in place, without changing the
-   * source ranges used by an in-flight sort. WebGL backends only.
-   */
-  refreshInPlace(renderer) {
-    let changed = false;
-    for (const entry of this.mapping) {
-      const { node, source, base, count } = entry;
-      if (
-        entry.generatedVersion === node.version &&
-        entry.matrixWorld.equals(node.matrixWorld)
-      )
-        continue;
-      // A new source/LOD mapping needs matching indices before it can be shown.
-      if (
-        !source ||
-        source !== node.splats ||
-        source.getNumSplats() !== count ||
-        entry.mappingVersion !== node.mappingVersion ||
-        source.needsUpdate ||
-        entry.centerVersion !== node.centerVersion
-      )
-        continue;
-      this.generate({ mesh: node, base, count, renderer });
-      entry.matrixWorld.copy(node.matrixWorld);
-      entry.generatedVersion = node.version;
-      changed = true;
-    }
-    if (changed) this.version++;
-    return changed;
-  }
   ensureGenerate({
     maxSplats,
     renderer,
@@ -173,8 +143,7 @@ export class SplatAccumulator {
     uniforms.renderOrigin.value.copy(this.viewOrigin);
     // A mesh keeps its seed when other meshes enter/leave the packed mapping.
     // Combine it on the GPU with the physical source index, before LOD compaction.
-    uniforms.stochasticSeedBase.value =
-      Math.imul(mesh.id + 1, 0x9e3779b9) >>> 0;
+    uniforms.stochasticSeedBase.value = mesh.stochasticSeedBase;
     uniforms.numSh.value = Math.min(mesh.maxSh, source.getNumSh());
     uniforms.objectReflected.value = decomposeSplatTransform(
       matrixWorld,
@@ -229,14 +198,7 @@ export class SplatAccumulator {
     if (isWebGPURenderer(renderer)) {
       if (!this.fallbackGenerator)
         throw new Error("WebGL fallback accumulator is not initialized");
-      const needsSeeds = !!this.target.textures[2];
-      const modifier = mesh.meshModifierStack;
-      const generator = modifier
-        ? modifier.resource(
-            `fallback-${Number(needsSeeds)}`,
-            () => new WebGLFallbackAccumulatorGenerator(needsSeeds, modifier),
-          )
-        : this.fallbackGenerator;
+      const generator = this.fallbackGenerator;
       this.prepareUniforms(mesh, generator.uniforms);
       generator.generate({ renderer, target: this.target, base, count });
       return;
@@ -244,7 +206,6 @@ export class SplatAccumulator {
     this.prepareUniforms(mesh, getWebGLGenerateUniforms());
     generateWebGLAccumulator({
       renderer,
-      modifier: mesh.meshModifierStack,
       target: this.target,
       base,
       count,
@@ -283,6 +244,8 @@ export class SplatAccumulator {
     for (const view of getViews(layerCamera)) layerMask |= view.layers.mask;
     // One walk finds models and edits; capture exclusions apply only to models.
     const nodes = this.sceneNodes;
+    const native = usesNativeWebGPU(renderer);
+    nodes.keepSortCenters = !native;
     nodes.layerMask = layerMask;
     nodes.excludedObjects = excludedObjects;
     nodes.meshCount = nodes.shownCount = nodes.editCount = 0;
@@ -320,14 +283,15 @@ export class SplatAccumulator {
     }
     const shownCount = nodes.shownCount;
     shownMeshes.length = shownCount;
-    const native = usesNativeWebGPU(renderer);
     // Native WebGPU prepares in place: `previous` is this accumulator, so read
     // each previous entry before writing the new one over it.
     const mapping = this.mapping;
     let maxSplats = 0;
     let mapped = 0;
+    let meshNeedsSeeds = false;
     let splatsUpdated = false;
     let mappingUpdated = false;
+    let centersUpdated = false;
     let sortUpdated = false;
     this.numSplats = 0;
     for (let index = 0; index < shownCount; index++) {
@@ -336,25 +300,28 @@ export class SplatAccumulator {
       // remains fully transparent even when an SDF sets or adds opacity.
       if (!node.splats || !(node.opacity > 0)) continue;
       const count = node.numSplats;
+      // Meshes without data reserve no range: native sorting reads every
+      // index below numSplats.
+      if (count <= 0) continue;
+      setKeepSortCenters(node.splats.sortCenterOwner, !native);
+      if (node.meshModifierStack && node.splats instanceof IndexedSplats)
+        meshNeedsSeeds = true;
       const base = maxSplats;
       maxSplats += native
         ? count
         : Math.ceil(count / SPLAT_TEX_WIDTH) * SPLAT_TEX_WIDTH;
-      // Meshes without data reserve no range: native sorting reads every
-      // index below numSplats.
-      if (count <= 0) continue;
       const last = previousMapping[mapped];
-      if (
-        last === undefined ||
-        last.node !== node ||
+      mappingUpdated ||=
+        last?.node !== node ||
         last.base !== base ||
         last.count !== count ||
-        last.mappingVersion !== node.mappingVersion
-      ) {
-        mappingUpdated = true;
-      } else {
-        if (last.version !== node.version) splatsUpdated = true;
-        if (last.sortVersion !== node.sortVersion) sortUpdated = true;
+        last.mappingVersion !== node.mappingVersion;
+      if (!mappingUpdated) {
+        splatsUpdated ||= last.version !== node.version;
+        sortUpdated ||= last.sortVersion !== node.sortVersion;
+        centersUpdated ||=
+          last.source !== node.splats ||
+          last.centerVersion !== node.centerVersion;
       }
       // Reuse pose snapshots when native WebGPU rebuilds this mapping in place.
       mapping[mapped] ??= { matrixWorld: new THREE.Matrix4() };
@@ -362,7 +329,7 @@ export class SplatAccumulator {
       entry.node = node;
       entry.matrixWorld.copy(node.matrixWorld);
       entry.source = node.splats;
-      entry.version = entry.generatedVersion = node.version;
+      entry.version = node.version;
       entry.sortVersion = node.sortVersion;
       entry.centerVersion = node.centerVersion;
       entry.mappingVersion = node.mappingVersion;
@@ -381,6 +348,9 @@ export class SplatAccumulator {
     return {
       version: this.version,
       sortUpdated,
+      meshNeedsSeeds,
+      compatibleMeshChanges:
+        splatsUpdated && !mappingUpdated && !centersUpdated,
       requiredMaxSplats: getTextureSize(
         Math.max(1, maxSplats),
         native ? 256 : 1,
@@ -409,6 +379,16 @@ export class SplatAccumulator {
     SplatAccumulator.emptyTexture,
   ];
 }
+// Each load belongs to one backend; WebGL display and capture share its snapshots.
+function setKeepSortCenters(owner, keep) {
+  if (owner.keepSortCenters === keep) return;
+  if (owner.keepSortCenters !== undefined)
+    throw new Error(
+      "Reload the splat source when switching between native WebGPU and WebGL.",
+    );
+  owner.keepSortCenters = keep;
+  if (!keep) owner.discardSortCenters();
+}
 /**
  * Collects, in scene order: Splat meshes on the layers, those of them whose
  * ancestors are all visible, and visible edits outside any Splat mesh.
@@ -426,7 +406,10 @@ function collectSceneNodes(
   const excluded = parentExcluded || nodes.excludedObjects?.has(node) === true;
   const isMesh = node instanceof SplatMesh;
   const uploads = node[PENDING_UPLOADS];
-  if (uploads?.size) nodes.uploads.push(uploads);
+  if (uploads) {
+    setKeepSortCenters(uploads, nodes.keepSortCenters);
+    if (uploads.size) nodes.uploads.push(uploads);
+  }
   if (isMesh) {
     if (!excluded && (nodes.layerMask & node.layers.mask) !== 0) {
       nodes.meshes[nodes.meshCount++] = node;

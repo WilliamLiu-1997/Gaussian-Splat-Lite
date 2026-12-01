@@ -55,7 +55,7 @@ export function makeSplatUniforms() {
     encodeLinear: { value: false },
     // Exact draw count; the final instance may contain unused quads.
     splatCount: { value: 0 },
-    // Back-to-front sort ordering of splat indices
+    // Sorted splat indices
     ordering: { type: "t", value: emptyOrdering },
     // Gsplat collection to render
     splats: { type: "t", value: emptySplats },
@@ -65,7 +65,6 @@ export function makeSplatUniforms() {
     stochasticSample: { value: 0 },
     // Manual stochastic transparency
     stochastic: { value: false },
-    stochasticOrdering: { value: false },
   };
   return uniforms;
 }

@@ -18,7 +18,7 @@ thread_local! {
 #[wasm_bindgen]
 pub fn set_sort_center_state(
     center_update_range_indices: Uint32Array,
-    update_centers: Float32Array,
+    update_centers: Vec<Float32Array>,
     matrix_update_range_indices: Uint32Array,
     update_matrices: Float64Array,
     range_mesh_ids: Uint32Array,
@@ -30,17 +30,19 @@ pub fn set_sort_center_state(
     {
         wasm_bindgen::throw_str("Sort range mesh/base/count arrays must have equal lengths");
     }
-    let mut expected_update_values = 0_u64;
+    if center_update_range_indices.length() as usize != update_centers.len() {
+        wasm_bindgen::throw_str("Sort center update count does not match its ranges");
+    }
     for index in 0..center_update_range_indices.length() {
         let range_index = center_update_range_indices.get_index(index);
         if range_index >= range_counts.length() {
             wasm_bindgen::throw_str("Sort center update range index is out of bounds");
         }
-        expected_update_values =
-            expected_update_values.saturating_add(range_counts.get_index(range_index) as u64 * 3);
-    }
-    if expected_update_values != update_centers.length() as u64 {
-        wasm_bindgen::throw_str("Sort center update data length does not match its ranges");
+        if u64::from(update_centers[index as usize].length())
+            != u64::from(range_counts.get_index(range_index)) * 3
+        {
+            wasm_bindgen::throw_str("Sort center update data length does not match its range");
+        }
     }
     for index in 0..matrix_update_range_indices.length() {
         if matrix_update_range_indices.get_index(index) >= range_counts.length() {
@@ -65,18 +67,12 @@ pub fn set_sort_center_state(
             }
         }
 
-        let mut center_offset = 0_u32;
-        for index in 0..center_update_range_indices.length() {
-            let range_index = center_update_range_indices.get_index(index);
-            let mesh_id = range_mesh_ids.get_index(range_index) as usize;
-            let center_values = range_counts.get_index(range_index) * 3;
-            let mesh = buffers.ensure_mesh(mesh_id);
-            mesh.raw_centers.resize(center_values as usize, f32::NAN);
-            update_centers
-                .subarray(center_offset, center_offset + center_values)
-                .copy_to(&mut mesh.raw_centers);
+        for (index, centers) in update_centers.iter().enumerate() {
+            let range_index = center_update_range_indices.get_index(index as u32);
+            let mesh = buffers.ensure_mesh(range_mesh_ids.get_index(range_index) as usize);
+            mesh.raw_centers.resize(centers.length() as usize, f32::NAN);
+            centers.copy_to(&mut mesh.raw_centers);
             mesh.radial_centers.clear();
-            center_offset += center_values;
         }
 
         for index in 0..matrix_update_range_indices.length() {
