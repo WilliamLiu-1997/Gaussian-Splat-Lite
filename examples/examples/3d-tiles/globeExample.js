@@ -7,9 +7,10 @@ import {
   Sphere,
   Vector3,
 } from "three";
-import { createRenderer } from "../../../shared/exampleRenderer.js";
-import { mountExampleShell } from "../exampleShell.js";
-import { bindPerformanceMode } from "../performanceMode.js";
+import { createRenderer } from "../../shared/exampleRenderer.js";
+import { mountExampleShell } from "../shared/exampleShell.js";
+import { bindPerformanceMode } from "../shared/performanceMode.js";
+import { showScanCredits } from "../shared/scanCredits.js";
 import { createGlobe } from "./globe.js";
 import { bindTileQueues } from "./tileQueues.js";
 import {
@@ -34,16 +35,7 @@ export function mountGlobeExample({
     info,
     viewportLabel: "Jastrzębia Góra on the globe",
   });
-  document.querySelector(".statusbar").insertAdjacentHTML(
-    "beforeend",
-    `
-<div class="tile-credits">
-      <span>JastrebiaGora</span> ·
-      <span>${originalSplats.toLocaleString()} splats</span> ·
-      <span>Scan by <a href="https://www.linkedin.com/in/andrii-shramko/" target="_blank" rel="noreferrer">Andrii Shramko</a>, <a href="https://teleportour.com" target="_blank" rel="noreferrer">Teleportour</a></span> ·
-      <span>Terrain by Cesium</span> · <span>Imagery by Esri</span>
-    </div>`,
-  );
+  showScanCredits(originalSplats, "Terrain by Cesium · Imagery by Esri");
   const scene = new Scene();
   const camera = new PerspectiveCamera(45, 1, cameraNear, cameraFar);
   camera.position.set(12_000_000, 0, 0);
@@ -72,7 +64,7 @@ export function mountGlobeExample({
 
   function resetView() {
     const bounds = new Sphere();
-    if (!content.getBoundingSphere(bounds)) return;
+    if (!content.tiles.getBoundingSphere(bounds)) return;
     const up = globe.ellipsoid.getPositionToNormal(
       bounds.center,
       new Vector3(),
@@ -95,13 +87,11 @@ export function mountGlobeExample({
   function syncResolution() {
     for (const layer of layers)
       layer.setResolutionFromRenderer(camera, active.renderer);
-    content.resize?.();
   }
 
   function render(time) {
     if (document.hidden) return;
     active.controls.update(time);
-    content.update?.();
     const draw = active.canDraw(active.requestFrame);
     if (draw) active.draw();
     if (shell.stats.update(time, draw) && ready) content.updateStatus();
@@ -136,16 +126,12 @@ export function mountGlobeExample({
     if (disposed) return active.dispose();
     globe = createGlobe(active.renderer);
     content = createContent({
-      camera,
-      scene,
-      renderer: active.renderer,
       controlsReset: shell.controlsReset,
       requestFrame: active.requestFrame,
       resetView,
       showReady,
-      showError,
     });
-    layers = content.tiles ? [globe, content.tiles] : [globe];
+    layers = [globe, content.tiles];
     updateTiles = createTileUpdate(scene, camera, layers, globe);
     active.renderer.localClippingEnabled = true;
     active.setPerformanceMode(performanceMode.checked);
@@ -176,14 +162,13 @@ export function mountGlobeExample({
     shell.resetViewButton.addEventListener("click", resetView);
     active.mount(shell.viewport, shell.toolbar);
     active.renderer.setAnimationLoop(render);
-    await content.load?.();
   }
 
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     disposed = true;
     releaseQueues?.();
-    content?.dispose();
+    content?.tiles.dispose();
     globe?.dispose();
     active?.dispose();
     shell.stats.dispose();

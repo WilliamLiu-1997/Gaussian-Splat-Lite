@@ -2,7 +2,7 @@ import { createCameraHelp } from "../../shared/cameraHelp.js";
 import { showFileMeta } from "../../shared/fileMeta.js";
 import { createLoadingProgress } from "../../shared/loadingPanel.js";
 import { createPerformanceStats } from "../../shared/performanceStats.js";
-import { restoreControlsPopover } from "./controlsPreference.js";
+import { bindControlsPopover, controlsExpanded } from "./controlsPreference.js";
 import { createExampleCameraModeSelector } from "./exampleCameraMode.js";
 
 const markup = `
@@ -121,6 +121,7 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
   const progress = createLoadingProgress(document);
   const retry = find("#retry");
   const controlsPanel = find("#controls-panel");
+  bindControlsPopover(controlsPanel, help.panel);
   retry.addEventListener("click", () => location.reload());
 
   return {
@@ -155,7 +156,7 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
       find("#reset-view").hidden = false;
       find("#controls-toggle").disabled = false;
       help.button.hidden = false;
-      restoreControlsPopover(controlsPanel, help.panel);
+      if (controlsExpanded()) controlsPanel.showPopover();
     },
     showError(error) {
       help.panel.hidePopover();

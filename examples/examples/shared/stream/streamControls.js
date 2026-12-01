@@ -7,6 +7,23 @@ import {
 } from "../../../shared/streamOptions.js";
 
 export function createStreamControls(isRad, resetButton, onChange) {
+  const container = document.querySelector(".options-content");
+  container.insertAdjacentHTML(
+    "afterbegin",
+    `<section class="option-group">
+      <div class="option-group-heading"><h3>Performance &amp; diagnostics</h3></div>
+      <div class="option-row">
+        <div class="option-copy"><label for="backend">Renderer</label></div>
+        <div class="option-control">
+          <select class="select-input" id="backend" disabled>
+            <option value="webgpu">WebGPU</option>
+            <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+            <option value="webgl">WebGLRenderer</option>
+          </select>
+        </div>
+      </div>
+    </section>`,
+  );
   const options = [
     splatBudgetOption,
     ...(isRad
@@ -17,7 +34,7 @@ export function createStreamControls(isRad, resetButton, onChange) {
         ]),
   ];
   const panel = createRenderOptionsPanel({
-    container: document.querySelector(".options-content"),
+    container,
     groups: [
       {
         title: "Streaming",

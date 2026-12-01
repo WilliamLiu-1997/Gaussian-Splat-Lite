@@ -1,4 +1,4 @@
-import { mountGlobeExample } from "../shared/globe/globeExample.js";
+import { mountGlobeExample } from "./globeExample.js";
 import { createTileStatus } from "./tileStatus.js";
 import { createTileset } from "./tileset.js";
 
@@ -25,9 +25,7 @@ mountGlobeExample({
     updateDetail();
     return {
       tiles,
-      getBoundingSphere: (target) => tiles.getBoundingSphere(target),
       updateStatus: createTileStatus(tiles),
-      dispose: () => tiles.dispose(),
     };
   },
 });

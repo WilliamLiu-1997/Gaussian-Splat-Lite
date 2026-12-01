@@ -1,0 +1,14 @@
+@import "../shared/scan.css";
+
+.detail-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #9ba2ad;
+  font-size: 0.63rem;
+}
+
+#tile-detail {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--viewer-accent);
+}
