@@ -125,9 +125,6 @@ shell.controlsReset.addEventListener("click", () => {
 objectColors.addEventListener("change", () =>
   setObjectColors(objectColors.checked),
 );
-window.addEventListener("resize", () => {
-  active?.resize(viewport);
-});
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;

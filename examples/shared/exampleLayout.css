@@ -34,10 +34,8 @@ body {
   position: fixed;
   z-index: 4;
   inset: var(--example-inset) var(--example-inset) auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.45rem 0.75rem;
+  display: flex;
+  justify-content: flex-end;
   pointer-events: none;
 }
 

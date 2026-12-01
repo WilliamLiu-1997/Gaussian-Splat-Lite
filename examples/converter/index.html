@@ -8,18 +8,19 @@
   <link rel="icon" href="/examples/favicon.svg">
   <link rel="stylesheet" href="/examples/converter/style.css">
 </head>
-<body>
-  <header class="mast">
-    <a class="brand" href="../"><img src="/examples/favicon.svg" alt="" width="38" height="38"><span>Gaussian Splat Lite<small>Browser converter</small></span></a>
-    <nav aria-label="Project">
-      <a href="../">Viewer ↗</a>
-      <a href="../examples/">Examples ↗</a>
-    </nav>
-    <a class="github-star" href="https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite" target="_blank" rel="noopener">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 3 6.1 6.7 1-4.85 4.7 1.15 6.7-6-3.15-6 3.15 1.15-6.7-4.85-4.7 6.7-1z"/></svg>
-      Star on GitHub
+<body class="site-page">
+  <header class="site-header">
+    <a class="site-brand" href="../" aria-label="Gaussian Splat Lite">
+      <span>Gaussian Splat <span class="site-brand-accent">Lite</span></span>
     </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="../converter/" aria-current="page">Converter</a>
+      <a href="../">Viewer</a>
+      <a href="../examples/">Examples</a>
+    </nav>
+    <a class="site-github" href="https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite" target="_blank" rel="noopener" aria-label="Star on GitHub" title="Star on GitHub"></a>
   </header>
+
   <main>
     <h1>Gaussian splat converter</h1>
     <p class="intro">Convert PLY and SPZ files into streamable SOG or RAD scenes, then preview and export them on your device. The new decimation algorithm preserves more fine detail as it reduces the splat count. For faster conversion, use the CLI.</p>

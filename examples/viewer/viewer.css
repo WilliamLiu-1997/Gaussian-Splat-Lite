@@ -1,5 +1,6 @@
 @import "../shared/rangeInput.css";
 @import "../theme.css";
+@import "../shared/siteHeader.css";
 @import "../shared/blindPanel.css";
 @import "../shared/cameraMode.css";
 @import "../shared/cameraHelp.css";
@@ -15,14 +16,6 @@
 
 [hidden] {
   display: none !important;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
 }
 
 body {
@@ -51,28 +44,47 @@ button {
   color: inherit;
 }
 
+.conversion-preview {
+  --site-header-height: 0px;
+}
+
+.conversion-preview .site-header,
+:root:not(.conversion-preview) .toolbar .brand {
+  display: none;
+}
+
 #viewport,
-#viewport canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.interface {
+  grid-area: 2 / 1;
+  position: relative;
 }
 
 #viewport canvas {
+  position: absolute;
+  inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   outline: none;
 }
 
 .blind-panel {
-  top: 7rem;
-  left: clamp(0.75rem, 2vw, 1.5rem);
+  --panel-inset: clamp(0.75rem, 2vw, 1.5rem);
+  top: calc(var(--site-header-height) + 7rem);
+  max-height: calc(100dvh - var(--site-header-height) - 12rem);
+  left: var(--panel-inset);
   width: min(22rem, calc(100vw - 2rem));
 }
 
 @media (min-width: 60rem) {
   .blind-panel {
-    top: calc(clamp(0.75rem, 2vw, 1.5rem) + 2.35rem + var(--panel-gap));
+    top: calc(var(--site-header-height) + var(--panel-inset) + 2.35rem + var(--panel-gap));
+  }
+}
+
+@media (min-width: 64rem) {
+  :root:not(.conversion-preview) .blind-panel {
+    top: calc(var(--site-header-height) + var(--panel-inset));
   }
 }
 
@@ -107,9 +119,6 @@ button {
 }
 
 .interface {
-  /* Avoid trapping Inspector panels in a stacking context below overlays. */
-  position: absolute;
-  inset: 0;
   display: grid;
   /* Keep wide toolbar content from stretching the layout past the viewport. */
   grid-template-columns: minmax(0, 1fr);
@@ -130,8 +139,12 @@ button {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 1rem;
+}
+
+.toolbar .brand {
+  margin-right: auto;
 }
 
 .toolbar-actions > .button-primary {
@@ -143,13 +156,18 @@ button {
 }
 
 .source-panel-backdrop {
-  position: fixed;
+  position: absolute;
   z-index: 14;
   inset: 0;
   background: rgb(7 9 13 / 22%);
   cursor: default;
   backdrop-filter: blur(12px) saturate(72%);
   -webkit-backdrop-filter: blur(12px) saturate(72%);
+}
+
+.interface .loading-backdrop,
+.interface .loading-panel {
+  position: absolute;
 }
 
 .button-primary {
@@ -252,10 +270,9 @@ button {
   overscroll-behavior: contain;
   scrollbar-color: #4f5662 transparent;
   padding: clamp(1.75rem, 5vw, 3rem);
-  border: 1px solid rgb(255 255 255 / 11%);
+  border: 1px solid var(--viewer-border);
   border-radius: 1.2rem;
-  background: linear-gradient(145deg, rgb(23 27 36 / 78%), rgb(10 12 17 / 68%)),
-    rgb(12 14 19 / 70%);
+  background: var(--viewer-panel);
   box-shadow: 0 30px 90px rgb(0 0 0 / 36%), inset 0 1px rgb(255 255 255 / 7%);
   text-align: center;
   backdrop-filter: blur(24px);
@@ -310,8 +327,7 @@ button {
   font-weight: 650;
 }
 
-.source-actions,
-.viewer-links {
+.source-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
@@ -328,29 +344,13 @@ button {
   background: rgb(255 255 255 / 8%);
 }
 
-.viewer-links {
-  margin-top: 1.25rem;
-}
-
-.examples-link {
-  text-decoration: none;
-  border-color: rgb(207 255 88 / 42%);
-  background: var(--viewer-selected);
-  color: #e0ff92;
-}
-
-.examples-link:hover {
-  border-color: var(--viewer-accent);
-  background: rgb(207 255 88 / 16%);
-}
-
 .source-divider {
   display: flex;
   max-width: 25rem;
   align-items: center;
   gap: 0.7rem;
   margin: 1.15rem auto 0;
-  color: #6e7581;
+  color: var(--viewer-muted);
   font-size: 0.61rem;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -381,7 +381,7 @@ button {
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 0.65rem;
   outline: none;
-  background: rgb(8 10 15 / 62%);
+  background: var(--viewer-input);
   box-shadow: inset 0 1px rgb(255 255 255 / 4%);
   color: #e2e6ec;
   font-size: 0.72rem;
@@ -390,17 +390,17 @@ button {
 }
 
 .url-input::placeholder {
-  color: #5d6470;
+  color: var(--viewer-muted);
 }
 
 .url-input:hover {
   border-color: rgb(255 255 255 / 20%);
-  background: rgb(10 13 18 / 78%);
+  background: var(--viewer-surface);
 }
 
 .url-input:focus {
   border-color: rgb(207 255 88 / 58%);
-  background: rgb(10 13 18 / 88%);
+  background: var(--viewer-input);
   box-shadow: 0 0 0 3px rgb(207 255 88 / 9%);
 }
 
@@ -410,7 +410,7 @@ button {
 
 .url-hint {
   margin: 0.5rem 0 0;
-  color: #5f6672;
+  color: var(--viewer-muted);
   font-size: 0.61rem;
 }
 
@@ -492,9 +492,9 @@ button {
 }
 
 .drop-overlay {
-  position: fixed;
+  grid-area: 2 / 1;
   z-index: 20;
-  inset: 0.6rem;
+  margin: 0.6rem;
   display: grid;
   place-items: center;
   border: 1px dashed rgb(207 255 88 / 68%);

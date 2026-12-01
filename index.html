@@ -15,7 +15,19 @@
     />
     <link rel="stylesheet" href="/examples/viewer/viewer.css" />
   </head>
-  <body>
+  <body class="site-page">
+    <header class="site-header">
+      <a class="site-brand" href="./" aria-label="Gaussian Splat Lite">
+        <span>Gaussian Splat <span class="site-brand-accent">Lite</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="./converter/">Converter</a>
+        <a href="./" aria-current="page">Viewer</a>
+        <a href="./examples/">Examples</a>
+      </nav>
+      <a class="site-github" href="https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite" target="_blank" rel="noopener" aria-label="Star on GitHub" title="Star on GitHub"></a>
+    </header>
+
     <div id="viewport"></div>
 
     <div class="interface is-source-panel-open">
@@ -182,10 +194,6 @@
             </button>
           </form>
           <p class="url-hint">Stream RAD, SOG lod-meta.json, or LCC2 scenes. Remote hosts must allow CORS; single-file RAD streaming requires byte-range requests.</p>
-          <div class="viewer-links">
-            <a class="button examples-link" href="./converter/">Converter</a>
-            <a class="button examples-link" href="./examples/">Examples</a>
-          </div>
         </section>
         <div class="viewer-tools">
           <div id="model-controls" class="model-controls" hidden>
@@ -299,6 +307,7 @@
 
     <script>
       if (new URLSearchParams(location.search).has("conversion")) {
+        document.documentElement.classList.add("conversion-preview");
         document.getElementById("source-panel-toggle").hidden = true;
         document.getElementById("source-panel-backdrop").hidden = true;
         document.getElementById("empty-state").hidden = true;

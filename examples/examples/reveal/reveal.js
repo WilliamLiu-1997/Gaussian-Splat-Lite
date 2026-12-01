@@ -173,7 +173,6 @@ shell.resetViewButton.addEventListener("click", resetView);
 document.addEventListener("visibilitychange", () => {
   previousTime = performance.now();
 });
-window.addEventListener("resize", () => active?.resize(viewport));
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;

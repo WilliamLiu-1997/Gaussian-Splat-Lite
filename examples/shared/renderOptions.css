@@ -98,7 +98,7 @@
 
 .option-group-heading p {
   margin: 0.24rem 0 0;
-  color: #68707d;
+  color: var(--viewer-muted);
   font-size: 0.65rem;
   line-height: 1.4;
 }
@@ -111,7 +111,7 @@
   padding: 0.82rem 1.15rem;
   border-top: 1px solid rgb(255 255 255 / 8%);
   background: rgb(7 9 13 / 32%);
-  color: #646c78;
+  color: var(--viewer-muted);
   font-size: 0.62rem;
 }
 
@@ -159,7 +159,7 @@
 
 .option-copy p {
   margin: 0.22rem 0 0;
-  color: #717986;
+  color: var(--viewer-muted);
   font-size: 0.62rem;
   line-height: 1.42;
 }
@@ -178,7 +178,7 @@
   padding: 0.35rem 0.4rem;
   border: 1px solid rgb(255 255 255 / 13%);
   border-radius: 0.35rem;
-  background: #171b21;
+  background: var(--viewer-input);
   color: #d4d8df;
   font: inherit;
   font-size: 0.65rem;

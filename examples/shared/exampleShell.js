@@ -8,13 +8,6 @@ import { createPerformanceStats } from "./performanceStats.js";
 const markup = `
     <main id="viewport"></main>
     <header class="example-header">
-      <div class="brand" aria-label="Gaussian Splat Lite viewer">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-copy">
-          <strong>Gaussian Splat <span class="brand-accent">Lite</span></strong>
-          <small data-example-title></small>
-        </span>
-      </div>
       <div class="toolbar-actions">
         <button
           id="performance-stats"
@@ -111,8 +104,7 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
   const groups = document.querySelector("#example-controls");
   document.body.insertAdjacentHTML("afterbegin", markup);
   const find = (selector) => document.querySelector(selector);
-  for (const node of document.querySelectorAll("[data-example-title]"))
-    node.textContent = title;
+  find("[data-example-title]").textContent = title;
   const viewport = find("#viewport");
   viewport.setAttribute("aria-label", viewportLabel);
   const help = createCameraHelp(find(".statusbar"), { title, info });

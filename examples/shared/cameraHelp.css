@@ -22,7 +22,7 @@
   position: fixed;
   inset: auto auto var(--camera-mode-clearance) var(--corner-inset);
   width: min(14rem, calc(100% - 24px));
-  max-height: calc(100dvh - var(--camera-mode-clearance) - var(--corner-inset));
+  max-height: calc(100dvh - var(--site-header-height, 0px) - var(--camera-mode-clearance) - var(--corner-inset));
   overflow-y: auto;
   margin: 0;
   padding: 0.75rem 0.9rem;

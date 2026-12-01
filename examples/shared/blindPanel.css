@@ -6,9 +6,9 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0.75rem 0.9rem;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid var(--viewer-border);
   border-radius: 0.75rem;
-  background: rgb(30 30 36 / 50%);
+  background: color-mix(in srgb, var(--viewer-surface) 75%, transparent);
   box-shadow: 0 4px 15px rgb(0 0 0 / 20%);
   font-size: 0.75rem;
   line-height: 1.5;
@@ -26,7 +26,7 @@
 }
 
 .blind-panel-header > strong {
-  color: #cfff58;
+  color: var(--viewer-accent);
   font-size: 0.7rem;
 }
 

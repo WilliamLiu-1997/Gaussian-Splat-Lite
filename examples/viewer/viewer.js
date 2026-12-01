@@ -52,6 +52,10 @@ async function createRendererState(backend, previous, onFailure = () => {}) {
     alpha: true,
     requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
     onFirstFrameComplete: previous ? null : requestRender,
+    onResize() {
+      state.denoiser?.setSize();
+      syncStreamResolution();
+    },
   });
   try {
     if (backend !== state.backend) {
@@ -102,13 +106,10 @@ function mountRendererState(state, attachInspector = true) {
   // The working color space follows the renderer that was just mounted.
   referenceHelpers.syncColors();
   referenceHelpers.setBackend(state.renderer.isWebGPURenderer === true);
-  // Finalize the drawing buffer after the canvas is mounted.
-  resizeRenderer();
 }
 
 let rendererState;
 let modelInteraction = null;
-// resizeRenderer() reads it while mounting the first renderer.
 let activeStream = null;
 let renderOnDemand = true;
 let halfFloatBlending = true;
@@ -729,14 +730,7 @@ export async function loadFile(
   }
 }
 
-function resizeRenderer() {
-  rendererState.resize(viewport);
-  rendererState.denoiser?.setSize(viewport.clientWidth, viewport.clientHeight);
-  syncStreamResolution();
-}
-
-// RAD detail follows the canvas size in CSS pixels. Resizes and renderer
-// backend switches both pass through resizeRenderer().
+// RAD detail follows the canvas size in CSS pixels.
 function syncStreamResolution() {
   if (activeStream instanceof RadStreamScheduler)
     activeStream.setResolutionFromRenderer(camera, rendererState.renderer);
@@ -762,7 +756,6 @@ renderOptionsReset.addEventListener("click", () => {
   optionsPanel.reset({ last: ["rendererBackend"] });
 });
 
-window.addEventListener("resize", resizeRenderer);
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   viewerDisposed = true;
@@ -775,7 +768,6 @@ window.addEventListener("pagehide", (event) => {
   ui.dispose();
 });
 
-resizeRenderer();
 if (rendererState.failureMessage) {
   ui.showToast(`${rendererState.failureMessage} Using WebGL2.`);
 }

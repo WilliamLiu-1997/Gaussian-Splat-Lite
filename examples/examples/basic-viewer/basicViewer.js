@@ -40,6 +40,7 @@ async function createRendererState(backend, previous, onFailure = () => {}) {
     alpha: true,
     requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
     onFirstFrameComplete: previous ? null : requestRender,
+    onResize: () => state.denoiser?.setSize(),
   });
   try {
     if (backend !== state.backend) {
@@ -203,7 +204,6 @@ function activateRendererState(state, attachInspector = true) {
   rendererState = state;
   state.mount(viewport, attachInspector ? toolbar : null);
   bindCameraMode(state.controls);
-  resizeRenderer();
 }
 
 async function performRendererSwitch(backend, switchToken) {
@@ -408,17 +408,11 @@ async function loadScene() {
   }
 }
 
-function resizeRenderer() {
-  rendererState.resize(viewport);
-  rendererState.denoiser?.setSize(viewport.clientWidth, viewport.clientHeight);
-}
-
 renderOptionsReset.addEventListener("click", () => {
   // Apply material defaults before the asynchronous backend switch copies them.
   optionsPanel.reset({ last: ["rendererBackend"] });
 });
 
-window.addEventListener("resize", resizeRenderer);
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   viewerDisposed = true;
@@ -430,7 +424,6 @@ window.addEventListener("pagehide", (event) => {
   ui.dispose();
 });
 
-resizeRenderer();
 if (rendererState.failureMessage) {
   ui.showToast(`${rendererState.failureMessage} Using WebGL2.`);
 }

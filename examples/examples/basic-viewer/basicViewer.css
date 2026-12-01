@@ -82,13 +82,7 @@ button {
 .toolbar {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.interface.is-source-panel-open .brand {
-  z-index: 18;
+  justify-content: flex-end;
 }
 
 .source-panel-backdrop {
@@ -231,10 +225,6 @@ button {
 }
 
 @media (max-width: 900px) {
-  .toolbar {
-    gap: 0.75rem;
-  }
-
   .reset-view-label,
   .options-label {
     display: none;
@@ -249,10 +239,6 @@ button {
 }
 
 @media (max-width: 640px) {
-  .toolbar {
-    gap: 0.5rem;
-  }
-
   .empty-state {
     padding: 1.75rem 1.25rem;
   }

@@ -6,6 +6,7 @@ import { CameraController } from "./cameraController.js";
 import { createFrameGate } from "./frameGate.js";
 import { createViewerDenoise } from "./viewerDenoise.js";
 import { ViewerInspector } from "./viewerInspector.js";
+import { createViewportResize } from "./viewportResize.js";
 
 /** Three's own adapter request, so large scenes can ask for its storage limits. */
 export async function getStorageLimits() {
@@ -28,7 +29,14 @@ export async function createRenderer(
   scene,
   camera,
   onDirty,
-  { alpha, requiredLimits, onFirstFrameComplete = onDirty, beforeDraw } = {},
+  {
+    alpha,
+    requiredLimits,
+    onFirstFrameComplete = onDirty,
+    beforeDraw,
+    onResize,
+    maxPixelRatio = 2,
+  } = {},
 ) {
   const options = {
     alpha,
@@ -51,7 +59,6 @@ export async function createRenderer(
       : "webgl-fallback";
   }
   renderer.domElement.tabIndex = -1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   let splats;
   let controls;
   let frameGate;
@@ -73,6 +80,17 @@ export async function createRenderer(
     await renderer.dispose();
     throw error;
   }
+
+  const viewportSize = createViewportResize(
+    renderer,
+    camera,
+    maxPixelRatio,
+    onDirty,
+    () => {
+      performanceDenoiser?.setSize();
+      onResize?.();
+    },
+  );
 
   function attachInspector(toolbar) {
     if (!renderer.isWebGPURenderer) return;
@@ -100,14 +118,7 @@ export async function createRenderer(
       controls.addEventListener("update", onDirty);
       scene.add(splats);
       if (toolbar) attachInspector(toolbar);
-    },
-    resize(viewport) {
-      const { clientWidth, clientHeight } = viewport;
-      renderer.setSize(clientWidth, clientHeight, false);
-      performanceDenoiser?.setSize(clientWidth, clientHeight);
-      camera.aspect = clientWidth / Math.max(1, clientHeight);
-      camera.updateProjectionMatrix();
-      onDirty();
+      viewportSize.mount(viewport);
     },
     requestFrame() {
       needsFrame = true;
@@ -131,6 +142,8 @@ export async function createRenderer(
     draw(postProcess = performanceDenoiser) {
       // Changes reported during this draw still need another frame.
       needsFrame = false;
+      // Changing the drawing buffer clears the canvas. Do it only once a draw can replace it.
+      viewportSize.apply();
       beforeDraw?.();
       if (postProcess) postProcess.render();
       else renderer.render(scene, camera);
@@ -159,6 +172,7 @@ export async function createRenderer(
       splats.removeFromParent();
       renderer.domElement.remove();
       renderer.setAnimationLoop(null);
+      viewportSize.dispose();
       frameGate.dispose();
       controls.removeEventListener("update", onDirty);
       controls.dispose();
@@ -190,7 +204,6 @@ export async function replaceRenderer(
       next.controls.flySpeedMultiplier = previous.controls.flySpeedMultiplier;
     }
     next.mount(viewport, null);
-    next.resize(viewport);
     await prepare?.(next);
     if (isDisposed()) return;
     activate(next);

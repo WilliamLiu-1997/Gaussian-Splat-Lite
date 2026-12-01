@@ -121,7 +121,6 @@ shell.controlsReset.addEventListener("click", () => {
   updateSplit();
   rebuildPipeline();
 });
-window.addEventListener("resize", () => active?.resize(viewport));
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
@@ -138,7 +137,6 @@ async function start() {
   if (disposed) return active.dispose();
   active.mount(viewport, toolbar);
   shell.bindCameraMode(active.controls);
-  active.resize(viewport);
   const gl = active.renderer.backend.gl;
   if (gl && !gl.getExtension("EXT_color_buffer_float"))
     throw new Error(

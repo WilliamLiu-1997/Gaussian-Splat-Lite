@@ -1,0 +1,94 @@
+:root {
+  --site-header-height: 52px;
+}
+
+.site-page {
+  display: grid;
+  grid-template: var(--site-header-height) minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+}
+
+.site-header {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding-inline: clamp(8px, 2vw, 24px);
+  border-bottom: 1px solid var(--viewer-border);
+  background: linear-gradient(to bottom, var(--viewer-raised), var(--viewer-surface));
+  font: 600 15px / 1 Inter, system-ui, sans-serif;
+}
+
+.site-brand,
+.site-nav a {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  color: #f5f5f5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-brand {
+  justify-self: start;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.035em;
+}
+
+.site-brand-accent {
+  color: var(--viewer-accent);
+}
+
+.site-brand::before {
+  width: 38px;
+  height: 38px;
+  background: url("../favicon.svg") center / contain no-repeat;
+  content: "";
+}
+
+.site-nav {
+  display: flex;
+  height: 100%;
+  gap: clamp(12px, 2.5vw, 30px);
+}
+
+.site-nav a {
+  color: var(--viewer-muted);
+  border-block: 2px solid transparent;
+}
+
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  color: #fff;
+}
+
+.site-nav a[aria-current="page"] {
+  border-bottom-color: var(--viewer-accent);
+}
+
+.site-github {
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: url("./github.svg") center / 32px no-repeat;
+}
+
+.site-github:hover {
+  background-color: var(--viewer-hover);
+}
+
+.site-header a:focus-visible {
+  outline: 2px solid var(--viewer-accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 640px) {
+  .site-brand span {
+    display: none;
+  }
+}

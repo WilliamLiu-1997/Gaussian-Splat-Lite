@@ -1,5 +1,5 @@
 .blind-panel {
-  top: calc(var(--example-inset) + 2.35rem + 6px);
+  top: var(--example-inset);
   left: var(--example-inset);
   width: min(22rem, calc(100vw - 2 * var(--example-inset)));
 }
@@ -36,6 +36,7 @@
   }
 
   .blind-panel {
+    top: calc(var(--example-inset) + 2.35rem + var(--panel-gap));
     max-height: var(--inspection-height, calc(100vh - 12rem));
   }
 

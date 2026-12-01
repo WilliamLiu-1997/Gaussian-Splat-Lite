@@ -17,7 +17,7 @@
   padding: 1.1rem 1.15rem;
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 0.85rem;
-  background: rgb(14 17 23 / 88%);
+  background: var(--viewer-panel);
   box-shadow: 0 24px 80px rgb(0 0 0 / 42%);
   transform: translate(-50%, -50%);
   backdrop-filter: blur(22px);
@@ -111,7 +111,7 @@
 .loading-detail {
   display: block;
   margin-top: 0.65rem;
-  color: #777f8c;
+  color: var(--viewer-muted);
   font-size: 0.68rem;
 }
 

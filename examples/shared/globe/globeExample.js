@@ -92,9 +92,7 @@ export function mountGlobeExample({
     active.requestFrame();
   }
 
-  function resize() {
-    active.renderer.setPixelRatio(window.devicePixelRatio);
-    active.resize(shell.viewport);
+  function syncResolution() {
     for (const layer of layers)
       layer.setResolutionFromRenderer(camera, active.renderer);
     content.resize?.();
@@ -128,7 +126,12 @@ export function mountGlobeExample({
       scene,
       camera,
       () => active?.requestFrame(),
-      { alpha: true, beforeDraw: () => updateTiles() },
+      {
+        alpha: true,
+        maxPixelRatio: Number.POSITIVE_INFINITY,
+        beforeDraw: () => updateTiles(),
+        onResize: syncResolution,
+      },
     );
     if (disposed) return active.dispose();
     globe = createGlobe(active.renderer);
@@ -147,7 +150,6 @@ export function mountGlobeExample({
     active.renderer.localClippingEnabled = true;
     active.setPerformanceMode(performanceMode.checked);
     releaseQueues = bindTileQueues(active.controls, layers);
-    active.mount(shell.viewport, shell.toolbar);
     active.controls.minDistance = 0;
     active.controls.setEllipsoid(globe.ellipsoid);
     shell.bindCameraMode(active.controls);
@@ -172,8 +174,7 @@ export function mountGlobeExample({
     }
 
     shell.resetViewButton.addEventListener("click", resetView);
-    window.addEventListener("resize", resize);
-    resize();
+    active.mount(shell.viewport, shell.toolbar);
     active.renderer.setAnimationLoop(render);
     await content.load?.();
   }
@@ -181,7 +182,6 @@ export function mountGlobeExample({
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     disposed = true;
-    window.removeEventListener("resize", resize);
     releaseQueues?.();
     content?.dispose();
     globe?.dispose();

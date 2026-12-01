@@ -17,23 +17,28 @@ export function createViewerDenoise(
   const denoise = nodeRenderer
     ? new NeuralDenoiseNode(scene, camera, mode, msaa)
     : new NeuralDenoisePass(scene, camera, mode, msaa);
-  const pipeline = nodeRenderer
-    ? new RenderPipeline(renderer, denoise)
-    : new EffectComposer(renderer);
+  const composer = nodeRenderer ? null : new EffectComposer(renderer);
+  const pipeline = composer ?? new RenderPipeline(renderer, denoise);
   const output = nodeRenderer ? null : new OutputPass();
-  if (output) {
-    pipeline.addPass(denoise);
-    pipeline.addPass(output);
+
+  function setSize() {
+    const { width, height } = renderer.domElement;
+    composer?.setSize(width, height);
+  }
+
+  if (composer) {
+    // The canvas dimensions already include the device pixel ratio.
+    composer.setPixelRatio(1);
+    setSize();
+    composer.addPass(denoise);
+    composer.addPass(output);
   }
   let remainingFrames = SETTLE_FRAMES;
   return {
+    setSize,
     render() {
       pipeline.render();
       remainingFrames = Math.max(0, remainingFrames - 1);
-    },
-    setSize(width, height) {
-      // RenderPipeline follows the renderer's size by itself.
-      if (!nodeRenderer) pipeline.setSize(width, height);
     },
     invalidate() {
       remainingFrames = SETTLE_FRAMES;
