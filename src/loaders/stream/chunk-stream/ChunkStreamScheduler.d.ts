@@ -11,8 +11,6 @@ export type ChunkStreamSchedulerOptions = StreamSchedulerOptions & {
   lodBaseDistance?: number;
   /** Distance multiplier between LOD levels in both modes; defaults to 2. Must be finite and at least 1. */
   lodMultiplier?: number;
-  /** Effective distance multiplier directly behind a camera; defaults to 5. Must be finite and at least 1. */
-  lodBehindPenalty?: number;
   /** Shrinks oversized regions toward their median size for LOD distance only; defaults to 0. Must be between 0 and 1. */
   lodDistanceShrink?: number;
 };

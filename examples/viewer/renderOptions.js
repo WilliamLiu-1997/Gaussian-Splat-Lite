@@ -1,5 +1,6 @@
 import {
   chunkLodOptions,
+  lodBehindPenaltyOption,
   radCacheOptions,
   splatBudgetModeOption,
   splatBudgetOption,
@@ -43,6 +44,7 @@ export const renderOptionGroups = [
       },
       splatBudgetModeOption,
       ...chunkLodOptions,
+      lodBehindPenaltyOption,
       {
         property: "renderOnDemand",
         description:

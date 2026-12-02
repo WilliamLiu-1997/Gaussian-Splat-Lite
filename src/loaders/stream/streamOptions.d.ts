@@ -6,9 +6,11 @@ export type StreamRequestOptions = SplatRequestOptions & {
 export type StreamSchedulerOptions = {
   /** Initial Splat budget; update scheduler.splatBudget to change it at runtime. */
   splatBudget?: number;
+  /** Effective distance multiplier directly behind a camera; defaults to 5. Must be finite and at least 1. */
+  lodBehindPenalty?: number;
   /** Maximum decoded and stored SH degree, fixed at construction. Range and default: 0–4 / 4 for SOG and LCC2, 0–3 / 3 for RAD. */
   maxSh?: number;
-  /** Milliseconds to retain unused data after fade-out; defaults to 2000. */
+  /** Milliseconds to retain unused streaming data for reuse. Defaults to 0. */
   cooldownMs?: number;
   fadeDurationMs?: number;
   /** Maximum simultaneous downloads/decodes; defaults to 4. */
@@ -41,11 +43,13 @@ export declare function checkStreamTransform<T extends Matrix4>(
   transform: T,
 ): T;
 export declare function positiveInteger(value: number, name: string): number;
+export declare function checkLodBehindPenalty(value: number): number;
 export declare function streamSettings(
   options: StreamSchedulerOptions,
   maxShDegree: 3 | 4,
 ): {
   splatBudget: number;
+  lodBehindPenalty: number;
   maxSh: number;
   cooldownMs: number;
   fadeDurationMs: number;

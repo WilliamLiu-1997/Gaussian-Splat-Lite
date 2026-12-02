@@ -160,7 +160,7 @@ const renderOptionActions = {
     if (isChunkStream(activeStream)) activeStream.lodMultiplier = value;
   },
   lodBehindPenalty: (value) => {
-    if (isChunkStream(activeStream)) activeStream.lodBehindPenalty = value;
+    if (activeStream) activeStream.lodBehindPenalty = value;
   },
   denoiseEnabled: (value) => {
     denoiseEnabled = value;
@@ -289,7 +289,7 @@ function syncModelOptions() {
   optionsPanel.setHidden("splatBudgetMode", !isChunk);
   optionsPanel.setHidden("environment", !isChunk);
   optionsPanel.setHidden("lodMultiplier", !isChunk);
-  optionsPanel.setHidden("lodBehindPenalty", !isChunk);
+  optionsPanel.setHidden("lodBehindPenalty", !activeStream);
   optionsPanel.setHidden(
     "lodBaseDistance",
     !isChunk || activeStream.splatBudgetMode !== "limit",
@@ -420,6 +420,7 @@ async function initializeModel(
   };
   const streamOptions = {
     splatBudget: optionsPanel.getValue("splatBudget"),
+    lodBehindPenalty: optionsPanel.getValue("lodBehindPenalty"),
     onChange: requestRender,
     onError: (error, chunkUrl) => {
       // A RAD file without LOD falls back to ordinary loading below.
@@ -456,7 +457,6 @@ async function initializeModel(
       splatBudgetMode: optionsPanel.getValue("splatBudgetMode"),
       lodBaseDistance: optionsPanel.getValue("lodBaseDistance"),
       lodMultiplier: optionsPanel.getValue("lodMultiplier"),
-      lodBehindPenalty: optionsPanel.getValue("lodBehindPenalty"),
     });
     model.stream.setCamera(camera);
     model.splat = model.stream.group;

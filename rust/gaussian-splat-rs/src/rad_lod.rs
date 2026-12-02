@@ -1,5 +1,5 @@
-//! Resident RAD tree traversal. Source indices and projection arithmetic retain
-//! the same ordering and f64 precision as the streaming scheduler.
+//! Resident RAD tree traversal. Cuts keep source index order, and node sizes
+//! are projected in f64.
 
 use std::ops::Range;
 
@@ -14,13 +14,22 @@ fn js_error(error: impl std::fmt::Display) -> JsValue {
     js_sys::Error::new(&format!("{error:#}")).into()
 }
 
+// One record per node keeps a sibling group's data on adjacent cache lines.
+// Packed to the 22 bytes of its fields: alignment padding would add two.
+#[derive(Clone, Copy)]
+#[repr(C, packed)]
+struct Node {
+    center: [f32; 3],
+    radius: f32,
+    child_start: u32,
+    child_count: u16,
+}
+
 struct Tree {
     generation: f64,
-    centers: Vec<f32>,
-    radii: Vec<f32>,
-    child_start: Vec<u32>,
-    // Trailing leaf counts are omitted; an empty vector means a leaf-only page.
-    child_count: Vec<u16>,
+    // Leaves are never scored: trailing leaves are omitted, and an empty
+    // vector means a leaf-only page.
+    nodes: Vec<Node>,
 }
 
 struct Page {
@@ -100,32 +109,29 @@ fn visit_range(bits: &mut [u64], range: Range<usize>) -> Result<()> {
 struct Candidate {
     source_index: usize,
     index: u32,
-    // Reject unaffordable refinements without looking up their tree page.
+    // Refine or reject without looking up the node's tree page again.
+    child_start: u32,
     child_count: u32,
     size: f64,
 }
 
-// Model-view matrix, pixel scale, projection type, and X/Y projection rows.
-const VIEW_VALUES: usize = 26;
+// Model-view matrix, pixel scale, and behind-camera distance multiplier.
+const VIEW_VALUES: usize = 18;
 
 struct View {
     origin: [f64; 3],
-    depth: [f64; 3],
-    clip_rows: [[f64; 4]; 2],
+    camera_rows: [[f64; 3]; 3],
     pixel_scale: f64,
-    orthographic: bool,
+    behind_extra: f64,
 }
 
 impl View {
     fn prepare(values: &[f64]) -> Result<Self> {
         ensure!(
-            values.iter().all(|v| v.is_finite())
-                && values[16] > 0.0
-                && (values[17] == 0.0 || values[17] == 1.0),
+            values.iter().all(|v| v.is_finite()) && values[16] > 0.0 && values[17] >= 1.0,
             "Invalid RAD LOD view"
         );
         let m = values;
-        let orthographic = values[17] == 1.0;
         let axes = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
         let max_entry = axes.into_iter().flatten().map(f64::abs).fold(0.0, f64::max);
         // Normalize before forming the inverse.
@@ -151,87 +157,46 @@ impl View {
         );
         let t = [m[12] / divisor, m[13] / divisor, m[14] / divisor];
         let origin = inverse_rows.map(|row| -dot(row, t) / determinant);
-        let projection = &values[18..];
-        // Project camera-relative object positions. Folding the camera basis
-        // into these rows once per view preserves zoom and off-center bounds.
-        let clip_rows = [0, 4].map(|start| {
-            let row = &projection[start..];
-            std::array::from_fn(|axis| {
-                if axis == 3 {
-                    row[3]
-                } else {
-                    row[0] * m[axis * 4] + row[1] * m[axis * 4 + 1] + row[2] * m[axis * 4 + 2]
-                }
-            })
-        });
         ensure!(
-            origin
-                .iter()
-                .chain(clip_rows.iter().flatten())
-                .all(|value| value.is_finite()),
-            "Invalid RAD LOD camera projection"
+            origin.iter().all(|value| value.is_finite()),
+            "Invalid RAD LOD camera origin"
         );
         Ok(Self {
             origin,
-            depth: [-m[2], -m[6], -m[10]],
-            clip_rows,
+            // A common scale cancels in the view-space direction cosine.
+            camera_rows: std::array::from_fn(|i| [axes[0][i], axes[1][i], axes[2][i]]),
             // Both projections use the camera's pixel scale without an extra
             // model-scale multiplier.
             pixel_scale: values[16],
-            orthographic,
+            behind_extra: values[17] - 1.0,
         })
     }
 }
 
-fn hypot3(x: f64, y: f64, z: f64) -> f64 {
-    // Validated finite centers and camera origins cannot produce NaN deltas.
-    let values = [x.abs(), y.abs(), z.abs()];
-    let max = values[0].max(values[1]).max(values[2]);
-    if max.is_infinite() {
-        return max;
-    }
-    if max == 0.0 {
-        return 0.0;
-    }
-    // Match Math.hypot's scaled, compensated sum without overflow/underflow.
-    let mut sum = 0.0;
-    let mut compensation = 0.0;
-    for value in values {
-        let scaled = value / max;
-        let corrected = scaled * scaled - compensation;
-        let next = sum + corrected;
-        compensation = (next - sum) - corrected;
-        sum = next;
-    }
-    sum.sqrt() * max
+// Squared f32 coordinates stay far inside the f64 range.
+fn length(x: f64, y: f64, z: f64) -> f64 {
+    (x * x + y * y + z * z).sqrt()
 }
 
-fn projected_size(tree: &Tree, local: usize, views: &[View]) -> f64 {
-    let center = &tree.centers[local * 3..local * 3 + 3];
-    let [x, y, z] = [center[0] as f64, center[1] as f64, center[2] as f64];
-    let radius = tree.radii[local] as f64;
+fn projected_size(node: &Node, views: &[View]) -> f64 {
+    let center = node.center;
+    let [x, y, z] = center.map(f64::from);
+    let radius = node.radius as f64;
     let mut size = 0.0_f64;
     for view in views {
         let [dx, dy, dz] = [x - view.origin[0], y - view.origin[1], z - view.origin[2]];
-        let distance = hypot3(dx, dy, dz).max(1e-6);
-        let depth = dx * view.depth[0] + dy * view.depth[1] + dz * view.depth[2];
-        // A merged Gaussian does not enclose its subtree: keep coarse coverage
-        // behind the camera rather than pruning its descendants.
-        let mut weight = 0.05;
-        if depth >= 0.0 {
-            let [clip_x, clip_y] = view
-                .clip_rows
-                .map(|row| dx * row[0] + dy * row[1] + dz * row[2] + row[3]);
-            let clip_w = if view.orthographic { 1.0 } else { depth };
-            let extent = clip_w.max(clip_x.abs()).max(clip_y.abs());
-            if extent > 0.0 {
-                // Full weight inside the actual visible rectangle. Beyond its
-                // edges, taper by squared inverse extent toward the 5% floor.
-                let coverage = clip_w / extent;
-                weight += 0.95 * coverage * coverage;
-            }
+        let mut distance = length(dx, dy, dz);
+        let view_coord = |row: [f64; 3]| dx * row[0] + dy * row[1] + dz * row[2];
+        let z = view_coord(view.camera_rows[2]);
+        if z > 0.0 && view.behind_extra > 0.0 {
+            let camera_distance = length(
+                view_coord(view.camera_rows[0]),
+                view_coord(view.camera_rows[1]),
+                z,
+            );
+            distance *= 1.0 + (z / camera_distance) * view.behind_extra;
         }
-        size = size.max(2.0 * radius * view.pixel_scale * weight / distance);
+        size = size.max(2.0 * radius * view.pixel_scale / distance.max(1e-6));
     }
     size
 }
@@ -340,26 +305,33 @@ impl RadLodTree {
         let words = (page.count as usize).div_ceil(64);
         page.seen.resize(words, 0);
         page.refined.resize(words, 0);
-        let mut child_count = child_count.to_vec();
-        child_count.truncate(
-            child_count
-                .iter()
-                .rposition(|&count| count != 0)
-                .map_or(0, |index| index + 1),
-        );
+        let child_count = child_count.to_vec();
+        let internal = child_count
+            .iter()
+            .rposition(|&count| count != 0)
+            .map_or(0, |index| index + 1);
         let child_start = child_start.to_vec();
-        for (&start, &count) in child_start.iter().zip(&child_count) {
+        if child_start.len() < internal {
+            return Err(js_error("RAD child range is out of bounds"));
+        }
+        let mut nodes = Vec::with_capacity(internal);
+        for local in 0..internal {
+            let (start, count) = (child_start[local], child_count[local]);
             if count != 0 && u64::from(start) + u64::from(count) > u64::from(source.count) {
                 return Err(js_error("RAD child range is out of bounds"));
             }
+            nodes.push(Node {
+                center: [
+                    centers[local * 3],
+                    centers[local * 3 + 1],
+                    centers[local * 3 + 2],
+                ],
+                radius: radii[local],
+                child_start: start,
+                child_count: count,
+            });
         }
-        page.tree = Some(Tree {
-            generation,
-            centers,
-            radii,
-            child_start,
-            child_count,
-        });
+        page.tree = Some(Tree { generation, nodes });
         Ok(())
     }
 
@@ -545,24 +517,27 @@ impl RadLodTree {
         let end = (indices.end - page.base) as usize;
         visit_range(&mut page.seen, start..end)?;
         // Only resident pages are enqueued during this synchronous traversal.
-        let tree = page.tree.as_ref().unwrap();
-        for (local, &count) in tree.child_count.iter().enumerate().take(end).skip(start) {
+        let nodes = &page.tree.as_ref().unwrap().nodes;
+        let end = end.min(nodes.len());
+        let first = page.base + start as u32;
+        for (index, node) in (first..).zip(nodes.get(start..end).unwrap_or_default()) {
             // The remaining budget only shrinks. Keep these nodes in the cut without
             // scoring or queueing refinements that cannot fit; unary nodes still fit.
-            if count == 0 || u32::from(count) > max_children {
+            let count = u32::from(node.child_count);
+            if count == 0 || count > max_children {
                 continue;
             }
-            let size = projected_size(tree, local, views);
+            let size = projected_size(node, views);
             if size <= threshold {
                 continue;
             }
-            let candidate = Candidate {
+            self.stack.push(Candidate {
                 source_index,
-                index: page.base + local as u32,
-                child_count: u32::from(count),
+                index,
+                child_start: node.child_start,
+                child_count: count,
                 size,
-            };
-            self.stack.push(candidate);
+            });
         }
         Ok(())
     }
@@ -577,41 +552,44 @@ impl RadLodTree {
     ) -> Result<()> {
         let source_index = candidate.source_index;
         let source = &self.sources[source_index];
-        let parent_page = source.page_index(candidate.index);
-        let page = &source.pages[parent_page];
-        let local = (candidate.index - page.base) as usize;
-        let tree = page.tree.as_ref().unwrap();
-        let start = *tree
-            .child_start
-            .get(local)
-            .context("RAD child range is out of bounds")?;
+        let start = candidate.child_start;
         let end = start + candidate.child_count;
         let first = source.page_index(start);
-        let last = source.page_index(end - 1);
-        // Claim pages in refinement priority order, including missing pages.
-        // Keeping the parent when its children do not fit produces a complete
-        // coarser cut and lets the scheduler retire lower-priority old pages.
-        let additional = (first..=last)
-            .filter(|&index| !source.pages[index].touched && !source.pages[index].wanted)
-            .count();
-        let pool = &self.pool_budgets[source.pool_group];
-        let capacity = pool.additional_capacity(additional) as f64;
-        if (0..2).any(|kind| {
-            self.reserved_bytes[kind] + capacity * pool.page_bytes[kind] > self.memory_limits[kind]
-        }) {
-            return Ok(());
-        }
-        let mut ready = true;
-        for index in first..=last {
-            if self.sources[source_index].pages[index].resident {
-                self.touch(source_index, index);
-            } else {
-                self.want(source_index, index);
-                ready = false;
+        let page = &source.pages[first];
+        // A sibling group rarely crosses a page.
+        let last = if end - page.base <= page.count {
+            first
+        } else {
+            source.page_index(end - 1)
+        };
+        // Pages this traversal already touched are resident and reserved.
+        if !(first..=last).all(|index| source.pages[index].touched) {
+            // Claim pages in refinement priority order, including missing pages.
+            // Keeping the parent when its children do not fit produces a complete
+            // coarser cut and lets the scheduler retire lower-priority old pages.
+            let additional = (first..=last)
+                .filter(|&index| !source.pages[index].touched && !source.pages[index].wanted)
+                .count();
+            let pool = &self.pool_budgets[source.pool_group];
+            let capacity = pool.additional_capacity(additional) as f64;
+            if (0..2).any(|kind| {
+                self.reserved_bytes[kind] + capacity * pool.page_bytes[kind]
+                    > self.memory_limits[kind]
+            }) {
+                return Ok(());
             }
-        }
-        if !ready {
-            return Ok(());
+            let mut ready = true;
+            for index in first..=last {
+                if self.sources[source_index].pages[index].resident {
+                    self.touch(source_index, index);
+                } else {
+                    self.want(source_index, index);
+                    ready = false;
+                }
+            }
+            if !ready {
+                return Ok(());
+            }
         }
         *remaining -= candidate.child_count - 1;
         for child_page in first..=last {
@@ -626,10 +604,10 @@ impl RadLodTree {
                 threshold,
             )?;
         }
-        insert(
-            &mut self.sources[source_index].pages[parent_page].refined,
-            local,
-        );
+        let source = &mut self.sources[source_index];
+        let parent_page = source.page_index(candidate.index);
+        let page = &mut source.pages[parent_page];
+        insert(&mut page.refined, (candidate.index - page.base) as usize);
         Ok(())
     }
 
@@ -725,11 +703,14 @@ impl RadLodTree {
         for source in &mut self.sources {
             for page in &source.pages {
                 for (word, (&seen, &refined)) in page.seen.iter().zip(&page.refined).enumerate() {
+                    let first = page.base + word as u32 * 64;
                     let mut selected = seen & !refined;
+                    if selected == u64::MAX {
+                        source.indices.extend(first..first + 64);
+                        continue;
+                    }
                     while selected != 0 {
-                        source
-                            .indices
-                            .push(page.base + word as u32 * 64 + selected.trailing_zeros());
+                        source.indices.push(first + selected.trailing_zeros());
                         selected &= selected - 1;
                     }
                 }

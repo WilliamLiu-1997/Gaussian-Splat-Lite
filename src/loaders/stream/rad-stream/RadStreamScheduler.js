@@ -5,6 +5,7 @@ import { getSplatByteLength } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
 import { StreamCameras, streamViews } from "../StreamCameras.js";
 import {
+  checkLodBehindPenalty,
   checkStreamTransform,
   notifyStreamChange,
   notifyStreamError,
@@ -72,6 +73,7 @@ export class RadStreamScheduler {
     this.uploads = new PendingUploads(this.group);
     const settings = streamSettings(options, 3);
     this._splatBudget = settings.splatBudget;
+    this._lodBehindPenalty = settings.lodBehindPenalty;
     this._maxSh = settings.maxSh;
     this._splatBudgetTolerance = budgetTolerance(
       options.splatBudgetTolerance ?? 0.1,
@@ -193,6 +195,17 @@ export class RadStreamScheduler {
   get maxSh() {
     return this._maxSh;
   }
+  /** Effective distance multiplier directly behind a camera; 1 disables it. */
+  get lodBehindPenalty() {
+    return this._lodBehindPenalty;
+  }
+  set lodBehindPenalty(value) {
+    if (value === this._lodBehindPenalty) return;
+    this._lodBehindPenalty = checkLodBehindPenalty(value);
+    this.invalidatePendingSelection();
+    this.revision++;
+    void this.requestSelection();
+  }
   /** Allowed fractional budget overshoot; zero forbids overshoot. */
   get splatBudgetTolerance() {
     return this._splatBudgetTolerance;
@@ -213,9 +226,8 @@ export class RadStreamScheduler {
   }
   /**
    * Select detail for this camera on each update; set its resolution too. For
-   * WebXR register renderer.xr.getCamera(): it selects with its eyes' combined
-   * frustum, sized by an eye's viewport. Returns whether the camera was newly
-   * added.
+   * WebXR register renderer.xr.getCamera(): each eye requests detail at its viewport
+   * resolution. Returns whether the camera was newly added.
    */
   setCamera(camera) {
     return this.streamCameras.add(camera);
@@ -475,17 +487,12 @@ export class RadStreamScheduler {
       const p = camera.projectionMatrix.elements;
       this.views.push({
         viewFromObject: this.matrix.elements.slice(),
-        projectionRows: [p[0], p[4], p[8], p[12], p[1], p[5], p[9], p[13]],
         pixelScale:
           Math.max(Math.abs(p[0]) * width, Math.abs(p[5]) * height) / 2,
-        orthographic: camera.isOrthographicCamera === true,
       });
     }
     const key = this.views
-      .map(
-        (view) =>
-          `${view.viewFromObject.join(",")}/${view.projectionRows.join(",")}/${view.pixelScale}/${view.orthographic}`,
-      )
+      .map((view) => `${view.viewFromObject.join(",")}/${view.pixelScale}`)
       .join(";");
     if (key !== this.lastViewKey) {
       this.lastViewKey = key;
@@ -585,6 +592,7 @@ export class RadStreamScheduler {
     const previousId = this.selectionBaselineId;
     const splatBudget = this.splatBudget;
     const splatBudgetTolerance = this.splatBudgetTolerance;
+    const lodBehindPenalty = this.lodBehindPenalty;
     this.traversal = traversal;
     this.lastRequestedRevision = this.revision;
     const started = performance.now();
@@ -604,6 +612,7 @@ export class RadStreamScheduler {
             })),
           splatBudget,
           splatBudgetTolerance,
+          lodBehindPenalty,
           maxResidentCpuBytes:
             this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
           maxResidentGpuBytes:
@@ -620,7 +629,8 @@ export class RadStreamScheduler {
         sourceRevision !== this.sourceRevision ||
         !this.shown ||
         splatBudget !== this.splatBudget ||
-        splatBudgetTolerance !== this.splatBudgetTolerance
+        splatBudgetTolerance !== this.splatBudgetTolerance ||
+        lodBehindPenalty !== this.lodBehindPenalty
       )
         return;
       this.lodTimeMs = performance.now() - started;

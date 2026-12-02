@@ -13,6 +13,7 @@ import { RetryTimer } from "../../../runtime/retry.js";
 import { StreamCameras } from "../StreamCameras.js";
 import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
 import {
+  checkLodBehindPenalty,
   checkStreamTransform,
   notifyStreamChange,
   notifyStreamError,
@@ -100,7 +101,7 @@ export class ChunkStreamScheduler {
     this.splatBudgetMode = options.splatBudgetMode ?? "target";
     this.lodBaseDistance = options.lodBaseDistance ?? 100;
     this.lodMultiplier = options.lodMultiplier ?? 2;
-    this.lodBehindPenalty = options.lodBehindPenalty ?? 5;
+    this._lodBehindPenalty = settings.lodBehindPenalty;
     this.lodDistanceShrink = options.lodDistanceShrink ?? 0;
     this.sourceLodVersion = 0;
     this.cooldownMs = settings.cooldownMs;
@@ -301,9 +302,7 @@ export class ChunkStreamScheduler {
   }
   set lodBehindPenalty(value) {
     if (value === this._lodBehindPenalty) return;
-    if (!Number.isFinite(value) || value < 1)
-      throw new Error("lodBehindPenalty must be finite and at least 1");
-    this._lodBehindPenalty = value;
+    this._lodBehindPenalty = checkLodBehindPenalty(value);
     void this.requestSelection();
   }
   /** Fraction of excess region size removed when measuring LOD distance. */
@@ -864,14 +863,14 @@ export class ChunkStreamScheduler {
   }
   releaseUnused(now, allowRelease) {
     this.releaseAt = Number.POSITIVE_INFINITY;
-    const referenced = new Set(this.wanted);
+    // Once written to a batch, a region no longer needs its decoded chunk.
+    const neededForExtraction = new Set(this.wanted);
     for (const [id, region] of this.regions) {
       const { current, pending } = region;
-      if (pending) referenced.add(pending.chunk);
+      if (pending) neededForExtraction.add(pending.chunk);
       if (current) {
         if (region.target || current.opacity > 0 || this.fades.has(current)) {
           current.expiresAt = undefined;
-          referenced.add(this.chunks.get(current.range.file));
         } else {
           current.expiresAt ??= now + this.cooldownMs;
           if (allowRelease && now >= current.expiresAt)
@@ -883,7 +882,7 @@ export class ChunkStreamScheduler {
         this.regions.delete(id);
     }
     for (const chunk of this.activeChunks) {
-      if (referenced.has(chunk) || chunk.controller || !chunk.data) {
+      if (neededForExtraction.has(chunk) || chunk.controller || !chunk.data) {
         chunk.expiresAt = undefined;
       } else {
         chunk.expiresAt ??= now + this.cooldownMs;

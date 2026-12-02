@@ -14,6 +14,11 @@ export function positiveInteger(value, name) {
     throw new Error(`${name} must be a positive safe integer`);
   return value;
 }
+export function checkLodBehindPenalty(value) {
+  if (!Number.isFinite(value) || value < 1)
+    throw new Error("lodBehindPenalty must be finite and at least 1");
+  return value;
+}
 export function streamSettings(options, maxShDegree) {
   const splatBudget = positiveInteger(
     options.splatBudget ?? 3_000_000,
@@ -22,7 +27,7 @@ export function streamSettings(options, maxShDegree) {
   const maxSh = options.maxSh ?? maxShDegree;
   if (!Number.isInteger(maxSh) || maxSh < 0 || maxSh > maxShDegree)
     throw new Error(`maxSh must be an integer between 0 and ${maxShDegree}`);
-  const cooldownMs = options.cooldownMs ?? 2000;
+  const cooldownMs = options.cooldownMs ?? 0;
   if (!Number.isFinite(cooldownMs) || cooldownMs < 0)
     throw new Error("cooldownMs must be finite and nonnegative");
   const fadeDurationMs = options.fadeDurationMs ?? 200;
@@ -34,6 +39,7 @@ export function streamSettings(options, maxShDegree) {
   );
   return {
     splatBudget,
+    lodBehindPenalty: checkLodBehindPenalty(options.lodBehindPenalty ?? 5),
     maxSh,
     cooldownMs,
     fadeDurationMs,

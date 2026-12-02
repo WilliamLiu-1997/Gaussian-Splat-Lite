@@ -49,7 +49,7 @@ For SOG chunks, `hit.object.splats.extra` holds the application-defined `extras`
 
 The scene first appears at coarse detail and refines as finer data loads. Detail already on screen stays visible until its replacement is ready, and changes fade over `fadeDurationMs`.
 
-`splatBudget` sets how much detail is requested, environments included. It is not a hard limit: the visible count can exceed it, for example during loading and fades or with a large environment. To use less memory, reduce `maxSh`, the budget, or `cooldownMs`.
+`splatBudget` sets how much detail is requested, environments included. It is not a hard limit: the visible count can exceed it, for example during loading and fades or with a large environment. To use less memory, reduce `maxSh` or the budget.
 
 ## Multiple inputs
 
@@ -130,7 +130,7 @@ In WebXR, register `renderer.xr.getCamera()` in place of your camera, as shown f
 | `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
 | `lodDistanceShrink` | `0` | How strongly detail is reduced in regions much larger than the others of their input, from `0` (off) to `1` |
 | `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
-| `cooldownMs` | `2000` | How long detail that is no longer shown stays in memory, ready for reuse; `0` releases it at once |
+| `cooldownMs` | `0` | How long to keep unused regions and decoded chunks for reuse. A decoded chunk can expire while its regions are still visible. |
 | `maxConcurrentLoads` | `4` | Maximum number of chunk files loading at once; input metadata loads independently |
 | `onChange` | — | Called when the scene needs a redraw |
 | `onError` | Logs to the console | Called when loading fails: `(error, url)` |

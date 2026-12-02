@@ -35,6 +35,7 @@ export declare class RadStreamScheduler {
   readonly maxResidentCpuBytes: number;
   readonly maxResidentGpuBytes: number;
   private _splatBudget;
+  private _lodBehindPenalty;
   private readonly _maxSh;
   private _splatBudgetTolerance;
   private readonly loader;
@@ -84,6 +85,9 @@ export declare class RadStreamScheduler {
   set splatBudget(value: number);
   /** Maximum decoded and stored SH degree (0–3), fixed at construction. */
   get maxSh(): number;
+  /** Effective distance multiplier directly behind a camera; 1 disables it. */
+  get lodBehindPenalty(): number;
+  set lodBehindPenalty(value: number);
   /** Allowed fractional budget overshoot; zero forbids overshoot. */
   get splatBudgetTolerance(): number;
   set splatBudgetTolerance(value: number);
@@ -92,9 +96,8 @@ export declare class RadStreamScheduler {
   hasCamera(camera: THREE.Camera): boolean;
   /**
    * Select detail for this camera on each update; set its resolution too. For
-   * WebXR register renderer.xr.getCamera(): it selects with its eyes' combined
-   * frustum, sized by an eye's viewport. Returns whether the camera was newly
-   * added.
+   * WebXR register renderer.xr.getCamera(): each eye requests detail at its viewport
+   * resolution. Returns whether the camera was newly added.
    */
   setCamera(camera: THREE.Camera): boolean;
   /** Stop selecting detail for this camera. Returns whether it was registered. */

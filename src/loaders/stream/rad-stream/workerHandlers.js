@@ -207,8 +207,8 @@ export function createRadStreamHandlers() {
       return chunkBytes;
     },
     selectRadLod(request) {
-      // 16 model-view values, pixel scale, projection type, 8 X/Y projection values.
-      const stride = 26;
+      // Model-view matrix, pixel scale and behind-camera distance multiplier.
+      const stride = 18;
       const views = new Float64Array(
         request.views.length * request.sources.length * stride,
       );
@@ -227,8 +227,7 @@ export function createRadStreamHandlers() {
             const offset = (source * request.views.length + index) * stride;
             multiplyMatrices(view.viewFromObject, transform, views, offset);
             views[offset + 16] = view.pixelScale;
-            views[offset + 17] = Number(view.orthographic);
-            views.set(view.projectionRows, offset + 18);
+            views[offset + 17] = request.lodBehindPenalty;
           });
         },
       );
