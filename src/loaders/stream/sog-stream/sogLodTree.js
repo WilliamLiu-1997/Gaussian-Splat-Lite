@@ -14,19 +14,23 @@ export function buildSogLodTree(manifest) {
       for (const range of node.lods) ranges[range.level] = range;
     } else {
       for (const child of children) bound.union(child.bound);
+      // The manifest gives interior nodes exactly two children.
+      const [left, right] = children;
       for (let level = 0; level < lodLevels; level++) {
-        const parts = children
-          .map((child) => child.ranges[level])
-          .filter(Boolean)
-          .sort((a, b) => a.offset - b.offset);
-        if (!parts.length) continue;
-        let { file, offset } = parts[0];
-        let count = 0;
-        for (const part of parts) {
-          if (part.file !== file || part.offset !== offset + count) file = -1;
-          count += part.count;
-        }
-        ranges[level] = { file, offset, count };
+        let first = left.ranges[level];
+        let second = right.ranges[level];
+        if (!first || (second && second.offset < first.offset))
+          [first, second] = [second, first];
+        if (!first) continue;
+        const joined =
+          !second ||
+          (second.file === first.file &&
+            second.offset === first.offset + first.count);
+        ranges[level] = {
+          file: joined ? first.file : -1,
+          offset: first.offset,
+          count: first.count + (second?.count ?? 0),
+        };
       }
     }
     let finest = lodLevels;

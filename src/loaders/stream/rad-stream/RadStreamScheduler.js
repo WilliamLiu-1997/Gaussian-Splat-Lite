@@ -7,6 +7,7 @@ import { StreamCameras, streamViews } from "../StreamCameras.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
+  mobileStreamBudgets,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
@@ -82,11 +83,15 @@ export class RadStreamScheduler {
     this.fadeDurationMs = settings.fadeDurationMs;
     this.maxConcurrentLoads = settings.maxConcurrentLoads;
     this.maxResidentCpuBytes = positiveInteger(
-      options.maxResidentCpuBytes ?? 2 * 1024 * 1024 * 1024,
+      options.maxResidentCpuBytes ??
+        mobileStreamBudgets?.maxResidentCpuBytes ??
+        2 * 1024 * 1024 * 1024,
       "maxResidentCpuBytes",
     );
     this.maxResidentGpuBytes = positiveInteger(
-      options.maxResidentGpuBytes ?? 1024 * 1024 * 1024,
+      options.maxResidentGpuBytes ??
+        mobileStreamBudgets?.maxResidentGpuBytes ??
+        1024 * 1024 * 1024,
       "maxResidentGpuBytes",
     );
     this.loader = new RadStreamLoader(

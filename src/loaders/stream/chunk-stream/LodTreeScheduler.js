@@ -171,13 +171,18 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       if (region.pending?.data && region.target !== region.pending.range)
         region.pending = undefined;
     // Within each purpose, coarse levels load first, then nearer regions.
-    const ordered = [...selected].sort(
-      (a, b) =>
-        tiers.get(b.target.node) - tiers.get(a.target.node) ||
-        b.target.level - a.target.level ||
-        (this.priority.get(a.target.node) ?? this.selection.length) -
-          (this.priority.get(b.target.node) ?? this.selection.length),
-    );
+    // Resolve each region's sort fields once, not once per comparison.
+    const ordered = Array.from(selected, (region) => ({
+      region,
+      tier: tiers.get(region.target.node),
+      level: region.target.level,
+      priority: this.priority.get(region.target.node) ?? this.selection.length,
+    }))
+      .sort(
+        (a, b) =>
+          b.tier - a.tier || b.level - a.level || a.priority - b.priority,
+      )
+      .map((entry) => entry.region);
     // Environments without decoded ranges still fill missing coverage.
     if (this.shown)
       for (const chunk of this.environments)

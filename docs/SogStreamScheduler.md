@@ -117,7 +117,7 @@ In WebXR, register `renderer.xr.getCamera()` in place of your camera, as shown f
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `splatBudget` | `3_000_000` | Splat budget, including the environment when enabled. Higher values allow more detail and use more memory |
+| `splatBudget` | 1.5M mobile / 2.5M desktop | Splat budget, including the environment when enabled. Higher values allow more detail and use more memory |
 | `maxSh` | `4` | Maximum SH degree, an integer from `0` to `4`. Lower values use less memory; `0` keeps only the base color. Set at creation |
 | `blindData` | `true` | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md). Set at creation; `false` omits it when using the built-in loader |
 | `splatBudgetMode` | `"target"` | `"target"` refines detail across inputs toward the budget. `"limit"` caps detail at the configured distance bands and reduces it when needed to fit the budget |

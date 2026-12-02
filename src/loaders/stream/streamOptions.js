@@ -1,4 +1,17 @@
 import { retryDelay } from "../../runtime/retry.js";
+
+const nav = globalThis.navigator;
+export const mobileStreamBudgets =
+  nav &&
+  (/Android|iPhone|iPad|iPod/i.test(nav.userAgent) ||
+    (nav.platform === "MacIntel" && nav.maxTouchPoints > 1))
+    ? {
+        splatBudget: 1_500_000,
+        maxResidentCpuBytes: 512 * 1024 * 1024,
+        maxResidentGpuBytes: 256 * 1024 * 1024,
+      }
+    : undefined;
+
 /** Validate an input's model-to-group transform. */
 export function checkStreamTransform(transform) {
   if (
@@ -21,7 +34,7 @@ export function checkLodBehindPenalty(value) {
 }
 export function streamSettings(options, maxShDegree) {
   const splatBudget = positiveInteger(
-    options.splatBudget ?? 3_000_000,
+    options.splatBudget ?? mobileStreamBudgets?.splatBudget ?? 2_500_000,
     "splatBudget",
   );
   const maxSh = options.maxSh ?? maxShDegree;

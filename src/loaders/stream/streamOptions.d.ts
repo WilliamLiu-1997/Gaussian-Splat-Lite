@@ -1,10 +1,18 @@
 import type { LoadingManager, Matrix4 } from "three";
 import type { SplatRequestOptions } from "../loadTypes.js";
+export declare const mobileStreamBudgets:
+  | {
+      splatBudget: number;
+      maxResidentCpuBytes: number;
+      maxResidentGpuBytes: number;
+    }
+  | undefined;
+
 export type StreamRequestOptions = SplatRequestOptions & {
   manager?: LoadingManager;
 };
 export type StreamSchedulerOptions = {
-  /** Initial Splat budget; update scheduler.splatBudget to change it at runtime. */
+  /** Initial Splat budget. Defaults to 1.5M on mobile and 2.5M on desktop. Update scheduler.splatBudget at runtime. */
   splatBudget?: number;
   /** Effective distance multiplier directly behind a camera; defaults to 5. Must be finite and at least 1. */
   lodBehindPenalty?: number;

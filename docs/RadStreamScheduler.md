@@ -108,12 +108,12 @@ renderer.setAnimationLoop(() => {
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `splatBudget` | `3_000_000` | Target number of Splats. Higher values show more detail and use more memory |
+| `splatBudget` | 1.5M mobile / 2.5M desktop | Target number of Splats. Higher values show more detail and use more memory |
 | `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
 | `maxSh` | `3` | Maximum SH degree to decode and store, an integer from `0` to `3`. Set at creation; `0` keeps only the base color |
 | `splatBudgetTolerance` | `0.1` | Allowed fractional overshoot of `splatBudget`. `0.1` allows up to 10% extra Splats; `0` keeps each new selection within `splatBudget`. Must be finite and nonnegative |
-| `maxResidentCpuBytes` | 2 GiB | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
-| `maxResidentGpuBytes` | 1 GiB | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
+| `maxResidentCpuBytes` | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
+| `maxResidentGpuBytes` | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
 | `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
 | `cooldownMs` | `0` | How long to keep unused detail for reuse. Positive values delay release unless a memory budget is reached. |
 | `maxConcurrentLoads` | `4` | Maximum number of simultaneous loads |

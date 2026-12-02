@@ -1,3 +1,5 @@
+import { mobileStreamBudgets } from "../../src/loaders/stream/streamOptions.js";
+
 const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
 
@@ -13,7 +15,7 @@ export const splatBudgetOption = {
   min: 100_000,
   max: 5_000_000,
   step: 100_000,
-  defaultValue: 2_500_000,
+  defaultValue: mobileStreamBudgets?.splatBudget ?? 2_500_000,
   format: (value) => `${(value / 1_000_000).toFixed(1)}M`,
 };
 
@@ -26,7 +28,7 @@ export const radCacheOptions = [
     min: 256 * MIB,
     max: 4 * GIB,
     step: 256 * MIB,
-    defaultValue: GIB,
+    defaultValue: mobileStreamBudgets?.maxResidentCpuBytes ?? GIB,
     format: formatMemoryBudget,
     commitOnChange: true,
   },
@@ -38,7 +40,7 @@ export const radCacheOptions = [
     min: 256 * MIB,
     max: 4 * GIB,
     step: 256 * MIB,
-    defaultValue: 512 * MIB,
+    defaultValue: mobileStreamBudgets?.maxResidentGpuBytes ?? 512 * MIB,
     format: formatMemoryBudget,
     commitOnChange: true,
   },

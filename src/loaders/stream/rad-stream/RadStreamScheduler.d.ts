@@ -5,9 +5,9 @@ import type { RadStreamSourceOptions } from "./RadStreamLoader.js";
 export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
   /** Allowed fractional splat budget overshoot. Default: 0.1; 0 forbids overshoot. */
   splatBudgetTolerance?: number;
-  /** Retained CPU byte budget, excluding pending copies and WASM. Default: 2 GiB. */
+  /** Retained CPU byte budget, excluding pending copies and WASM. Defaults to 512 MiB on mobile and 2 GiB on desktop. */
   maxResidentCpuBytes?: number;
-  /** Estimated GPU byte budget for resident streaming data. Default: 1 GiB. */
+  /** Estimated GPU byte budget for resident streaming data. Defaults to 256 MiB on mobile and 1 GiB on desktop. */
   maxResidentGpuBytes?: number;
 };
 /** An input's settings that can change after creation. */
