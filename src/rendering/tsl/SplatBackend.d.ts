@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { TextureNode, WebGPURenderer } from "three/webgpu";
-import type { ModifierBinding } from "../SplatModifier.js";
+import type { SplatModifierStack } from "../SplatModifierStack.js";
 import type { SplatMaterialOptions } from "../backend.js";
 import type { Uniforms } from "../uniforms.js";
 import type {
@@ -12,7 +12,7 @@ export declare class NodeSplatBackend {
   readonly renderer: WebGPURenderer;
   readonly createMaterial: (
     stochastic: boolean,
-    modifier?: ModifierBinding | null,
+    modifier?: SplatModifierStack | null,
   ) => SplatNodeMaterial;
   sortedMaterial: SplatNodeMaterial;
   stochasticMaterial: SplatNodeMaterial;

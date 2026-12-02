@@ -9,6 +9,7 @@ uniform uint targetLayer;
 uniform int targetBase;
 uniform int targetCount;
 uniform uint stochasticSeedBase;
+uniform bool renderModifiersEnabled;
 
 uniform usampler2DArray sourceSplats;
 uniform usampler2DArray sourceSplats2;
@@ -466,6 +467,7 @@ uint readSourceIndex(uint index) {
     return texelFetch(sourceIndices, splatTexCoord(int(index >> 2u)), 0)[index & 3u];
 }
 
+#define GSL_MODIFIER_HOOK
 void produceSplat(int index) {
     uint sourceIndex = readSourceIndex(uint(index));
     #if GSL_STOCHASTIC_SEEDS
@@ -560,6 +562,17 @@ void produceSplat(int index) {
         }
     }
 
+#ifdef GSL_MODIFIER
+    mat4 modified = GSL_APPLY(center, exp(lnScales), quaternion, rgba, sourceIndex ^ stochasticSeedBase);
+    center = modified[0].xyz;
+    vec3 scale = modified[1].xyz;
+    bvec3 positive = greaterThan(scale, vec3(0.0));
+    vec3 safeScale = mix(vec3(1.0), scale, positive);
+    lnScales = mix(vec3(uintBitsToFloat(0xff800000u)), log(safeScale), positive);
+    quaternion = modified[2];
+    rgba = modified[3];
+#endif
+
     encodeMeshSplat(
         target,
         target2,
@@ -569,6 +582,8 @@ void produceSplat(int index) {
         rgba,
         shapeAmount
     );
+    // The packed nonnegative shape amount leaves its sign bit free.
+    if (!renderModifiersEnabled) target.w |= 0x80000000u;
 }
 
 void main() {

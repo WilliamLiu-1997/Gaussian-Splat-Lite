@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
 import type { ChunkStreamSourceOptions } from "./ChunkStreamLoader.js";
 import type { LodBudgetMode } from "./lodTree.js";
@@ -18,9 +19,8 @@ export type ChunkStreamStats = StreamStats & {
   visibleRegions: number;
 };
 /** An input's settings that can change after creation. */
-export type ChunkStreamSourceSettings = Required<
-  Pick<ChunkStreamSourceOptions, "transform" | "environment">
-> &
+export type ChunkStreamSourceSettings = StreamSourceEffectSettings &
+  Required<Pick<ChunkStreamSourceOptions, "transform" | "environment">> &
   Pick<ChunkStreamSourceOptions, "lodBaseDistance" | "lodMultiplier">;
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
 export declare abstract class ChunkStreamScheduler {

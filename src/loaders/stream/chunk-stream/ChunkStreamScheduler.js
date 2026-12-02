@@ -11,6 +11,7 @@ import {
 } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
 import { StreamCameras } from "../StreamCameras.js";
+import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
 import {
   checkLodBehindPenalty,
@@ -126,13 +127,14 @@ export class ChunkStreamScheduler {
     return [...this.sources.keys()];
   }
   /** Add an independent input; resolves to its stable ID once metadata is ready. */
-  addSource(options) {
+  addSource({ meshModifiers, edits, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("Streaming detail selection has stopped");
     if (this.nextSourceId > 0xffffffff)
       throw new Error("Streaming source ID capacity exceeded");
     const settings = sourceSettings(options);
+    settings.effects = new StreamSourceEffects({ meshModifiers, edits });
     const source = {
       id: this.nextSourceId++,
       url: options.url,
@@ -191,8 +193,12 @@ export class ChunkStreamScheduler {
   }
   /** A source's current settings; IDs are never renumbered or reused. */
   getSourceSettings(id) {
-    const settings = this.sourceSetting(id);
-    return { ...settings, transform: settings.transform.clone() };
+    const { effects, ...settings } = this.sourceSetting(id);
+    return {
+      ...settings,
+      transform: settings.transform.clone(),
+      ...effects.snapshot(),
+    };
   }
   /** Application-defined JSON from this input's lod-meta.json extras. */
   getSceneExtra(id) {
@@ -212,16 +218,20 @@ export class ChunkStreamScheduler {
     const next = { ...source, ...settings, transform, environment };
     checkStreamTransform(next.transform);
     checkSourceLod(next);
-    let changed = false;
-    if (!source.transform.equals(next.transform)) {
-      source.transform.copy(next.transform);
+    const effectChanges = source.effects.set(settings);
+    const moved = !source.transform.equals(next.transform);
+    if (moved) source.transform.copy(next.transform);
+    if (moved || effectChanges) {
       for (const chunk of this.activeChunks) {
         if (!chunk.batch || chunk.source !== id) continue;
-        chunk.batch.matrix.copy(source.transform);
-        chunk.batch.matrixWorldNeedsUpdate = true;
+        if (moved) {
+          chunk.batch.matrix.copy(source.transform);
+          chunk.batch.matrixWorldNeedsUpdate = true;
+        }
+        if (effectChanges) source.effects.applyTo(chunk.batch, effectChanges);
       }
-      changed = true;
     }
+    let changed = moved;
     if (
       source.lodBaseDistance !== next.lodBaseDistance ||
       source.lodMultiplier !== next.lodMultiplier
@@ -238,11 +248,11 @@ export class ChunkStreamScheduler {
       this.updateEnvironments();
       changed = true;
     }
-    if (!changed) return;
-    // Transforms, like camera motion, only request another decision.
-    this.lastRequestedKey = "";
-    void this.requestSelection();
-    this.changed();
+    if (changed) {
+      this.lastRequestedKey = "";
+      void this.requestSelection();
+    }
+    if (changed || effectChanges) this.changed();
   }
   sourceSetting(id) {
     const source = this.sources.get(id);
@@ -739,7 +749,9 @@ export class ChunkStreamScheduler {
           sceneExtra: this.getSceneExtra(chunk.source),
         });
         batch.matrixAutoUpdate = false;
-        batch.matrix.copy(this.sourceSetting(chunk.source).transform);
+        const settings = this.sourceSetting(chunk.source);
+        settings.effects.applyTo(batch);
+        batch.matrix.copy(settings.transform);
         batch.matrixWorldNeedsUpdate = true;
         batch.source.uploadQueue = this.uploads;
         batch.name = chunk.environment

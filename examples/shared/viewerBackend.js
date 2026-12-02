@@ -5,6 +5,7 @@ export async function switchViewerRenderer(
   backend,
   {
     previous,
+    useExamplePreference = false,
     create,
     activate,
     clearModel,
@@ -20,7 +21,12 @@ export async function switchViewerRenderer(
     ui,
   },
 ) {
-  if (reset.disabled || previous.backend === backend) return;
+  if (reset.disabled) return;
+  if (previous.backend === backend) {
+    if (useExamplePreference)
+      rememberBackend(backend, { useExamplePreference });
+    return;
+  }
   reset.disabled = true;
   optionsPanel.setDisabled("rendererBackend", true);
   let current = previous;
@@ -44,7 +50,9 @@ export async function switchViewerRenderer(
     });
     if (isDisposed()) return;
     current.renderer.setAnimationLoop(renderFrame);
-    rememberBackend(current.backend);
+    rememberBackend(useExamplePreference ? backend : current.backend, {
+      useExamplePreference,
+    });
     if (current.backend !== backend)
       ui.showToast("WebGPU is unavailable. Using the WebGL2 fallback.");
     await reload();

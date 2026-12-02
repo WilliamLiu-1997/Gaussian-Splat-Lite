@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { CubeRenderTarget, PMREMGenerator } from "three/webgpu";
-import { IndexedSplats } from "../data/IndexedSplats.js";
 import { GaussianSplatRenderer } from "../rendering/GaussianSplatRenderer.js";
 import {
   isWebGPURenderer,
@@ -150,12 +149,7 @@ export class SplatCapture {
       captureRenderer.renderModifierStack !== source.renderModifierStack ||
       captureRenderer.display.mapping.some(
         ({ node, version, source }) =>
-          node.version !== version ||
-          node.splats !== source ||
-          (!captureRenderer.synchronousSort &&
-            node.meshModifierStack &&
-            source instanceof IndexedSplats &&
-            !captureRenderer.display.target?.textures[2]),
+          node.version !== version || node.splats !== source,
       )
     ) {
       captureRenderer.bindRenderModifier(source.renderModifierStack);

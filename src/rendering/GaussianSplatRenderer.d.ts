@@ -313,7 +313,9 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
     modifier: SplatModifierStack | null,
     owned?: boolean,
   ): void;
-  private drawModifiers;
+  private pendingModifierMaterials;
+  private disposePendingModifierMaterials;
+  private applyPendingModifierMaterials;
   private setRenderModifierStack;
   /** Does nothing for a modifier that is already on this renderer. */
   addRenderModifier(modifier: SplatModifier): void;
@@ -367,6 +369,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   }): Promise<void>;
   private updateInternal;
   private drainUpdates;
+  private updateWebGLFrame;
   private performUpdate;
   /**
    * Viewpoint for generation, spherical harmonics, the render origin and

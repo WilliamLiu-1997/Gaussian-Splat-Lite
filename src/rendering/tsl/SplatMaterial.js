@@ -287,7 +287,8 @@ export function createSplatNodeMaterial({
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
       const texCoord = splatTexCoord(splatIndex);
-      const first = loadArray(accumulator.splats, texCoord);
+      const record = loadArray(accumulator.splats, texCoord).toVar();
+      const first = N.uvec4(record.xyz, record.w.bitAnd(N.uint(0x7fffffff)));
       const second = loadArray(accumulator.splats2, texCoord);
       let source = { first, second };
       if (modify) {
@@ -300,11 +301,11 @@ export function createSplatNodeMaterial({
           rgba: decodeRgba(second, alphaShape.x).toVar(),
           shapeAmount: alphaShape.y,
         };
-        N.If(source.valid, () => {
+        const enabled = record.w.bitAnd(N.uint(0x80000000)).equal(0);
+        N.If(source.valid.and(enabled), () => {
           modify(
             source,
             useSeed ? loadArray(accumulator.seeds, texCoord).r : N.uint(0),
-            splatIndex,
           );
         });
       }

@@ -21,7 +21,7 @@ function positive(value, name) {
  * center is a world position, range is a radius in world units, speed is a playback multiplier.
  * layout places the light paths for the scene (see junkShopReveal.js).
  * Bounds are sampled at construction. Pass a SplatMesh for a mesh modifier, or
- * a GaussianSplatRenderer for all visible splats in its scene, including the trails. Call
+ * a GaussianSplatRenderer for visible meshes that accept renderer modifiers. Call
  * update(deltaSeconds) after initialized resolves, before rendering and dispose() when removing the effect.
  */
 export class SplatReveal {
@@ -65,7 +65,12 @@ export class SplatReveal {
     if (meshScope) meshes.push(target);
     else
       scene.traverseVisible((obj) => {
-        if (obj.addMeshModifier && obj.isInitialized) meshes.push(obj);
+        if (
+          obj.addMeshModifier &&
+          obj.isInitialized &&
+          obj.renderModifiersEnabled
+        )
+          meshes.push(obj);
       });
 
     const bounds = new THREE.Box3();

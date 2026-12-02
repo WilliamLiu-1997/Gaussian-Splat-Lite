@@ -26,6 +26,7 @@ export type SplatMeshOptions = {
   splats?: Splats;
   onProgress?: (event: SplatProgressEvent) => void;
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
+  renderModifiersEnabled?: boolean;
   editable?: boolean;
   raycastable?: boolean;
   minRaycastOpacity?: number;
@@ -62,6 +63,8 @@ export declare class SplatMesh extends THREE.Object3D {
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
   get maxSh(): number;
   edits: (SplatEdit | SplatEditBlind)[] | null;
+  /** Apply renderer modifiers to this mesh (default true). */
+  renderModifiersEnabled: boolean;
   editable: boolean;
   raycastable: boolean;
   minRaycastOpacity: number;
@@ -69,6 +72,8 @@ export declare class SplatMesh extends THREE.Object3D {
   onFrame?: SplatMeshOptions["onFrame"];
   version: number;
   sortVersion: number;
+  /** @internal Streaming opacity baked into WebGL render data. */
+  fadeVersion: number;
   centerVersion: number;
   mappingVersion: number;
   private lastSplats?;
@@ -83,12 +88,12 @@ export declare class SplatMesh extends THREE.Object3D {
   readonly meshModifierStack: SplatModifierStack | null;
   /** @internal Stable seed mixed with the physical source index. */
   readonly stochasticSeedBase: number;
-  /** @internal Detect stack changes made while a mesh was outside the scene. */
-  static readonly modifierRevision: number;
   /** A copy of this mesh's modifiers, in the order they run. */
   readonly meshModifiers: SplatModifier[];
   private meshModifierChanged;
   private setMeshModifierStack;
+  /** @internal Apply the owning streaming input's ordered modifiers. */
+  setSourceModifiers(modifiers: readonly SplatModifier[]): void;
   /** Does nothing for a modifier that is already on this mesh. */
   addMeshModifier(modifier: SplatModifier): void;
   /** Does nothing for a modifier that is not on this mesh. */
@@ -109,6 +114,8 @@ export declare class SplatMesh extends THREE.Object3D {
     sort?: boolean;
   }): void;
   updateMappingVersion(): void;
+  /** @internal Record a streaming fade without requesting another depth sort. */
+  updateFadeVersion(): void;
   set needsUpdate(value: boolean);
   raycast(raycaster: THREE.Raycaster, intersects: THREE.Intersection[]): void;
 }

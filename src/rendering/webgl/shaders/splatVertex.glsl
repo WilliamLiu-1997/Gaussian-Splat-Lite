@@ -94,6 +94,10 @@ void main() {
 
     ivec3 texCoord = splatTexCoord(int(splatIndex));
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
+    #ifdef GSL_MODIFIER
+    bool renderModifiersEnabled = (splat1.w & 0x80000000u) == 0u;
+    #endif
+    splat1.w &= 0x7fffffffu;
     vec2 alphaShapeAmount = decodeSplatAlphaShapeAmount(splat1);
     float alpha = alphaShapeAmount.x;
     #ifdef GSL_MODIFIER
@@ -107,17 +111,19 @@ void main() {
     vec3 scales = exp(decodeLnScales(splat2));
     vec4 quaternion = decodeQuatSmallestThree32(splat2.w);
     vec4 rgba = decodeSplatRgba(splat2, alpha);
-    #if GSL_RENDER_SEED
-    uint modifierSeed = texelFetch(stochasticSeeds, texCoord, 0).r;
-    #else
-    uint modifierSeed = 0u;
-    #endif
-    mat4 modified = GSL_APPLY(center, scales, quaternion, rgba, modifierSeed, splatIndex);
-    center = modified[0].xyz;
-    scales = max(modified[1].xyz, vec3(0.0));
-    quaternion = normalize(modified[2]);
-    rgba = modified[3];
-    alpha = clamp(rgba.a, 0.0, 1.0);
+    if (renderModifiersEnabled) {
+        #if GSL_RENDER_SEED
+        uint modifierSeed = texelFetch(stochasticSeeds, texCoord, 0).r;
+        #else
+        uint modifierSeed = 0u;
+        #endif
+        mat4 modified = GSL_APPLY(center, scales, quaternion, rgba, modifierSeed);
+        center = modified[0].xyz;
+        scales = max(modified[1].xyz, vec3(0.0));
+        quaternion = normalize(modified[2]);
+        rgba = modified[3];
+        alpha = clamp(rgba.a, 0.0, 1.0);
+    }
     if (alpha <= 0.0 || alpha < minAlpha) return;
     #endif
     // Compute the view space center of the splat

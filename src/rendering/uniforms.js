@@ -76,6 +76,7 @@ export function makeGenerateUniforms() {
     targetCount: { value: 0 },
     // Stable mesh identity, independent of accumulator layout and visibility.
     stochasticSeedBase: { value: 0 },
+    renderModifiersEnabled: { value: true },
     sourceSplats: { value: emptySplatTexture },
     sourceSplats2: { value: emptySplatTexture },
     sourceLayerBits: { value: SPLAT_TEX_WIDTH_BITS + SPLAT_TEX_HEIGHT_BITS },

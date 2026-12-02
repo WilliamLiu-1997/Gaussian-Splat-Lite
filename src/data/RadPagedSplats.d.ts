@@ -39,6 +39,7 @@ type RadPreparedCut = {
 /** One input's records across the pool, plus its post-fade cut when pages fade out. */
 export type RadPreparedViewCut = RadPreparedCut & {
   input: number;
+  fading: boolean;
   final?: RadPreparedCut;
 };
 export type RadPreparedSelection = {

@@ -148,7 +148,7 @@ window.addEventListener("pagehide", (event) => {
 });
 
 try {
-  await selectBackend(requestedBackend());
+  await selectBackend(requestedBackend({ useExamplePreference: true }));
 } catch (error) {
   shell.showError(error);
 }

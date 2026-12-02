@@ -2,24 +2,26 @@ import type { Matrix4 } from "three";
 import type { Splats } from "../../../data/Splats.js";
 import type { ReorderedSplatResult } from "../../../data/defines.js";
 import type { ShPalette } from "../../../data/shPalette.js";
+import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type { StreamRequestOptions } from "../streamOptions.js";
 import type { ChunkStreamWorker } from "./ChunkStreamWorker.js";
 import type { LodTreeIndex, LodTreeRequest } from "./lodTree.js";
 import type { ChunkInfo } from "./workerHandlers.js";
 
-export type ChunkStreamSourceOptions = StreamRequestOptions & {
-  url: string;
-  /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
-  transform?: Matrix4;
-  /** Load this input's environment; defaults to true. Change with setSourceSettings(). */
-  environment?: boolean;
-  /** Base LOD distance in world units; inherits the scheduler's value when omitted. Must be finite and positive. */
-  lodBaseDistance?: number;
-  /** Distance multiplier between LOD levels; inherits the scheduler's value when omitted. Must be finite and at least 1. */
-  lodMultiplier?: number;
-  /** Returns owned Splats; the loader restores their decoded record order before slicing. */
-  loadChunk?: (url: string, signal: AbortSignal) => Promise<Splats>;
-};
+export type ChunkStreamSourceOptions = StreamRequestOptions &
+  Partial<StreamSourceEffectSettings> & {
+    url: string;
+    /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
+    transform?: Matrix4;
+    /** Load this input's environment; defaults to true. Change with setSourceSettings(). */
+    environment?: boolean;
+    /** Base LOD distance in world units; inherits the scheduler's value when omitted. Must be finite and positive. */
+    lodBaseDistance?: number;
+    /** Distance multiplier between LOD levels; inherits the scheduler's value when omitted. Must be finite and at least 1. */
+    lodMultiplier?: number;
+    /** Returns owned Splats; the loader restores their decoded record order before slicing. */
+    loadChunk?: (url: string, signal: AbortSignal) => Promise<Splats>;
+  };
 export type ChunkStreamMetadata = Omit<LodTreeIndex, "nodeBounds"> & {
   hasData: boolean;
   /** Application-defined JSON from this input's lod-meta.json extras. */

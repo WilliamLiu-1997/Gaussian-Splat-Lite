@@ -6,6 +6,7 @@ import type {
   RadHeader,
   RadStreamChunk,
 } from "../../rad/radFormat.js";
+import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type { RadSelectionRequest } from "./RadSelectionState.js";
 import type {
   RadSelectionPreparation,
@@ -24,10 +25,11 @@ export type RadStreamSourceOptions = Pick<
   | "manager"
   | "requestHeader"
   | "withCredentials"
-> & {
-  /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
-  transform?: Matrix4;
-};
+> &
+  Partial<StreamSourceEffectSettings> & {
+    /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
+    transform?: Matrix4;
+  };
 export type RadStreamSourceMetadata = {
   header: RadHeader & {
     meta: { chunks: (RadChunkRange & { base: number; count: number })[] };

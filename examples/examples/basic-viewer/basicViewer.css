@@ -4,6 +4,7 @@
 @import "../../shared/renderOptions.css";
 @import "../../shared/viewerInspector.css";
 @import "../../shared/loadingPanel.css";
+@import "../../shared/toast.css";
 
 * {
   box-sizing: border-box;
@@ -198,32 +199,6 @@ button {
   font-size: 0.7rem;
 }
 
-.toast {
-  position: fixed;
-  right: 1rem;
-  bottom: 4.2rem;
-  z-index: 30;
-  max-width: min(28rem, calc(100vw - 2rem));
-  padding: 0.78rem 0.9rem;
-  border: 1px solid rgb(255 127 117 / 30%);
-  border-radius: 0.7rem;
-  background: rgb(45 20 21 / 92%);
-  box-shadow: 0 20px 50px rgb(0 0 0 / 32%);
-  color: #ffd4d0;
-  font-size: 0.76rem;
-  line-height: 1.45;
-  opacity: 0;
-  overflow-wrap: anywhere;
-  transform: translateY(0.5rem);
-  transition: opacity 180ms ease, transform 180ms ease;
-  backdrop-filter: blur(18px);
-}
-
-.toast.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 @media (max-width: 900px) {
   .reset-view-label,
   .options-label {
@@ -241,11 +216,6 @@ button {
 @media (max-width: 640px) {
   .empty-state {
     padding: 1.75rem 1.25rem;
-  }
-
-  .toast {
-    right: 0.75rem;
-    bottom: 5.8rem;
   }
 }
 

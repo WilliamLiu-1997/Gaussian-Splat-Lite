@@ -20,6 +20,12 @@ const emptyGenerateTextures = Object.entries(makeGenerateUniforms()).filter(
 function buffer(name) {
   return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
 }
+function modifierSlotKey(mesh, renderModifierStack) {
+  return (
+    mesh.meshModifierStack?.items ??
+    (mesh.renderModifiersEnabled ? renderModifierStack : null)
+  );
+}
 /**
  * Stores in `jitter` the NDC translation that `jittered` adds to `base`, as
  * sub-pixel view offsets do. Returns false for any other difference.
@@ -265,10 +271,9 @@ export class ProjectedSplats {
       (set) => set.slots,
     );
     if (this.modifierSlots.size) {
-      const batch = this.getSlots(views);
       const keep = new Set();
-      for (const [index, { node }] of accumulator.mapping.entries()) {
-        const key = node.meshModifierStack ?? batch[index % batch.length];
+      for (const { node } of accumulator.mapping) {
+        const key = modifierSlotKey(node, this.renderModifierStack);
         if (this.modifierSlots.get(key)?.eyes === views) keep.add(key);
       }
       this.clearModifierSlots(keep);
@@ -458,6 +463,8 @@ export class ProjectedSplats {
     inputs[length++] = this.renderModifierStack?.version;
     for (const { node } of accumulator.mapping) {
       inputs[length++] = node.layers.mask;
+      if (this.renderModifierStack)
+        inputs[length++] = node.renderModifiersEnabled;
       inputs[length++] = node.meshModifierStack;
       if (node.meshModifierStack)
         inputs[length++] = node.meshModifierStack.version;
@@ -543,9 +550,8 @@ export class ProjectedSplats {
         slotCount = 0;
       }
       let slot = slots[slotCount++];
-      if (drawn && (node.meshModifierStack || this.renderModifierStack)) {
-        // Global-only draws share the normal batch width, including across streamed meshes.
-        const key = node.meshModifierStack ?? slot;
+      const key = drawn && modifierSlotKey(node, this.renderModifierStack);
+      if (key) {
         let entry = this.modifierSlots.get(key);
         if (entry?.eyes !== views.length) {
           if (entry) this.releaseModifierSlot(key);
@@ -561,6 +567,11 @@ export class ProjectedSplats {
         }
         used.add(key);
         slot = entry.slot;
+        // Submit a shared kernel before rebinding the next batch's inputs.
+        if (pending.includes(slot.node)) {
+          this.renderer.compute(pending);
+          pending.length = 0;
+        }
       }
       if (drawn) {
         accumulator.prepareUniforms(node, slot.uniforms, matrixWorld);

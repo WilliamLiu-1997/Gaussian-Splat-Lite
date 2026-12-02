@@ -61,21 +61,14 @@ export declare class SplatModifier<
   /** Request a refresh after changing an external shader input. */
   invalidate(): void;
 }
-export type ModifierBinding = {
-  groups: readonly {
-    stack: SplatModifierStack;
-    indexed?: boolean;
-    range?: { value: Vector3 };
-  }[];
-  useSeed: boolean;
-};
 export declare function glslModifier(
   shader: string,
-  binding: ModifierBinding | null,
+  binding: SplatModifierStack | null,
+  stage: string,
   uniforms: Uniforms,
 ): string;
 export declare function nodeModifier(
-  binding: SplatModifierStack | ModifierBinding | null,
+  binding: SplatModifierStack | null,
   stage: string,
   language: "glsl" | "wgsl",
   uniforms: Uniforms,
@@ -88,6 +81,5 @@ export declare function nodeModifier(
         rgba: Node<"vec4">;
       },
       seed: Node<"uint">,
-      splatIndex?: Node<"uint">,
     ) => void)
   | null;

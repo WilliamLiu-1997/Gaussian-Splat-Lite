@@ -52,7 +52,7 @@ A Splat's radius on screen is limited automatically to the short side of the vie
 | `depthTest` | `boolean` | `true` | Let other geometry hide the Splats behind it |
 | `depthWrite` | `boolean` | `false` | Write Splat depth. Normally leave off, because most of a Splat is transparent |
 
-On native WebGPU, Splats are sorted before every draw. On WebGL, sorting finishes in the background: after the view changes, the previous order stays on screen until the new one is ready.
+On native WebGPU, Splats are sorted before every draw. On WebGL, mesh changes appear while sorting runs in the background, so a moving mesh may briefly use the previous blending order. Streaming fades and changes to or from zero mesh opacity wait for the pending sort to finish.
 
 ## Stochastic rendering options
 
@@ -63,21 +63,26 @@ On native WebGPU, Splats are sorted before every draw. On WebGL, sorting finishe
 
 See [Stochastic rendering](StochasticRendering.md) for setup.
 
-## Properties and methods
+## Properties
 
-| API | Description |
+| Property | Type / default | Description |
+| --- | --- | --- |
+| `renderModifiers` | Read-only, `SplatModifier[]` | The renderer's modifiers, in the order they run |
+| `stochasticActive` | Read-only, `boolean` | Whether stochastic rendering is currently being drawn; it changes shortly after you set `stochastic` |
+| `stochasticSample` | `0` | Noise pattern index. Set `autoAdvanceStochasticSample = false` to control it yourself |
+| `synchronousSort` | Read-only, `boolean` | `true` when Splats are always sorted before they are drawn, as on native WebGPU |
+
+## Methods
+
+| Method | Description |
 | --- | --- |
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
-| `addRenderModifier(modifier)` | Add a [shader modifier](SplatModifiers.md) that moves, resizes, or recolors every Splat this renderer draws. Modifiers run in the order added |
+| `addRenderModifier(modifier)` | Add a [shader modifier](SplatModifiers.md) to meshes with `renderModifiersEnabled` enabled (default). Modifiers run in the order added |
 | `removeRenderModifier(modifier)` | Remove one modifier and keep the others |
 | `clearRenderModifiers()` | Remove all of this renderer's modifiers |
-| `renderModifiers` | Read-only. The renderer's modifiers, in the order they run |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
-| `stochasticActive` | Read-only. Whether stochastic rendering is currently being drawn; it changes shortly after you set `stochastic` |
-| `stochasticSample` | Noise pattern index, `0` by default. Set `autoAdvanceStochasticSample = false` to control it yourself |
-| `synchronousSort` | Read-only. `true` when Splats are always sorted before they are drawn, as on native WebGPU |
 
 Custom settings on `splatRenderer.material` are preserved when switching between sorted and stochastic rendering.
 

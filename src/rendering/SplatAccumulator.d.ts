@@ -7,6 +7,7 @@ export type SplatMapping = {
   source: NonNullable<SplatMesh["splats"]>;
   version: number;
   sortVersion: number;
+  fadeVersion: number;
   centerVersion: number;
   mappingVersion: number;
   base: number;
@@ -67,6 +68,17 @@ export declare class SplatAccumulator {
     count: number;
     renderer: GaussianSplatCompatibleRenderer;
   }): void;
+  refreshMeshChanges(renderer: GaussianSplatCompatibleRenderer): boolean;
+  /** Returns whether frame updates may have changed which meshes are visible. */
+  updateMeshes(options: {
+    renderer: GaussianSplatCompatibleRenderer;
+    scene: THREE.Scene;
+    timer: THREE.Timer;
+    layerCamera: THREE.Camera;
+    frameCallbacks: boolean;
+    shrinkResources: boolean;
+    excludedObjects?: ReadonlySet<THREE.Object3D>;
+  }): boolean;
   prepareGenerate({
     renderer,
     scene,
@@ -90,7 +102,6 @@ export declare class SplatAccumulator {
   }): {
     version: number;
     sortUpdated: boolean;
-    meshNeedsSeeds: boolean;
     compatibleMeshChanges: boolean;
     requiredMaxSplats: number;
     generate: (

@@ -2,6 +2,7 @@ import { createCameraHelp } from "../../shared/cameraHelp.js";
 import { showFileMeta } from "../../shared/fileMeta.js";
 import { createLoadingProgress } from "../../shared/loadingPanel.js";
 import { createPerformanceStats } from "../../shared/performanceStats.js";
+import { createToast } from "../../shared/toast.js";
 import {
   controlsExpanded,
   rememberControlsExpanded,
@@ -23,16 +24,13 @@ export function createExampleUI({
   const statusText = document.querySelector("#status-text");
   const cameraHelp = createCameraHelp(document.querySelector(".statusbar"));
   const fileMeta = document.querySelector("#file-meta");
-  const toast = document.querySelector("#toast");
+  const toast = createToast(document);
   const renderOptionsToggle = document.querySelector("#render-options-toggle");
   const renderOptionsPanel = document.querySelector("#render-options");
   const renderOptionsClose = document.querySelector("#render-options-close");
   const stats = createPerformanceStats(document);
 
   let hasModel = false;
-  let toastFrame;
-  let toastTimer;
-  let toastHideTimer;
   const events = new window.AbortController();
 
   function setRenderOptionsOpen(open) {
@@ -69,27 +67,6 @@ export function createExampleUI({
 
   function setStatus(message) {
     statusText.textContent = message;
-  }
-
-  function clearToastTimers() {
-    window.cancelAnimationFrame(toastFrame);
-    window.clearTimeout(toastTimer);
-    window.clearTimeout(toastHideTimer);
-  }
-
-  function showToast(message) {
-    clearToastTimers();
-    toast.textContent = message;
-    toast.hidden = false;
-    toastFrame = window.requestAnimationFrame(() =>
-      toast.classList.add("is-visible"),
-    );
-    toastTimer = window.setTimeout(() => {
-      toast.classList.remove("is-visible");
-      toastHideTimer = window.setTimeout(() => {
-        toast.hidden = true;
-      }, 180);
-    }, 4200);
   }
 
   function showLoading(
@@ -155,14 +132,12 @@ export function createExampleUI({
     },
     clearModelInfo,
     setStatus,
-    showToast,
+    showToast: toast.show,
     updateStats: stats.update,
     dispose() {
       stats.dispose();
       events.abort();
-      clearToastTimers();
-      toast.classList.remove("is-visible");
-      toast.hidden = true;
+      toast.dispose();
     },
   };
 }

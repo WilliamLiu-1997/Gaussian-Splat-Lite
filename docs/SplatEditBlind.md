@@ -36,7 +36,7 @@ selection.invert = true;
 mesh.remove(edit);
 ```
 
-Attach the edit to a mesh to affect that mesh, or use `scene.add(edit)` for all editable meshes, including current and future SOG/LCC2 streaming chunks. A mesh without the named field is unaffected, even when inverted. `editable: false` disables edits.
+Attach the edit to a mesh to affect that mesh, or use `scene.add(edit)` for all editable meshes, including current and future SOG/LCC2 streaming chunks. To affect one streaming input, pass the edit in [that input's `edits`](SplatEdit.md#streaming-inputs). A mesh without the named field is unaffected, even when inverted. `editable: false` disables edits.
 
 ## SplatEditBlind options
 

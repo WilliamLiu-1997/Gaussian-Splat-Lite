@@ -69,7 +69,7 @@ export function createProjectionKernel({
       !!modify,
     );
     if (modify) {
-      N.If(generated.valid, () => {
+      N.If(generated.valid.and(u("renderModifiersEnabled", "bool")), () => {
         modify(
           generated,
           renderModifierStack.useSeed ? generated.stochasticSeed : N.uint(0),

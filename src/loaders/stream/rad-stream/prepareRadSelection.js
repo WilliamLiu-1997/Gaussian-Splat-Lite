@@ -108,7 +108,7 @@ function preparePool(
     const { indices, fades } = sources.get(input);
     let cut = cuts.get(input);
     if (!cut) {
-      cut = { ...emptyCut(), final: fading && emptyCut() };
+      cut = { ...emptyCut(), fading: false, final: fading && emptyCut() };
       cuts.set(input, cut);
     }
     pageCuts[slot] = cut;
@@ -141,6 +141,7 @@ function preparePool(
       }
     }
     fadeKinds |= pageFades;
+    cut.fading ||= pageFades !== 0;
     // Incoming points change the fade union; outgoing points leave only at fade completion.
     if (fades ? pageFades & 1 : changed?.has(chunk))
       cut.changedPages |= 1 << slot;
@@ -197,7 +198,12 @@ function preparePool(
         }
         finalCut = packCut(final, finalIndices);
       }
-      return { input, ...packCut(cut, indices), final: finalCut };
+      return {
+        input,
+        ...packCut(cut, indices),
+        fading: cut.fading,
+        final: finalCut,
+      };
     }),
     selectedPages,
     finalSelectedPages: fadeKinds & 2 ? finalSelectedPages : undefined,

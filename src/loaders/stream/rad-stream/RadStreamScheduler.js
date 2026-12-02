@@ -4,6 +4,7 @@ import { PendingUploads } from "../../../data/pendingUploads.js";
 import { getSplatByteLength } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
 import { StreamCameras, streamViews } from "../StreamCameras.js";
+import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
@@ -111,7 +112,7 @@ export class RadStreamScheduler {
     return [...this.inputs.keys()];
   }
   /** Resolves to a stable ID once this input's metadata is ready. */
-  addSource(options) {
+  addSource({ meshModifiers, edits, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("RAD detail selection has stopped");
@@ -126,6 +127,7 @@ export class RadStreamScheduler {
       controller: new AbortController(),
       pages: new Map(),
     };
+    input.effects = new StreamSourceEffects({ meshModifiers, edits });
     input.resolveView = resolvePageView.bind(null, new WeakRef(input));
     this.inputs.set(input.id, input);
     const ready = this.initializeSource(input, options);
@@ -163,18 +165,30 @@ export class RadStreamScheduler {
   }
   /** A source's current settings; IDs are never renumbered or reused. */
   getSourceSettings(id) {
-    return { transform: this.input(id).transform.clone() };
-  }
-  /** Change an input's transform; loaded data is kept. */
-  setSourceSettings(id, { transform }) {
     const input = this.input(id);
-    if (transform === undefined) return;
-    input.transform.copy(checkStreamTransform(transform));
-    for (const batch of this.pools.viewsOf(input)) {
-      batch.matrix.copy(input.transform);
-      batch.matrixWorldNeedsUpdate = true;
+    return { transform: input.transform.clone(), ...input.effects.snapshot() };
+  }
+  /** Change an input's transform or effects while keeping its loaded data. */
+  setSourceSettings(id, settings) {
+    const input = this.input(id);
+    const { transform } = settings;
+    const moved =
+      transform !== undefined &&
+      !input.transform.equals(checkStreamTransform(transform));
+    const effectChanges = input.effects.set(settings);
+    if (!moved && !effectChanges) return;
+    if (moved) {
+      input.transform.copy(transform);
+
+      this.revision++;
     }
-    this.revision++;
+    for (const batch of this.pools.viewsOf(input)) {
+      if (moved) {
+        batch.matrix.copy(input.transform);
+        batch.matrixWorldNeedsUpdate = true;
+      }
+      if (effectChanges) input.effects.applyTo(batch, effectChanges);
+    }
     this.changed();
   }
   input(id) {
@@ -979,6 +993,7 @@ export class RadStreamScheduler {
       pool.storage.indexedSh ? this.loader.palette(input.id) : undefined,
       input.resolveView,
     );
+    input.effects.applyTo(batch);
     batch.matrixAutoUpdate = false;
     batch.matrix.copy(input.transform);
     batch.matrixWorldNeedsUpdate = true;

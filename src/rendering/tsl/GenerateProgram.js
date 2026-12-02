@@ -808,6 +808,12 @@ export function createGenerateProgram({
           N.floatBitsToUint(generated.center),
           N.packHalf2x16(
             N.vec2(generated.rgba.a, generated.shapeAmount).clamp(0, 1),
+          ).bitOr(
+            N.select(
+              bindUniform("renderModifiersEnabled", "bool"),
+              N.uint(0),
+              N.uint(0x80000000),
+            ),
           ),
         ),
       );

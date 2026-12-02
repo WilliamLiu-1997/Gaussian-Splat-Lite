@@ -4,6 +4,7 @@
 @import "../../shared/renderOptions.css";
 @import "../../shared/viewerInspector.css";
 @import "../../shared/loadingPanel.css";
+@import "../../shared/toast.css";
 
 * {
   box-sizing: border-box;
@@ -37,14 +38,6 @@ body {
   display: flex;
   justify-content: flex-end;
   pointer-events: none;
-}
-
-#backend-message {
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--viewer-border);
-  border-radius: 0.75rem;
-  background: var(--viewer-panel);
-  font-size: 0.8125rem;
 }
 
 .toolbar-actions button,
@@ -91,13 +84,6 @@ body {
 }
 
 #camera-help .example-info p {
-  margin: 0;
-}
-
-#backend-message {
-  position: fixed;
-  bottom: 4rem;
-  left: 1rem;
   margin: 0;
 }
 

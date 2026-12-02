@@ -205,4 +205,6 @@ async function loadModel() {
   previousTime = performance.now();
 }
 
-selectBackend(requestedBackend()).catch(shell.showError);
+selectBackend(requestedBackend({ useExamplePreference: true })).catch(
+  shell.showError,
+);

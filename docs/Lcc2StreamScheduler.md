@@ -74,13 +74,15 @@ const [buildingsId, landscapeId] = await Promise.all([
 ]);
 ```
 
+Use `addSource()` or `setSourceSettings()` to apply [mesh modifiers and edits to one input](SplatEdit.md#streaming-inputs).
+
 Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Inputs share a splat budget, budget mode, and loading limit. Each input can override `lodBaseDistance` and `lodMultiplier`; omitted values follow the scheduler's settings. Set `environment: false` to skip an input's environment. Enabled environments count toward the shared splat budget.
 
 Each `addSource()` call supplies its own `url`, `loadChunk`, `manager`, `requestHeader`, and `withCredentials` options. Use separate schedulers for inputs that need independent budgets. SOG and LCC2 scenes also use separate schedulers; their budgets are independent.
 
 Each input has a stable numeric ID, assigned in addition order starting at `0`. Read the current IDs through `sourceIds`; deleting an input never renumbers other IDs, and IDs are never reused within a scheduler.
 
-Change an input's `transform`, `environment`, `lodBaseDistance`, or `lodMultiplier` with `setSourceSettings(id, settings)`. Omitted keys keep their values, and `undefined` returns a LOD setting to the scheduler's value. Loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings. Both methods throw for an unknown or removed ID.
+Change an input's `transform`, `environment`, `lodBaseDistance`, `lodMultiplier`, `meshModifiers`, or `edits` with `setSourceSettings(id, settings)`. Omitted keys keep their values, and `undefined` returns a LOD setting to the scheduler's value. Loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings. Both methods throw for an unknown or removed ID.
 
 ```js
 streaming.setSourceSettings(landscapeId, {
@@ -141,6 +143,8 @@ Each `addSource(options)` call accepts:
 | --- | --- | --- |
 | `url` | Required | URL of the scene's `.lcc2` index |
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
+| `meshModifiers` | `[]` | Ordered mesh shader modifiers for this input, including meshes loaded later |
+| `edits` | `[]` | SDF or Blind edit groups for this input |
 | `environment` | `true` | Load the input's environment; set to `false` to skip it |
 | `lodBaseDistance` | Scheduler value | Override the base LOD distance for this input. Must be finite and positive |
 | `lodMultiplier` | Scheduler value | Override the distance multiplier for this input. Must be finite and at least `1` |
@@ -148,9 +152,9 @@ Each `addSource(options)` call accepts:
 | `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Headers and credentials are not sent to files on other origins |
 | `loadChunk` | Built-in loader | Load chunk files yourself: `(url, signal) => Promise<Splats>`. The scheduler takes ownership of the returned data |
 
-## Properties and methods
+## Properties
 
-| API | Description |
+| Property | Description |
 | --- | --- |
 | `group` | Group created by this scheduler to hold the streamed scene |
 | `splatBudget` | Change it at any time to adjust detail. Must be a positive integer; includes the environment when enabled |
@@ -161,14 +165,20 @@ Each `addSource(options)` call accepts:
 | `lodBehindPenalty` | Change how strongly detail behind the camera is reduced, in both modes, without reloading |
 | `lodDistanceShrink` | Change the distance correction for oversized regions, in both modes, without reloading |
 | `firstRenderable` | Readiness promise; see [Multiple inputs](#multiple-inputs) for its lifetime and [Error recovery](#error-recovery) for failures |
-| `setCamera(camera)` / `deleteCamera(camera)` | Add or remove a camera that chooses detail. `hasCamera(camera)` and `cameras` report the registered ones |
+| `cameras` | Read-only. The registered cameras |
 | `sourceIds` | Snapshot of the current source IDs in insertion order, including pending additions |
+| `stats` | Visible Splats, loading progress, and estimated CPU/GPU memory use (`residentCpuBytes` / `residentGpuBytes`) |
+
+## Methods
+
+| Method | Description |
+| --- | --- |
+| `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered |
 | `addSource(options)` | Add an input; returns a promise of its stable ID when metadata is ready |
 | `removeSource(id)` | Immediately cancel and release one input; returns whether it existed |
-| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's `transform`, `environment`, `lodBaseDistance`, or `lodMultiplier` without reloading, or read a copy of its settings |
+| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's placement, detail settings, or effects without reloading, or read its current settings |
 | `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
 | `getBoundingBox()` | Box around the scene in the group's coordinates; includes each input once its `addSource()` promise resolves |
-| `stats` | Visible Splats, loading progress, and estimated CPU/GPU memory use (`residentCpuBytes` / `residentGpuBytes`) |
 | `dispose()` | Stop loading and release the scene. Pending readiness and addition promises reject with `AbortError` |
 
 ### On-demand rendering

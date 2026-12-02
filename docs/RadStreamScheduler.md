@@ -60,13 +60,15 @@ const landscape = await streaming.addSource({ url: "/models/landscape.rad" });
 streaming.removeSource(secondBuilding);
 ```
 
+Use `addSource()` or `setSourceSettings()` to apply [mesh modifiers and edits to one input](SplatEdit.md#streaming-inputs).
+
 Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Detail is chosen across the combined scene, and the inputs share the splat budget, loading concurrency, and both memory budgets. Each input retains its own SH degree, capped by `maxSh`, and uses memory according to that degree.
 
 Each addition supplies one of `url`, `file`, or `fileBytes`, and its own `resolveFile`, `manager`, `requestHeader`, and `withCredentials` options. Use separate schedulers for inputs that need independent budgets.
 
 `addSource()` resolves to a stable ID when that input's metadata is ready. IDs are never renumbered or reused; `sourceIds` lists current IDs in insertion order, including pending additions. `removeSource(id)` immediately removes the input, cancels its pending work and returns whether it existed. Other inputs keep their loaded data and remain visible.
 
-Move an input with `setSourceSettings(id, { transform })`; its loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings.
+Move an input or change its `meshModifiers` and `edits` with `setSourceSettings(id, settings)`. Omitted keys keep their values, and loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings.
 
 ```js
 streaming.setSourceSettings(building, {
@@ -126,6 +128,8 @@ Each `addSource()` call accepts:
 | --- | --- | --- |
 | `url` / `file` / `fileBytes` | One required | URL, `Blob`/`File`, or complete `Uint8Array`/`ArrayBuffer` |
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
+| `meshModifiers` | `[]` | Ordered mesh shader modifiers for this input, including meshes loaded later |
+| `edits` | `[]` | SDF edit groups for this input |
 | `resolveFile` | Relative URLs | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |
 | `manager` | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers |
 | `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Sensitive settings are not sent to other origins |
@@ -134,26 +138,32 @@ Detail already on screen stays visible while its replacement loads, if both memo
 
 Memory grows as detail loads, up to the configured budgets; it is not reserved upfront. Detail that is no longer needed is released after `cooldownMs`, also while the scene is hidden, and loads again when needed. Actual use can stay somewhat below a budget.
 
-## Properties and methods
+## Properties
 
-| API | Description |
+| Property | Description |
 | --- | --- |
 | `group` | Group created by this scheduler to hold the streamed scene |
 | `splatBudget` | Change it at any time to adjust detail, even while the camera is still. Must be a positive integer |
 | `lodBehindPenalty` | Change how strongly detail behind the camera is reduced without reloading |
 | `maxSh` | Read-only SH decoding and storage limit chosen at creation |
 | `splatBudgetTolerance` | Change the allowed overshoot at any time without reloading. `0` forbids overshoot |
-| `addSource(options)` | Add an input; resolves to its stable ID once metadata is ready. Rejects for invalid or unsupported files |
-| `removeSource(id)` | Cancel and release one input immediately; returns whether it existed |
 | `sourceIds` | Current source IDs in insertion order, including pending additions |
 | `firstRenderable` | Resolves when the first data is on screen, or the scene is empty; rejects if the first data cannot be loaded. Keep updating and rendering while you wait |
-| `setCamera(camera)` / `deleteCamera(camera)` | Add or remove a camera that chooses detail. `hasCamera(camera)` and `cameras` report the registered ones |
+| `cameras` | Read-only. The registered cameras |
+| `stats` | Visible Splats, loading progress, and estimated CPU/GPU cache sizes (`residentCpuBytes` / `residentGpuBytes`) |
+
+## Methods
+
+| Method | Description |
+| --- | --- |
+| `addSource(options)` | Add an input; resolves to its stable ID once metadata is ready. Rejects for invalid or unsupported files |
+| `removeSource(id)` | Cancel and release one input immediately; returns whether it existed |
+| `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered |
 | `setResolution(camera, width, height)` | Set a registered camera's size in CSS pixels; also accepts a `THREE.Vector2` |
 | `setResolutionFromRenderer(camera, renderer)` | Set a registered camera's size from `renderer.getSize()` |
 | `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
-| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's `transform` without reloading, or read a copy of its settings |
+| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's placement or effects without reloading, or read its current settings |
 | `getBoundingBox()` | Approximate box around the scene, in the group's coordinates; empty until the first data loads |
-| `stats` | Visible Splats, loading progress, and estimated CPU/GPU cache sizes (`residentCpuBytes` / `residentGpuBytes`) |
 | `dispose()` | Stop loading and release the scene. Pending additions and `firstRenderable` reject with `AbortError` |
 
 ### On-demand rendering

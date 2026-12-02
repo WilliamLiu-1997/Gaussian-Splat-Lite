@@ -138,6 +138,7 @@ export function createTrails(
   let revealStart = layered ? 0 : findRevealStart(tracks);
   const mesh = new SplatMesh({
     splats: trailSource(tracks, seed),
+    renderModifiersEnabled: false,
     raycastable: false,
     editable: false,
   });

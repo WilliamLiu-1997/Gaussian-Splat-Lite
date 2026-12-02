@@ -91,7 +91,6 @@ const markup = `
       </footer>
     </aside>
     <div id="performance-tooltip" class="performance-tooltip" role="tooltip" popover="manual"></div>
-    <p id="backend-message" role="status" hidden></p>
 `;
 
 /**

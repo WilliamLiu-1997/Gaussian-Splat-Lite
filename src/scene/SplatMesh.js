@@ -32,8 +32,6 @@ function validateSplatMeshInitializationInputs(options) {
 }
 /** A scene object backed by a fixed encoded splat source and RGBA SDF edits. */
 export class SplatMesh extends THREE.Object3D {
-  static modifierRevision = 0;
-
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
   get maxSh() {
     return this._maxSh;
@@ -79,9 +77,11 @@ export class SplatMesh extends THREE.Object3D {
     this.edits = null;
     this.sdfEdits = null;
     this.meshModifierStack = null;
+    this._renderModifiersEnabled = options.renderModifiersEnabled ?? true;
     this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
     this.version = 0;
     this.sortVersion = 0;
+    this.fadeVersion = 0;
     this.centerVersion = 0;
     this.mappingVersion = 0;
     this.lastNumSplats = -1;
@@ -118,6 +118,14 @@ export class SplatMesh extends THREE.Object3D {
   forEachSplat(callback, step = 1) {
     this.splats?.forEachSplat(callback, step);
   }
+  get renderModifiersEnabled() {
+    return this._renderModifiersEnabled;
+  }
+  set renderModifiersEnabled(enabled) {
+    if (this._renderModifiersEnabled === enabled) return;
+    this._renderModifiersEnabled = enabled;
+    this.meshModifierChanged();
+  }
   get meshModifiers() {
     return [...(this.meshModifierStack?.items ?? [])];
   }
@@ -138,14 +146,21 @@ export class SplatMesh extends THREE.Object3D {
   clearMeshModifiers() {
     this.setMeshModifierStack(null);
   }
+  setSourceModifiers(modifiers) {
+    this.setMeshModifierStack(
+      modifiers.length
+        ? new SplatModifierStack(modifiers, () => this.meshModifierChanged())
+        : null,
+    );
+  }
   setMeshModifierStack(next) {
     if (next === this.meshModifierStack) return;
     this.meshModifierStack?.dispose();
     this.meshModifierStack = next;
-    SplatMesh.modifierRevision++;
     this.meshModifierChanged();
   }
   meshModifierChanged() {
+    this.updateVersion({ sort: false });
     this.traverseAncestors((parent) => {
       if (parent.isScene)
         parent.dispatchEvent({ type: "splatModifierChanged" });
@@ -153,6 +168,7 @@ export class SplatMesh extends THREE.Object3D {
   }
   dispose() {
     this.clearMeshModifiers();
+    this.edits = null;
     super.dispose();
     this.sdfEdits?.dispose();
     this.sdfEdits = null;
@@ -300,6 +316,10 @@ export class SplatMesh extends THREE.Object3D {
       this.sortVersion += 1;
       this.centerVersion += 1;
     }
+  }
+  updateFadeVersion() {
+    this.version += 1;
+    this.fadeVersion += 1;
   }
   updateMappingVersion() {
     this.mappingVersion += 1;

@@ -29,7 +29,7 @@ export class ChunkStreamBatch extends SplatMesh {
         this.layers.mask = this.group.layers.mask;
         this.group.add(this);
       } else if (this.numSplats === 0) this.removeFromParent();
-    } else this.updateVersion({ sort: false });
+    } else this.updateFadeVersion();
   }
   releaseRegion(start) {
     if (!this.slots.has(start)) return;

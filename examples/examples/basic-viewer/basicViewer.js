@@ -42,7 +42,7 @@ let halfFloatBlending = true;
 let denoiseEnabled = true;
 let denoiserMode = "performance";
 let msaa = false;
-const backend = requestedBackend();
+const backend = requestedBackend({ useExamplePreference: true });
 let rendererState = null;
 
 async function createRendererState(backend) {
@@ -143,6 +143,7 @@ function replaceDenoiser() {
 let viewerDisposed = false;
 async function switchRendererBackend(backend) {
   await switchViewerRenderer(backend, {
+    useExamplePreference: true,
     previous: rendererState,
     toolbar,
     create: createRendererState,

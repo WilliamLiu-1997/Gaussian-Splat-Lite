@@ -9,9 +9,9 @@ export const examples = [
     ).href,
   },
   {
-    id: "blind-data",
-    title: "Blind Data",
-    thumbnail: new URL("./examples/blind-data/thumbnail.webp", import.meta.url)
+    id: "reveal",
+    title: "Reveal",
+    thumbnail: new URL("./examples/reveal/thumbnail.webp", import.meta.url)
       .href,
   },
   {
@@ -23,9 +23,9 @@ export const examples = [
     ).href,
   },
   {
-    id: "reveal",
-    title: "Reveal",
-    thumbnail: new URL("./examples/reveal/thumbnail.webp", import.meta.url)
+    id: "blind-data",
+    title: "Blind Data",
+    thumbnail: new URL("./examples/blind-data/thumbnail.webp", import.meta.url)
       .href,
   },
   {

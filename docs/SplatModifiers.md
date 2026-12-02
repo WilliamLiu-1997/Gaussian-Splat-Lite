@@ -6,12 +6,16 @@ A modifier is a short piece of shader code that runs for every Splat as it is dr
 
 Create a `SplatModifier`, then add it to a mesh or to the renderer:
 
-| | One [SplatMesh](SplatMesh.md) | Every Splat the [renderer](GaussianSplatRenderer.md) draws, including streamed scenes |
+| | One [SplatMesh](SplatMesh.md) | Meshes drawn by the [renderer](GaussianSplatRenderer.md), including streamed scenes |
 | --- | --- | --- |
 | Add | `mesh.addMeshModifier(modifier)` | `splatRenderer.addRenderModifier(modifier)` |
 | Remove one | `mesh.removeMeshModifier(modifier)` | `splatRenderer.removeRenderModifier(modifier)` |
 | Remove all | `mesh.clearMeshModifiers()` | `splatRenderer.clearRenderModifiers()` |
 | List | `mesh.meshModifiers` | `splatRenderer.renderModifiers` |
+
+Set `mesh.renderModifiersEnabled = false` to skip all renderer modifiers on one mesh. Its own mesh modifiers still run.
+
+To apply modifiers to one streaming input, pass `meshModifiers` to [`addSource()` or `setSourceSettings()`](SplatEdit.md#streaming-inputs).
 
 A mesh or renderer can have [several modifiers](#several-modifiers) at once, and one modifier can be on several meshes.
 
@@ -102,7 +106,9 @@ A `worldPosition` uniform arrives in the shader as a `vec3` measured from the sa
 | `setUniform(name, value)` | Change a uniform. Call it also after changing a vector or matrix in place |
 | `invalidate()` | Request a redraw after changing something a `tsl` callback reads that is not one of its uniforms, such as a texture you created yourself |
 
-Both methods request a redraw, so the change shows on the next frame, also with [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering) and `autoUpdate = false`. A modifier has no `dispose()`: to stop using it, remove it from the meshes and renderers it was added to.
+Both methods request a redraw for [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering). With `autoUpdate = false` on WebGL2, call `splatRenderer.update({ scene, camera })` after changing a mesh modifier.
+
+A modifier has no `dispose()`. Remove it from each mesh, renderer, or streaming input that uses it. For a streaming input, pass the modifiers you want to keep to `streaming.setSourceSettings(id, { meshModifiers: remaining })`, or pass `{ meshModifiers: [] }` to clear them all.
 
 ## Several modifiers
 
@@ -149,7 +155,7 @@ In a renderer modifier, `seed` is 0 for every Splat unless you set `useSeed: tru
 
 - **Sorting.** On WebGPU, moved Splats are sorted at their new positions. On WebGL2 they are sorted at their original positions, so large movements can blend in the wrong order, and a Splat whose original center is behind the camera can stay hidden even when a modifier moves it into view.
 - **Picking and bounds.** Raycasting, bounding boxes, and streaming detail use the original positions.
-- **Streamed scenes.** Use a renderer modifier. The scheduler creates and removes the meshes of a streamed scene itself.
-- **Cost.** A modifier runs for every Splat it covers each time they are drawn. Remove a modifier when its effect has finished.
+- **Streamed scenes.** An input's `meshModifiers` apply to its current and future chunks. A modifier added with `splatRenderer.addRenderModifier()` also applies to streamed inputs by default.
+- **Cost.** On WebGL2, mesh modifiers run when the renderer updates the model data. Renderer modifiers run on each draw. Remove a modifier when its effect has finished.
 
 [Captures](SplatCapture.md) use the current modifiers and uniform values.

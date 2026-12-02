@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import type { ModifierBinding } from "../SplatModifier.js";
+import type { SplatModifierStack } from "../SplatModifierStack.js";
 import type { CPUOrderingUpdate, SplatMaterialOptions } from "../backend.js";
 import type { Uniforms } from "../uniforms.js";
 /** WebGL materials and ordering-texture uploads. */
@@ -9,7 +9,7 @@ export declare class WebGLSplatBackend {
   readonly kind = "webgl";
   readonly createMaterial: (
     stochastic: boolean,
-    modifier?: ModifierBinding | null,
+    modifier?: SplatModifierStack | null,
   ) => THREE.ShaderMaterial;
   sortedMaterial: THREE.ShaderMaterial;
   stochasticMaterial: THREE.ShaderMaterial;

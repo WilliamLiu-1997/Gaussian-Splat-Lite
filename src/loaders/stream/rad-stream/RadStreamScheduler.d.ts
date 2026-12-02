@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { StreamResolutionSource } from "../StreamCameras.js";
+import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
 import type { RadStreamSourceOptions } from "./RadStreamLoader.js";
 export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
@@ -11,7 +12,9 @@ export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
   maxResidentGpuBytes?: number;
 };
 /** An input's settings that can change after creation. */
-export type RadStreamSourceSettings = { transform: THREE.Matrix4 };
+export type RadStreamSourceSettings = StreamSourceEffectSettings & {
+  transform: THREE.Matrix4;
+};
 export type RadStreamStats = StreamStats & {
   /** Upper bound on resident pages; capacity is reserved in eight-page pools per SH degree. */
   pageBudget: number;
@@ -74,7 +77,7 @@ export declare class RadStreamScheduler {
   removeSource(id: number): boolean;
   /** IDs are never renumbered or reused. */
   getSourceSettings(id: number): RadStreamSourceSettings;
-  /** Change an input's transform; loaded data is kept. */
+  /** Change an input's transform or effects while keeping its loaded data. */
   setSourceSettings(
     id: number,
     settings: Partial<RadStreamSourceSettings>,

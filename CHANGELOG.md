@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Added shader modifiers that move, resize, rotate, or recolor Splats while they are drawn. Create a `SplatModifier` with GLSL, WGSL, or TSL code, then add it with `mesh.addMeshModifier()` for one model or `splatRenderer.addRenderModifier()` for every model. Several modifiers can run on the same model, and one modifier can be shared by several models; remove one with `removeMeshModifier()` or `removeRenderModifier()`, all of them with `clearMeshModifiers()` or `clearRenderModifiers()`, and list them with `meshModifiers` or `renderModifiers`. `worldPosition` uniforms stay precise in GIS/ECEF scenes. See [Splat shader modifiers](docs/SplatModifiers.md).
+- Each input of `RadStreamScheduler`, `SogStreamScheduler`, and `Lcc2StreamScheduler` accepts `meshModifiers` and `edits`. They apply to every mesh loaded for that input, also as its detail changes, and `setSourceSettings()` replaces them without reloading. See [Streaming inputs](docs/SplatEdit.md#streaming-inputs).
 - Added `ProceduralSplats` to build a model from your own arrays of centers, scales, colors, rotations, and opacities, or to generate them in a worker. See [ProceduralSplats](docs/ProceduralSplats.md).
 - `forEachSplat(callback, step)` can visit every `step`-th Splat to sample a large model.
 - Added a Reveal example to the examples gallery, with Bloom and Stardust reveal animations.
@@ -25,9 +26,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Models keep 4 more bytes per Splat in memory to support file indices. RAD files with levels of detail and streamed scenes keep 8 more for each Splat they hold.
 - On native WebGPU, models that are not streamed use 12 bytes less memory per Splat once they are drawn.
 - On WebGL2, streamed scenes spend less time on the main thread when their detail changes. They keep 12 more bytes for each Splat they hold, and RAD scenes 4 more for each Splat they show.
+- On WebGL2, changes to a mesh, such as moving it, show on the next frame while a sort runs in the background. A moving mesh can briefly blend in the previous order; streaming fades and changes to or from zero mesh opacity still wait for the sort.
+- On WebGL2, streamed RAD scenes do less work while detail fades in or out: only the data that is fading is updated.
 - Reduced GPU uploads when resizing WebGPU projection and sorting buffers, initializing WebGL draw order textures, and allocating storage for streamed RAD pages.
 - Example controls open by default and remember whether you closed them.
-- In the viewer and examples, switching between WebGPU and WebGL reloads the open model, and the page address keeps the chosen renderer.
+- In the viewer and examples, switching between WebGPU and WebGL reloads the open model, and the page address keeps the chosen renderer. The examples also remember it when you open another example.
+- Error and fallback messages in the viewer and examples appear as notices you can dismiss. The Reveal example is listed before Blind Data.
 
 ### Fixed
 

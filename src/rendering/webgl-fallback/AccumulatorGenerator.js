@@ -11,7 +11,7 @@ import { renderAccumulatorLayers } from "../webgl/AccumulatorGenerator.js";
  * into integer arrays.
  */
 export class WebGLFallbackAccumulatorGenerator {
-  constructor(needsSeeds) {
+  constructor(needsSeeds, modifier = null) {
     this.uniforms = makeGenerateUniforms();
     this.material = new NodeMaterial();
     this.quad = new QuadMesh(this.material);
@@ -19,6 +19,7 @@ export class WebGLFallbackAccumulatorGenerator {
     const targetLayer = uniformBinding(this.uniforms, "targetLayer", "uint");
     const generate = createGenerateProgram({
       uniforms: this.uniforms,
+      modifier,
     });
     const second = N.property("uvec4", "gslAccumulatorB");
     const seed = N.property("uint", "gslAccumulatorSeed");

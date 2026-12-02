@@ -151,5 +151,7 @@ export function mountJasStream(title, Scheduler, path) {
   });
 
   resetView();
-  selectBackend(requestedBackend()).catch(shell.showError);
+  selectBackend(requestedBackend({ useExamplePreference: true })).catch(
+    shell.showError,
+  );
 }

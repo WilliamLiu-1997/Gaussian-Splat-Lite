@@ -1,26 +1,30 @@
 import { rememberBackend } from "../../shared/rendererBackend.js";
+import { createToast } from "../../shared/toast.js";
 
 // applyBackend returns the backend the renderer actually initialized.
 export function bindBackendSelect(applyBackend) {
   const select = document.querySelector("#backend");
   const reset = document.querySelector("#controls-reset");
-  const message = document.querySelector("#backend-message");
+  const toast = createToast(document);
   let current;
 
   async function selectBackend(requested) {
-    if (requested === current) return;
+    if (requested === current) {
+      rememberBackend(requested, { useExamplePreference: true });
+      return;
+    }
     select.disabled = reset.disabled = true;
     try {
       const backend = await applyBackend(requested);
       if (!backend) return;
-      if (current) rememberBackend(backend);
+      if (current) rememberBackend(requested, { useExamplePreference: true });
       current = backend;
-      message.textContent = "WebGPU is unavailable. Using the WebGL2 fallback.";
-      message.hidden = requested === backend;
+      if (requested !== backend)
+        toast.show("WebGPU is unavailable. Using the WebGL2 fallback.");
+      else toast.hide();
     } catch (error) {
       if (!current) throw error;
-      message.textContent = error.message;
-      message.hidden = false;
+      toast.show(error.message);
     } finally {
       if (current) select.value = current;
       select.disabled = reset.disabled = false;

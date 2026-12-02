@@ -2,6 +2,7 @@ import { createCameraHelp } from "../shared/cameraHelp.js";
 import { formatStreamStats, showFileMeta } from "../shared/fileMeta.js";
 import { createLoadingProgress } from "../shared/loadingPanel.js";
 import { createPerformanceStats } from "../shared/performanceStats.js";
+import { createToast } from "../shared/toast.js";
 
 export function createViewerUI({
   document = globalThis.document,
@@ -30,16 +31,13 @@ export function createViewerUI({
   const fileMeta = document.querySelector("#file-meta");
   const fileStats = document.querySelector("#file-stats");
   const dropOverlay = document.querySelector("#drop-overlay");
-  const toast = document.querySelector("#toast");
+  const toast = createToast(document);
   const renderOptionsToggle = document.querySelector("#render-options-toggle");
   const renderOptionsPanel = document.querySelector("#render-options");
   const renderOptionsClose = document.querySelector("#render-options-close");
   const stats = createPerformanceStats(document);
 
   let hasModel = false;
-  let toastFrame;
-  let toastTimer;
-  let toastHideTimer;
   const events = new window.AbortController();
 
   function setRenderOptionsOpen(open) {
@@ -99,27 +97,6 @@ export function createViewerUI({
 
   function setStatus(message) {
     statusText.textContent = message;
-  }
-
-  function clearToastTimers() {
-    window.cancelAnimationFrame(toastFrame);
-    window.clearTimeout(toastTimer);
-    window.clearTimeout(toastHideTimer);
-  }
-
-  function showToast(message) {
-    clearToastTimers();
-    toast.textContent = message;
-    toast.hidden = false;
-    toastFrame = window.requestAnimationFrame(() =>
-      toast.classList.add("is-visible"),
-    );
-    toastTimer = window.setTimeout(() => {
-      toast.classList.remove("is-visible");
-      toastHideTimer = window.setTimeout(() => {
-        toast.hidden = true;
-      }, 180);
-    }, 4200);
   }
 
   function showLoading(
@@ -201,7 +178,7 @@ export function createViewerUI({
     showModelInfo,
     clearModelInfo,
     setStatus,
-    showToast,
+    showToast: toast.show,
     setSourcePanelOpen,
     setDropOverlayVisible(visible) {
       dropOverlay.hidden = !visible;
@@ -216,9 +193,7 @@ export function createViewerUI({
     dispose() {
       stats.dispose();
       events.abort();
-      clearToastTimers();
-      toast.classList.remove("is-visible");
-      toast.hidden = true;
+      toast.dispose();
     },
   };
 }
