@@ -1,5 +1,8 @@
 import type * as THREE from "three";
-import type { SogRegionSplatsOptions } from "../../../data/SogRegionSplats.js";
+import type {
+  SogRegionSplats,
+  SogRegionSplatsOptions,
+} from "../../../data/SogRegionSplats.js";
 import type { ReorderedSplatResult } from "../../../data/defines.js";
 import { SplatMesh } from "../../../scene/SplatMesh.js";
 
@@ -7,7 +10,7 @@ import { SplatMesh } from "../../../scene/SplatMesh.js";
 export declare class ChunkStreamBatch extends SplatMesh {
   private group?;
   private onEmpty?;
-  private readonly source;
+  readonly source: SogRegionSplats;
   private readonly slots;
   constructor(
     options: SogRegionSplatsOptions & {

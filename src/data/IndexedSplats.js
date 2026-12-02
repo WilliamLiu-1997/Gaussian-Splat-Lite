@@ -17,6 +17,7 @@ import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
   SH_KEYS,
+  checkSplatStep,
   createSplatTextureArrays,
   getSplatTextureCount,
 } from "./splatData.js";
@@ -434,14 +435,19 @@ export class IndexedSplats extends Splats {
       );
     }
   }
-  forEachSplat(callback, step = 1) {
-    if (!Number.isSafeInteger(step) || step < 1)
-      throw new RangeError("Expected a positive integer step");
+  forEachSplat(callback, { step = 1 } = {}) {
+    checkSplatStep(step);
+    this.forEachSplatFrom(callback, step, 0);
+  }
+  /** Return the offset of the next sample in the following batch. */
+  forEachSplatFrom(callback, step, start) {
     this.assertLive();
+    if (start >= this.numSplats) return start - this.numSplats;
     this.ensureIndices();
     let splat;
     const records = [this.sourceArrays[0], this.sourceArrays[1]];
-    for (let index = 0; index < this.numSplats; index += step) {
+    let index = start;
+    for (; index < this.numSplats; index += step) {
       const slot = this.getSourceIndex(index);
       splat = decodeSplat(records, slot, splat);
       callback(
@@ -453,6 +459,7 @@ export class IndexedSplats extends Splats {
         splat.color,
       );
     }
+    return index - this.numSplats;
   }
   takeData() {
     this.assertLive();

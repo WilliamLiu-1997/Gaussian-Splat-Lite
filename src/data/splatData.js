@@ -74,3 +74,8 @@ export function lowerBound(values, value) {
   }
   return low;
 }
+
+export function checkSplatStep(step) {
+  if (!Number.isSafeInteger(step) || step < 1)
+    throw new RangeError("Expected a positive integer step");
+}

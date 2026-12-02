@@ -8,10 +8,12 @@ import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
+  forEachStreamSplat,
   mobileStreamBudgets,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
+  rollbackStreamSource,
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
@@ -46,8 +48,9 @@ function budgetTolerance(value) {
   return value;
 }
 /** Camera-driven RAD tree cuts with crossfades, on-demand pages and cooldown. */
-export class RadStreamScheduler {
+export class RadStreamScheduler extends THREE.EventDispatcher {
   constructor(options = {}) {
+    super();
     if (options.sources !== undefined)
       throw new Error("Use addSource() to add RAD inputs after construction");
     this.options = { onChange: options.onChange, onError: options.onError };
@@ -132,6 +135,15 @@ export class RadStreamScheduler {
     this.inputs.set(input.id, input);
     const ready = this.initializeSource(input, options);
     void ready.catch(() => {});
+    try {
+      this.dispatchEvent({ type: "sourceadded", sourceId: input.id });
+    } catch (error) {
+      // A failed listener must not leave an input the caller has no ID for.
+      if (!input.controller.signal.aborted && this.inputs.size === 1)
+        this.rejectFirst(error);
+      rollbackStreamSource(this, input.id);
+      throw error;
+    }
     return ready;
   }
   /** Cancel and release one input without changing other IDs or displayed cuts. */
@@ -161,6 +173,7 @@ export class RadStreamScheduler {
     this.scheduleRetry();
     void this.requestSelection();
     this.changed();
+    this.dispatchEvent({ type: "sourceremoved", sourceId: id });
     return true;
   }
   /** A source's current settings; IDs are never renumbered or reused. */
@@ -335,15 +348,41 @@ export class RadStreamScheduler {
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
+  /** Visit the Splats loaded for display, in each input's own coordinates. */
+  forEachSplat(callback, { step = 1, sourceId } = {}) {
+    forEachStreamSplat(this.shownBatches(sourceId), callback, step);
+  }
+  /** Number of Splats forEachSplat() visits with step 1. */
+  getNumSplats(sourceId) {
+    let count = 0;
+    for (const [, batch] of this.shownBatches(sourceId))
+      count += batch.numSplats;
+    return count;
+  }
+  shownBatches(sourceId) {
+    const inputs =
+      sourceId === undefined ? this.inputs.values() : [this.input(sourceId)];
+    const views = [];
+    for (const input of inputs) {
+      for (const batch of this.pools.viewsOf(input))
+        if (batch.numSplats > 0) views.push([input.id, batch]);
+    }
+    return views;
+  }
   /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
-  getBoundingBox() {
+  getBoundingBox(sourceId) {
+    const input = sourceId === undefined ? undefined : this.input(sourceId);
     const box = new THREE.Box3();
     if (this.disposed) return box;
-    for (const { bounds, transform } of this.inputs.values())
+    for (const { bounds, transform } of input
+      ? [input]
+      : this.inputs.values()) {
       if (!bounds.isEmpty()) box.union(bounds.clone().applyMatrix4(transform));
-    // Coarse centers can cluster inside large Gaussians. Include their extent
-    // here so callers can frame the scene without inspecting owned batches.
-    for (const batch of this.pools.views()) {
+    }
+    // Coarse centers can cluster inside large Gaussians. Include their extent.
+    for (const batch of input
+      ? this.pools.viewsOf(input)
+      : this.pools.views()) {
       if (!batch.numSplats) continue;
       box.union(batch.getBoundingBox(false).applyMatrix4(batch.matrix));
     }
@@ -383,7 +422,7 @@ export class RadStreamScheduler {
     } catch (error) {
       const failed = !controller.signal.aborted && !this.disposed;
       if (failed && this.inputs.size === 1) this.rejectFirst(error);
-      this.removeSource(id);
+      rollbackStreamSource(this, id);
       if (failed && !this.refinementStopped)
         notifyStreamError(
           this.options,
@@ -1091,5 +1130,6 @@ export class RadStreamScheduler {
     this.rootPages.clear();
     this.traversal = undefined;
     this.views = [];
+    this.dispatchEvent({ type: "dispose" });
   }
 }

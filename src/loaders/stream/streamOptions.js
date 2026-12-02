@@ -1,3 +1,4 @@
+import { checkSplatStep } from "../../data/splatData.js";
 import { retryDelay } from "../../runtime/retry.js";
 
 const nav = globalThis.navigator;
@@ -74,6 +75,27 @@ export function streamRetryAt(error, failures) {
   return retryable || workerLost
     ? performance.now() + retryDelay(failures)
     : Number.POSITIVE_INFINITY;
+}
+export function forEachStreamSplat(batches, callback, step) {
+  checkSplatStep(step);
+  let start = 0;
+  for (const [sourceId, batch] of batches) {
+    start = batch.source.forEachSplatFrom(
+      (index, center, scales, quaternion, opacity, color) =>
+        callback(index, center, scales, quaternion, opacity, color, sourceId),
+      step,
+      start,
+    );
+  }
+}
+
+/** Preserve the addition error if a removal listener throws during rollback. */
+export function rollbackStreamSource(scheduler, id) {
+  try {
+    scheduler.removeSource(id);
+  } catch (error) {
+    console.error("Stream source rollback failed", error);
+  }
 }
 export function notifyStreamChange(options) {
   try {

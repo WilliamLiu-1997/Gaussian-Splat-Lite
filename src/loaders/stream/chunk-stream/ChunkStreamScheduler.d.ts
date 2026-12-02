@@ -1,6 +1,11 @@
 import type * as THREE from "three";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
-import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
+import type {
+  StreamSchedulerEvents,
+  StreamSchedulerOptions,
+  StreamSplatCallback,
+  StreamStats,
+} from "../streamOptions.js";
 import type { ChunkStreamSourceOptions } from "./ChunkStreamLoader.js";
 import type { LodBudgetMode } from "./lodTree.js";
 export type ChunkStreamSchedulerOptions = StreamSchedulerOptions & {
@@ -23,7 +28,7 @@ export type ChunkStreamSourceSettings = StreamSourceEffectSettings &
   Required<Pick<ChunkStreamSourceOptions, "transform" | "environment">> &
   Pick<ChunkStreamSourceOptions, "lodBaseDistance" | "lodMultiplier">;
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
-export declare abstract class ChunkStreamScheduler {
+export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher<StreamSchedulerEvents> {
   private readonly format: "sog" | "lcc2";
   readonly group: THREE.Group;
   private readonly uploads;
@@ -86,7 +91,7 @@ export declare abstract class ChunkStreamScheduler {
     id: number,
     settings: Partial<ChunkStreamSourceSettings>,
   ): void;
-  private sourceSetting;
+  private source;
   private get hasLods();
   /** Visible-point budget, including the environment. Reassign to reselect LODs. */
   get splatBudget(): number;
@@ -109,8 +114,16 @@ export declare abstract class ChunkStreamScheduler {
   get lodDistanceShrink(): number;
   set lodDistanceShrink(value: number);
   get stats(): ChunkStreamStats;
+  /** Visit the Splats loaded for display, in each input's own coordinates. */
+  forEachSplat(
+    callback: StreamSplatCallback,
+    options?: { step?: number; sourceId?: number },
+  ): void;
+  /** Number of Splats forEachSplat() visits with step 1. */
+  getNumSplats(sourceId?: number): number;
+  private shownBatches;
   /** Group-local bounds of inputs whose addSource() metadata is ready. */
-  getBoundingBox(): THREE.Box3;
+  getBoundingBox(sourceId?: number): THREE.Box3;
   private initializeSource;
   /** Environment chunks of the inputs that enable theirs. */
   private updateEnvironments;

@@ -115,8 +115,8 @@ export class SplatMesh extends THREE.Object3D {
     this.onLoad = options.onLoad;
     void this.initialized;
   }
-  forEachSplat(callback, step = 1) {
-    this.splats?.forEachSplat(callback, step);
+  forEachSplat(callback, options) {
+    this.splats?.forEachSplat(callback, options);
   }
   get renderModifiersEnabled() {
     return this._renderModifiersEnabled;

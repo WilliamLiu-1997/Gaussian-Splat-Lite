@@ -16,6 +16,7 @@ import {
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_KEYS,
+  checkSplatStep,
   getSplatByteLength,
   getSplatShDegree,
   lowerBound,
@@ -378,9 +379,8 @@ export class Splats {
       );
     }
   }
-  forEachSplat(callback, step = 1) {
-    if (!Number.isSafeInteger(step) || step < 1)
-      throw new RangeError("Expected a positive integer step");
+  forEachSplat(callback, { step = 1 } = {}) {
+    checkSplatStep(step);
     let splat;
     for (let index = 0; index < this.numSplats; index += step) {
       splat = decodeSplat(this.splatArrays, index, splat);

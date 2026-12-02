@@ -47,3 +47,5 @@ export declare function getSplatByteLength(data: {
 }): number;
 
 export declare function lowerBound(values: Uint32Array, value: number): number;
+
+export declare function checkSplatStep(step: number): void;

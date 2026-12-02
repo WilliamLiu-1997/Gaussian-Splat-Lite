@@ -16,9 +16,11 @@ import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
+  forEachStreamSplat,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
+  rollbackStreamSource,
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
@@ -58,8 +60,9 @@ function sourceSettings(source) {
   return settings;
 }
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
-export class ChunkStreamScheduler {
+export class ChunkStreamScheduler extends THREE.EventDispatcher {
   constructor(options, format) {
+    super();
     if (options.sources !== undefined)
       throw new Error(
         "Use addSource() to add streaming inputs after construction",
@@ -145,6 +148,15 @@ export class ChunkStreamScheduler {
     this.sources.set(source.id, source);
     const ready = this.initializeSource(source, options);
     void ready.catch(() => {});
+    try {
+      this.dispatchEvent({ type: "sourceadded", sourceId: source.id });
+    } catch (error) {
+      // A failed listener must not leave an input the caller has no ID for.
+      if (!source.controller.signal.aborted && this.sources.size === 1)
+        this.rejectFirst(error);
+      rollbackStreamSource(this, source.id);
+      throw error;
+    }
     return ready;
   }
   /** Remove only this input, canceling its pending work and releasing its data. */
@@ -189,11 +201,12 @@ export class ChunkStreamScheduler {
     this.retryTimer.update(retryDeadlines(this.wanted));
     void this.requestSelection();
     this.changed();
+    this.dispatchEvent({ type: "sourceremoved", sourceId: id });
     return true;
   }
   /** A source's current settings; IDs are never renumbered or reused. */
   getSourceSettings(id) {
-    const { effects, ...settings } = this.sourceSetting(id);
+    const { effects, ...settings } = this.source(id).settings;
     return {
       ...settings,
       transform: settings.transform.clone(),
@@ -202,16 +215,14 @@ export class ChunkStreamScheduler {
   }
   /** Application-defined JSON from this input's lod-meta.json extras. */
   getSceneExtra(id) {
-    const source = this.sources.get(id);
-    if (!source) throw new Error(`Unknown Streaming source ID ${id}`);
-    return source.metadata?.extra;
+    return this.source(id).metadata?.extra;
   }
   /**
    * Change an input's settings; omitted keys keep their values, and undefined
    * LOD settings follow the scheduler defaults. Loaded data is kept.
    */
   setSourceSettings(id, settings) {
-    const source = this.sourceSetting(id);
+    const source = this.source(id).settings;
     // Only LOD settings use undefined to follow the scheduler's values.
     const { transform = source.transform, environment = source.environment } =
       settings;
@@ -254,10 +265,10 @@ export class ChunkStreamScheduler {
     }
     if (changed || effectChanges) this.changed();
   }
-  sourceSetting(id) {
+  source(id) {
     const source = this.sources.get(id);
     if (!source) throw new Error(`Unknown Streaming source ID ${id}`);
-    return source.settings;
+    return source;
   }
   get hasLods() {
     for (const source of this.sources.values())
@@ -413,11 +424,36 @@ export class ChunkStreamScheduler {
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
+  /** Visit the Splats loaded for display, in each input's own coordinates. */
+  forEachSplat(callback, { step = 1, sourceId } = {}) {
+    forEachStreamSplat(this.shownBatches(sourceId), callback, step);
+  }
+  /** Number of Splats forEachSplat() visits with step 1. */
+  getNumSplats(sourceId) {
+    let count = 0;
+    for (const [, batch] of this.shownBatches(sourceId))
+      count += batch.numSplats;
+    return count;
+  }
+  shownBatches(sourceId) {
+    if (sourceId !== undefined) this.source(sourceId);
+    const batches = [];
+    for (const chunk of this.activeChunks) {
+      if (
+        chunk.batch?.numSplats > 0 &&
+        (sourceId === undefined || chunk.source === sourceId)
+      )
+        batches.push([chunk.source, chunk.batch]);
+    }
+    return batches;
+  }
   /** Group-local bounds of inputs whose addSource() metadata is ready. */
-  getBoundingBox() {
+  getBoundingBox(sourceId) {
     const box = new THREE.Box3();
     const bound = new THREE.Box3();
-    for (const { metadata, settings } of this.sources.values()) {
+    const sources =
+      sourceId === undefined ? this.sources.values() : [this.source(sourceId)];
+    for (const { metadata, settings } of sources) {
       if (!metadata) continue;
       bound.min.fromArray(metadata.bounds);
       bound.max.fromArray(metadata.bounds, 3);
@@ -461,7 +497,7 @@ export class ChunkStreamScheduler {
     } catch (error) {
       const failed = !controller.signal.aborted && !this.disposed;
       if (failed && this.sources.size === 1) this.rejectFirst(error);
-      this.removeSource(id);
+      rollbackStreamSource(this, id);
       if (failed && !this.refinementStopped) this.failed(error, options.url);
       throw error;
     }
@@ -749,7 +785,7 @@ export class ChunkStreamScheduler {
           sceneExtra: this.getSceneExtra(chunk.source),
         });
         batch.matrixAutoUpdate = false;
-        const settings = this.sourceSetting(chunk.source);
+        const settings = this.source(chunk.source).settings;
         settings.effects.applyTo(batch);
         batch.matrix.copy(settings.transform);
         batch.matrixWorldNeedsUpdate = true;
@@ -1075,5 +1111,6 @@ export class ChunkStreamScheduler {
     this.nodeRanges.clear();
     this.view = undefined;
     this.setSelection(EMPTY_SELECTION);
+    this.dispatchEvent({ type: "dispose" });
   }
 }

@@ -1,7 +1,12 @@
 import type * as THREE from "three";
 import type { StreamResolutionSource } from "../StreamCameras.js";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
-import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
+import type {
+  StreamSchedulerEvents,
+  StreamSchedulerOptions,
+  StreamSplatCallback,
+  StreamStats,
+} from "../streamOptions.js";
 import type { RadStreamSourceOptions } from "./RadStreamLoader.js";
 export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
   /** Allowed fractional splat budget overshoot. Default: 0.1; 0 forbids overshoot. */
@@ -27,7 +32,7 @@ export type RadStreamStats = StreamStats & {
   lodTimeMs: number;
 };
 /** Camera-driven RAD tree cuts with crossfades, on-demand pages and cooldown. */
-export declare class RadStreamScheduler {
+export declare class RadStreamScheduler extends THREE.EventDispatcher<StreamSchedulerEvents> {
   private readonly options;
   readonly group: THREE.Group;
   private readonly uploads;
@@ -120,8 +125,16 @@ export declare class RadStreamScheduler {
     renderer: StreamResolutionSource,
   ): boolean;
   get stats(): RadStreamStats;
+  /** Visit the Splats loaded for display, in each input's own coordinates. */
+  forEachSplat(
+    callback: StreamSplatCallback,
+    options?: { step?: number; sourceId?: number },
+  ): void;
+  /** Number of Splats forEachSplat() visits with step 1. */
+  getNumSplats(sourceId?: number): number;
+  private shownBatches;
   /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
-  getBoundingBox(): THREE.Box3;
+  getBoundingBox(sourceId?: number): THREE.Box3;
   private initializeSource;
   /** Check the pools required to keep every input root resident. */
   private checkRootBudget;

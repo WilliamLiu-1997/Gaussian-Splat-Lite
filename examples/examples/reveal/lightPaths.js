@@ -4,76 +4,13 @@ import {
   lightFalloff,
   meetingPoint,
   meetingTime,
-  referenceRadius,
 } from "./revealSettings.js";
 
 const peakLightPower = 0.75;
+const endpointScale = 0.95;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = THREE.MathUtils.smoothstep;
 export const orbCount = 3;
-const sectorCount = 36;
-const fullTurn = 2 * Math.PI;
-
-export function sampleBoundary(meshes, worldToPath, layout) {
-  const { metric, floor, orbitCenter } = layout;
-  const sectors = Array.from({ length: sectorCount }, () => new Map());
-  const total = meshes.reduce(
-    (sum, m) => sum + (m.splats?.getNumSplats() ?? 0),
-    0,
-  );
-  const stride = Math.max(1, Math.ceil(total / 16384));
-  const matrix = new THREE.Matrix4();
-  const offset = new THREE.Vector3();
-  for (const mesh of meshes) {
-    matrix.multiplyMatrices(worldToPath, mesh.matrixWorld);
-    mesh.forEachSplat((_i, center, _scale, _q, opacity) => {
-      if (opacity < 0.08) return;
-      const p = center.clone().applyMatrix4(matrix);
-      if (
-        offset.subVectors(p, meetingPoint).multiply(metric).lengthSq() >
-        referenceRadius ** 2
-      )
-        return;
-      if (p.y < floor.top) {
-        if (
-          p.y < floor.bottom ||
-          Math.max(Math.abs(p.x), Math.abs(p.z)) < floor.footprint
-        )
-          return;
-        p.y = floor.pathHeight;
-      }
-      const dx = p.x - orbitCenter.x;
-      const dz = p.z - orbitCenter.z;
-      const angle = THREE.MathUtils.euclideanModulo(
-        Math.atan2(dz, dx),
-        fullTurn,
-      );
-      const sector =
-        sectors[Math.floor((angle / fullTurn) * sectorCount) % sectorCount];
-      const band = Math.floor(p.y / 0.4);
-      const d2 = dx * dx + dz * dz;
-      if (!sector.has(band) || d2 > sector.get(band).d2)
-        sector.set(band, { p, d2 });
-    }, stride);
-  }
-  const boundary = sectors
-    .filter((s) => s.size)
-    .map((s) => [...s].sort(([a], [b]) => a - b).map(([, point]) => point.p));
-  if (boundary.length >= orbCount) return boundary;
-  // Degenerate or not-yet-resident geometry can still fly around the requested range.
-  return sectors.map((_, i) => {
-    const angle = (fullTurn * i) / sectorCount;
-    return [
-      meetingPoint
-        .clone()
-        .add(
-          V(Math.cos(angle), 0, Math.sin(angle)).multiplyScalar(
-            referenceRadius,
-          ),
-        ),
-    ];
-  });
-}
 
 export function randomRange(initialSeed) {
   let seed = initialSeed;
@@ -85,23 +22,31 @@ export function randomRange(initialSeed) {
   };
 }
 
-export function makeTracks(seed, boundary, layered, layout) {
+export function makeTracks(seed, bounds, layout) {
   const { orbitCenter, minPathHeight } = layout;
   const { min, max } = layout.guide;
   const range = randomRange(seed);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const corners = [
+    V(bounds.min.x, 0, bounds.min.z),
+    V(bounds.max.x, 0, bounds.min.z),
+    V(bounds.max.x, 0, bounds.max.z),
+    V(bounds.min.x, 0, bounds.max.z),
+  ];
   function endpoints(offset) {
-    const spacing = boundary.length / orbCount;
     return Array.from({ length: orbCount }, (_, i) => {
-      const sector =
-        Math.floor(offset + spacing * i + range(0, spacing * 0.55)) %
-        boundary.length;
-      const points = boundary[sector];
-      return points[Math.floor(range(0, points.length))].clone();
+      const position = (offset + ((i + range(0, 0.55)) * 4) / orbCount) % 4;
+      const side = Math.floor(position);
+      const point = corners[side]
+        .clone()
+        .lerp(corners[(side + 1) % 4], position - side);
+      point.y = range(bounds.min.y, bounds.max.y);
+      return point.lerp(center, 1 - endpointScale);
     });
   }
-  const startPhase = range(0, boundary.length);
+  const startPhase = range(0, 4);
   const starts = endpoints(startPhase);
-  const ends = endpoints(startPhase + boundary.length * range(0.3, 0.7));
+  const ends = endpoints(startPhase + range(1.2, 2.8));
   return starts.map((start, i) => {
     const end = ends[i];
     const guide = V(
@@ -122,29 +67,14 @@ export function makeTracks(seed, boundary, layered, layout) {
       p.y = Math.max(minPathHeight, p.y + range(-0.5, 0.75));
       return p;
     }
-    const middle = layered ? guide : meetingPoint;
-    const path = new THREE.CatmullRomCurve3([
+    return new THREE.CatmullRomCurve3([
       start,
       bend(start),
-      middle,
+      guide,
       bend(end),
       end,
     ]);
-    // The middle knot is at parameter .5, but its arc-length fraction depends on the seed.
-    const lengths = path.getLengths();
-    return { path, split: lengths[(lengths.length - 1) / 2] / lengths.at(-1) };
   });
-}
-export function flightProgress(split, phase) {
-  // Blend the two arc-length speeds at the meeting point.
-  const span = phase < 0 ? split : 1 - split;
-  const joinSpeed = 2 * split * (1 - split);
-  return THREE.MathUtils.clamp(
-    split +
-      phase * THREE.MathUtils.lerp(span, joinSpeed, (1 - Math.abs(phase)) ** 2),
-    0,
-    1,
-  );
 }
 
 export function orbOpacity(time) {
@@ -161,25 +91,23 @@ export function lampPower(time, opacity) {
 export function findRevealStart(tracks) {
   const threshold = 0.6;
   const point = new THREE.Vector3();
-  // Use the same strongest-light falloff as the splat shader, on the final approach.
-  let brighter = lampPower(meetingTime, orbOpacity(meetingTime));
+  let previousLight = 0;
   for (let i = 1; i <= 64; i++) {
-    const phase = -i / 64;
-    const time = meetingTime * (1 + phase);
+    const time = (i / 64) * meetingTime;
     const nearestSq = Math.min(
-      ...tracks.map(({ path, split }) =>
+      ...tracks.map((path) =>
         path
-          .getPointAt(flightProgress(split, phase), point)
+          .getPointAt(time / effectSeconds, point)
           .distanceToSquared(meetingPoint),
       ),
     );
     const light =
       lampPower(time, orbOpacity(time)) * Math.exp(-lightFalloff * nearestSq);
-    if (light < threshold) {
-      const fraction = (brighter - threshold) / (brighter - light);
-      return meetingTime * (1 - (i - 1 + fraction) / 64);
+    if (light >= threshold) {
+      const fraction = (threshold - previousLight) / (light - previousLight);
+      return ((i - 1 + fraction) / 64) * meetingTime;
     }
-    brighter = light;
+    previousLight = light;
   }
-  return 0;
+  return meetingTime;
 }

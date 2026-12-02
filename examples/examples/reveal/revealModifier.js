@@ -11,6 +11,7 @@ const pointFeather = 0.68;
 const pointPassExtent = waveExtent + pointDelay + pointFeather;
 const surfaceFeather = 0.4;
 const pointScaleFactor = 0.1;
+const dustLightFalloff = lightFalloff / 1.25 ** 2;
 const particleChromaLimit = 0.25;
 const layeredExtent =
   pointPassExtent + waveExtent + grainDelay + surfaceFeather;
@@ -20,20 +21,27 @@ const rimCenter = pointPassExtent + grainDelay * 0.5 + surfaceFeather * 0.25;
 const rimWidth = 0.065;
 const rimCoreWidth = rimWidth * 0.21;
 
+// Once the trailing edge passes this distance, every Splat inside it is fully revealed.
+export function endWaveProgress(distance, layered) {
+  const extent = layered ? layeredExtent : waveExtent;
+  const trailingEdge = layered
+    ? pointPassExtent + grainDelay + surfaceFeather
+    : 2 * rimWidth;
+  return (distanceCost * distance + trailingEdge) / extent;
+}
+
 const glsl = (layered, metric) => `
   vec3 delta = (center - revealCenter) * inverseScale;
   float distance = ${distanceCost} * length(delta * vec3(${metric.toArray()}));
   float front = waveProgress * ${layered ? layeredExtent : waveExtent} - distance;
   vec3 a = center - lightA, b = center - lightB, c = center - lightC;
   float nearestSq = min(dot(a,a), min(dot(b,b), dot(c,c)));
-  float lamp = lightPower * exp(-${lightFalloff} * nearestSq * inverseScale * inverseScale);
-  vec3 lampColor = lamp * (.18 + .90 * color.rgb);
-  float pass = ${
+  float pass = min(1., ${
     layered
       ? `waveProgress < ${surfaceStart} ? waveProgress * ${1 / surfaceStart}
               : (waveProgress - ${surfaceStart}) * ${1 / (1 - surfaceStart)}`
       : "waveProgress"
-  };
+  });
   float ripple = .22 * sin(dot(delta, vec3(2.4, 1.6, -.9)) + 4. * pass)
                + .10 * sin(dot(delta, vec3(-1.2, 2.1, 3.1)) - 3. * pass);
   float rippleFront = front + ripple * (4. * pass * (1. - pass));
@@ -43,7 +51,15 @@ const glsl = (layered, metric) => `
   uint h = seed;
   h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u;
   float variation = float(h >> 16u) / 65535.;
-  float surface = smoothstep(0., ${surfaceFeather}, rippleFront - ${pointPassExtent} - ${grainDelay} * variation);
+  float surface = smoothstep(0., ${surfaceFeather}, rippleFront - ${pointPassExtent} - ${grainDelay} * variation);`
+      : ""
+  }
+  float falloff = ${layered ? `mix(${dustLightFalloff}, ${lightFalloff}, surface)` : lightFalloff};
+  float lamp = lightPower * exp(-falloff * nearestSq * inverseScale * inverseScale);
+  vec3 lampColor = lamp * (.18 + .90 * color.rgb);
+  ${
+    layered
+      ? `
   vec3 pointColor = color.rgb * (.78 + .55 * variation) + vec3(.10 * variation * variation);
   float grain = float(h & 65535u) / 65535.;
   float lit = smoothstep(0., ${pointFeather}, rippleFront - ${pointDelay} * variation);
@@ -81,7 +97,7 @@ const glsl = (layered, metric) => `
   vec3 revealed = color.rgb;`
   }
   float rim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${layered ? rimCenter : rimWidth}));
-  revealed = mix(revealed, vec3(1.), .87 * rim${layered ? "" : " * smoothstep(0., .02, 1. - waveProgress)"});
+  revealed = mix(revealed, vec3(1.), .87 * rim);
   color.rgb = revealed + lampColor;
 `;
 
@@ -101,23 +117,16 @@ function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
     distanceSq(u.lightA),
     N.min(distanceSq(u.lightB), distanceSq(u.lightC)),
   );
-  const lamp = u.lightPower
-    .mul(
-      nearestSq
-        .mul(u.inverseScale)
-        .mul(u.inverseScale)
-        .mul(-lightFalloff)
-        .exp(),
-    )
-    .toVar();
-  const lampColor = color.rgb.mul(0.9).add(0.18).mul(lamp).toVar();
-  const pass = layered
-    ? N.select(
-        u.waveProgress.lessThan(surfaceStart),
-        u.waveProgress.mul(1 / surfaceStart),
-        u.waveProgress.sub(surfaceStart).mul(1 / (1 - surfaceStart)),
-      ).toVar()
-    : u.waveProgress;
+  const pass = N.min(
+    1,
+    layered
+      ? N.select(
+          u.waveProgress.lessThan(surfaceStart),
+          u.waveProgress.mul(1 / surfaceStart),
+          u.waveProgress.sub(surfaceStart).mul(1 / (1 - surfaceStart)),
+        )
+      : u.waveProgress,
+  ).toVar();
   const ripple = delta
     .dot(N.vec3(2.4, 1.6, -0.9))
     .add(pass.mul(4))
@@ -133,7 +142,9 @@ function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
   const rippleFront = front
     .add(ripple.mul(pass.mul(4).mul(pass.oneMinus())))
     .toVar();
-  let revealed;
+  let variation;
+  let grain;
+  let surface;
   if (layered) {
     const h = N.uint(seed).toVar();
     h.bitXorAssign(h.shiftRight(16));
@@ -141,16 +152,32 @@ function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
     h.bitXorAssign(h.shiftRight(15));
     h.mulAssign(N.uint(0x846ca68b));
     h.bitXorAssign(h.shiftRight(16));
-    const variation = N.float(h.shiftRight(16)).div(65535).toVar();
-    const surface = N.smoothstep(
+    variation = N.float(h.shiftRight(16)).div(65535).toVar();
+    grain = N.float(h.bitAnd(65535)).div(65535);
+    surface = N.smoothstep(
       0,
       surfaceFeather,
       rippleFront.sub(pointPassExtent).sub(variation.mul(grainDelay)),
     ).toVar();
+  }
+  const falloff = layered
+    ? N.mix(dustLightFalloff, lightFalloff, surface)
+    : N.float(lightFalloff);
+  const lamp = u.lightPower
+    .mul(
+      nearestSq
+        .mul(u.inverseScale)
+        .mul(u.inverseScale)
+        .mul(falloff.negate())
+        .exp(),
+    )
+    .toVar();
+  const lampColor = color.rgb.mul(0.9).add(0.18).mul(lamp).toVar();
+  let revealed;
+  if (layered) {
     let pointColor = color.rgb
       .mul(variation.mul(0.55).add(0.78))
       .add(variation.mul(variation).mul(0.1));
-    const grain = N.float(h.bitAnd(65535)).div(65535);
     const lit = N.smoothstep(
       0,
       pointFeather,
@@ -218,12 +245,7 @@ function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
     rimWidth,
     rippleFront.sub(layered ? rimCenter : rimWidth).abs(),
   ).oneMinus();
-  const strength = layered
-    ? rim
-    : rim.mul(N.smoothstep(0, 0.02, u.waveProgress.oneMinus()));
-  color.rgb.assign(
-    N.mix(revealed, N.vec3(1), strength.mul(0.87)).add(lampColor),
-  );
+  color.rgb.assign(N.mix(revealed, N.vec3(1), rim.mul(0.87)).add(lampColor));
 }
 
 export function revealOptions(center, inverseScale, layered, metric) {

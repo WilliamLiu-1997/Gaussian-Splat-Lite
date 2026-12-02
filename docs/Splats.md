@@ -49,10 +49,32 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 | `extra` | Application-defined JSON from the current SOG file, or `undefined` when absent |
 | `sceneExtra` | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent |
 | `forEachCenter(callback)` | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index |
-| `forEachSplat(callback, step?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass a `step` such as `10` to visit every tenth Splat |
+| `forEachSplat(callback, options?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass `{ step: 10 }` to visit every tenth Splat |
 | `dispose()` | Cancel loading and release the data |
 
 Calling `initialize()` again or `dispose()` cancels a load still in progress; its promise rejects with `AbortError`.
+
+## Reading streaming Splats
+
+RAD, SOG, and LCC2 schedulers visit the Splats currently loaded for display, including both levels during a fade. The callback receives the input's `sourceId` after `color`. With `{ step: 10 }`, sampling continues across chunks and inputs. Add `sourceId` to sample just one input.
+
+Centers are in each input's own coordinates. To collect the world position of every tenth Splat in each input, apply its transform and the group's world matrix. Clone each center because the callback reuses it.
+
+```js
+const points = [];
+const toWorld = new THREE.Matrix4();
+streaming.group.updateWorldMatrix(true, false);
+for (const id of streaming.sourceIds) {
+  toWorld.multiplyMatrices(
+    streaming.group.matrixWorld,
+    streaming.getSourceSettings(id).transform,
+  );
+  streaming.forEachSplat(
+    (index, center) => points.push(center.clone().applyMatrix4(toWorld)),
+    { step: 10, sourceId: id },
+  );
+}
+```
 
 ## Indices
 

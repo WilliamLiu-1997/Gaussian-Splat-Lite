@@ -37,6 +37,7 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.08, 120);
 let active;
 let model;
 let reveal;
+let playbackDuration;
 let playing = true;
 let previousTime;
 let disposed = false;
@@ -59,10 +60,14 @@ function resetView() {
 
 function syncPlayback() {
   const elapsed = reveal.progress * reveal.duration;
-  timeline.max = reveal.duration;
+  timeline.max = playbackDuration;
   timeline.value = elapsed;
-  clock.textContent = `${elapsed.toFixed(1)} / ${reveal.duration} s`;
-  const action = playing ? "Pause" : reveal.progress === 1 ? "Replay" : "Play";
+  clock.textContent = `${elapsed.toFixed(1)} / ${playbackDuration.toFixed(1)} s`;
+  const action = playing
+    ? "Pause"
+    : reveal.progress >= playbackDuration / reveal.duration
+      ? "Replay"
+      : "Play";
   if (play.title !== action) {
     play.title = action;
     play.setAttribute("aria-label", action);
@@ -83,6 +88,10 @@ async function createReveal() {
     throw error;
   }
   if (disposed || current !== reveal) return;
+  model.updateWorldMatrix(true, false);
+  const bounds = model.getBoundingBox(true).applyMatrix4(model.matrixWorld);
+  playbackDuration =
+    Math.ceil(current.getDurationForBounds(bounds) * 100) / 100;
   previousTime = performance.now();
   syncPlayback();
   requestRender();
@@ -96,12 +105,15 @@ function drawFrame(time = performance.now()) {
   }
   const delta = Math.max(0, time - previousTime) / 1000;
   previousTime = time;
-  reveal.update(playing ? delta : 0);
   if (playing) {
-    playing = reveal.progress < 1;
-    if (!playing) requestRender();
+    if (reveal.progress * reveal.duration + delta >= playbackDuration) {
+      reveal.progress = playbackDuration / reveal.duration;
+      playing = false;
+      requestRender();
+    }
+    reveal.update(playing ? delta : 0);
     syncPlayback();
-  }
+  } else reveal.update(0);
   active.draw();
   stats.update(time, true);
 }
@@ -149,7 +161,8 @@ function restartMode() {
 }
 mode.addEventListener("change", restartMode);
 play.addEventListener("click", () => {
-  if (reveal.progress === 1) reveal.progress = 0;
+  if (reveal.progress >= playbackDuration / reveal.duration)
+    reveal.progress = 0;
   playing = !playing;
   previousTime = performance.now();
   syncPlayback();

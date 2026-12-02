@@ -12,7 +12,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Added shader modifiers that move, resize, rotate, or recolor Splats while they are drawn. Create a `SplatModifier` with GLSL, WGSL, or TSL code, then add it with `mesh.addMeshModifier()` for one model or `splatRenderer.addRenderModifier()` for every model. Several modifiers can run on the same model, and one modifier can be shared by several models; remove one with `removeMeshModifier()` or `removeRenderModifier()`, all of them with `clearMeshModifiers()` or `clearRenderModifiers()`, and list them with `meshModifiers` or `renderModifiers`. `worldPosition` uniforms stay precise in GIS/ECEF scenes. See [Splat shader modifiers](docs/SplatModifiers.md).
 - Each input of `RadStreamScheduler`, `SogStreamScheduler`, and `Lcc2StreamScheduler` accepts `meshModifiers` and `edits`. They apply to every mesh loaded for that input, also as its detail changes, and `setSourceSettings()` replaces them without reloading. See [Streaming inputs](docs/SplatEdit.md#streaming-inputs).
 - Added `ProceduralSplats` to build a model from your own arrays of centers, scales, colors, rotations, and opacities, or to generate them in a worker. See [ProceduralSplats](docs/ProceduralSplats.md).
-- `forEachSplat(callback, step)` can visit every `step`-th Splat to sample a large model.
+- `forEachSplat(callback, { step })` can visit every `step`-th Splat to sample a large model.
+- `RadStreamScheduler`, `SogStreamScheduler`, and `Lcc2StreamScheduler` can read the Splats they show with `forEachSplat()` and count them with `getNumSplats()`, for the whole scene or one input. `getBoundingBox(sourceId)` gives the box of one input. See [Reading Splats](docs/RadStreamScheduler.md#reading-splats).
+- The streaming schedulers send `sourceadded`, `sourceremoved`, and `dispose` events. A `sourceadded` listener can give a new input modifiers or edits before any of its data shows.
 - Added a Reveal example to the examples gallery, with Bloom and Stardust reveal animations.
 
 ### Changed

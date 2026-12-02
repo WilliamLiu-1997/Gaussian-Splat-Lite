@@ -127,6 +127,11 @@ export declare abstract class IndexedSplats extends Splats {
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
   forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
+  forEachSplatFrom(
+    callback: Parameters<Splats["forEachSplat"]>[0],
+    step: number,
+    start: number,
+  ): number;
   takeData(): SplatResult;
   setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
   dispose(): void;

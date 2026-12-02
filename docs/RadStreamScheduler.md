@@ -163,8 +163,24 @@ Memory grows as detail loads, up to the configured budgets; it is not reserved u
 | `setResolutionFromRenderer(camera, renderer)` | Set a registered camera's size from `renderer.getSize()` |
 | `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
 | `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's placement or effects without reloading, or read its current settings |
-| `getBoundingBox()` | Approximate box around the scene, in the group's coordinates; empty until the first data loads |
+| `getBoundingBox(sourceId?)` | Approximate box around the scene or one input, in the group's coordinates; empty until the first data loads |
+| `forEachSplat(callback, options?)` | Visit the Splats loaded for display as `(index, center, scales, quaternion, opacity, color, sourceId)`. See [Reading Splats](#reading-splats) |
+| `getNumSplats(sourceId?)` | Number of Splats loaded for display, in the whole scene or one input |
 | `dispose()` | Stop loading and release the scene. Pending additions and `firstRenderable` reject with `AbortError` |
+
+### Events
+
+The scheduler is a `THREE.EventDispatcher`. Listen with `addEventListener(type, listener)`:
+
+| Event | Sent when |
+| --- | --- |
+| `sourceadded` | `addSource()` adds an input. It is sent during the call, before the returned promise resolves; `event.sourceId` is the new ID. Call `setSourceSettings()` here to give the input modifiers or edits before any of its data shows. If a listener throws, the input is removed again and `addSource()` throws that error. If this was the only input, a pending `firstRenderable` also rejects with the same error |
+| `sourceremoved` | `removeSource()` removes an input; `event.sourceId` is its ID. Not sent by `dispose()` |
+| `dispose` | `dispose()` has released the scheduler |
+
+### Reading Splats
+
+The callback `index` is the Splat's [index](Splats.md#indices) in its RAD file, so `sourceId` and `index` together identify one Splat. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for sampling and world coordinates.
 
 ### On-demand rendering
 

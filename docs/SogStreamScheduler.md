@@ -175,8 +175,24 @@ Each `addSource(options)` call accepts:
 | `getSceneExtra(id)` | Application-defined JSON from this input's `lod-meta.json.extras`; `undefined` while metadata is pending or if absent. Throws for an unknown or removed ID |
 | `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's placement, detail settings, or effects without reloading, or read its current settings |
 | `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
-| `getBoundingBox()` | Box around the scene in the group's coordinates; includes each input once its `addSource()` promise resolves |
+| `getBoundingBox(sourceId?)` | Box around the scene or one input in the group's coordinates; includes each input once its `addSource()` promise resolves |
+| `forEachSplat(callback, options?)` | Visit the Splats loaded for display as `(index, center, scales, quaternion, opacity, color, sourceId)`. See [Reading Splats](#reading-splats) |
+| `getNumSplats(sourceId?)` | Number of Splats loaded for display, in the whole scene or one input |
 | `dispose()` | Stop loading and release the scene. Pending readiness and addition promises reject with `AbortError` |
+
+### Events
+
+The scheduler is a `THREE.EventDispatcher`. Listen with `addEventListener(type, listener)`:
+
+| Event | Sent when |
+| --- | --- |
+| `sourceadded` | `addSource()` adds an input. It is sent during the call, before the returned promise resolves; `event.sourceId` is the new ID. Call `setSourceSettings()` here to give the input modifiers or edits before any of its data shows. If a listener throws, the input is removed again and `addSource()` throws that error. If this was the only input, a pending `firstRenderable` also rejects with the same error |
+| `sourceremoved` | `removeSource()` removes an input; `event.sourceId` is its ID. Not sent by `dispose()` |
+| `dispose` | `dispose()` has released the scheduler |
+
+### Reading Splats
+
+The callback `index` is the Splat's position in its chunk file, so two chunks of the same input can report the same index. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for sampling and world coordinates.
 
 ### On-demand rendering
 

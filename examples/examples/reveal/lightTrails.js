@@ -2,16 +2,18 @@ import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
 import {
   findRevealStart,
-  flightProgress,
   lampPower,
   makeTracks,
   orbCount,
   orbOpacity,
   randomRange,
-  sampleBoundary,
 } from "./lightPaths.js";
-import { surfaceStart } from "./revealModifier.js";
-import { dualPhaseTime, effectSeconds, meetingTime } from "./revealSettings.js";
+import { endWaveProgress, surfaceStart } from "./revealModifier.js";
+import {
+  dualPhaseTime,
+  effectSeconds,
+  meetingPoint,
+} from "./revealSettings.js";
 import {
   createTrailModifier,
   flareWidths,
@@ -86,7 +88,7 @@ function trailSource(tracks, seed) {
     }
   }
 
-  tracks.forEach(({ path }, track) => {
+  tracks.forEach((path, track) => {
     const points = path.getSpacedPoints(segments);
     for (let i = 0; i < segments; i++) {
       tangent.subVectors(points[i + 1], points[i]);
@@ -126,15 +128,13 @@ function trailSource(tracks, seed) {
 export function createTrails(
   group,
   seed,
-  meshes,
+  pathBounds,
   pathToWorld,
   layered,
   layout,
 ) {
-  const boundary = sampleBoundary(meshes, pathToWorld.clone().invert(), layout);
   const lights = Array.from({ length: orbCount }, () => new THREE.Vector3());
-  const flight = new THREE.Vector3();
-  let tracks = makeTracks(seed, boundary, layered, layout);
+  let tracks = makeTracks(seed, pathBounds, layout);
   let revealStart = layered ? 0 : findRevealStart(tracks);
   const mesh = new SplatMesh({
     splats: trailSource(tracks, seed),
@@ -147,7 +147,7 @@ export function createTrails(
   group.add(mesh);
 
   function setSeed(value) {
-    tracks = makeTracks(value, boundary, layered, layout);
+    tracks = makeTracks(value, pathBounds, layout);
     revealStart = layered ? 0 : findRevealStart(tracks);
     const previous = mesh.splats;
     mesh.splats = trailSource(tracks, value);
@@ -156,32 +156,34 @@ export function createTrails(
   }
   function revealProgress(time) {
     if (layered) {
-      const pass = THREE.MathUtils.clamp(time / dualPhaseTime - 1, 0, 2);
+      const pass = Math.max(time / dualPhaseTime - 1, 0);
       return pass <= 1
         ? pass * surfaceStart
         : THREE.MathUtils.lerp(surfaceStart, 1, pass - 1);
     }
-    return THREE.MathUtils.clamp(
-      (time - revealStart) / (effectSeconds - revealStart),
-      0,
-      1,
+    return Math.max((time - revealStart) / (effectSeconds - revealStart), 0);
+  }
+  function endTimeForBounds(worldBounds) {
+    const box = worldBounds.clone().applyMatrix4(pathToWorld.clone().invert());
+    const far = box.max
+      .sub(meetingPoint)
+      .max(meetingPoint.clone().sub(box.min));
+    const progress = endWaveProgress(
+      far.multiply(layout.metric).length(),
+      layered,
     );
+    const secondsPerUnit = layered
+      ? dualPhaseTime / (1 - surfaceStart)
+      : effectSeconds - revealStart;
+    return effectSeconds + Math.max(0, progress - 1) * secondsPerUnit;
   }
   function update(time) {
     const power = orbOpacity(time);
-    const phase = THREE.MathUtils.clamp(
-      (time - meetingTime) / meetingTime,
-      -1,
-      1,
-    );
-    tracks.forEach(({ path, split }, i) => {
-      const head = layered
-        ? time / effectSeconds
-        : flightProgress(split, phase);
-      flight.setComponent(i, head);
+    const head = time / effectSeconds;
+    tracks.forEach((path, i) => {
       path.getPointAt(head, lights[i]);
     });
-    modifier.setUniform("flight", flight);
+    modifier.setUniform("flight", head);
     modifier.setUniform("power", power);
     modifier.setUniform("pulse", time * 4);
     return lampPower(time, power);
@@ -191,6 +193,7 @@ export function createTrails(
     setSeed,
     update,
     revealProgress,
+    endTimeForBounds,
     mesh,
     dispose: () => mesh.dispose(),
   };

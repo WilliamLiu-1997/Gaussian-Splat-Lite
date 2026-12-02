@@ -141,7 +141,7 @@ export declare class Splats {
       opacity: number,
       color: THREE.Color,
     ) => void,
-    step?: number,
+    options?: { step?: number },
   ): void;
   setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
   private getSplatTextures(): [THREE.DataArrayTexture, THREE.DataArrayTexture];
