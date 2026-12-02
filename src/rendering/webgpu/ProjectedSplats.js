@@ -21,10 +21,7 @@ function buffer(name) {
   return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
 }
 function modifierSlotKey(mesh, renderModifierStack) {
-  return (
-    mesh.meshModifierStack?.items ??
-    (mesh.renderModifiersEnabled ? renderModifierStack : null)
-  );
+  return mesh.meshModifierStack?.items ?? renderModifierStack;
 }
 /**
  * Stores in `jitter` the NDC translation that `jittered` adds to `base`, as
