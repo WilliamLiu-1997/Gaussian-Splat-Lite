@@ -46,6 +46,8 @@ button {
 
 .conversion-preview {
   --site-header-height: 0px;
+  /* Leave room for the converter's 40px fullscreen button outside the iframe. */
+  --camera-mode-right: calc(var(--corner-inset) + 40px + var(--panel-gap));
 }
 
 .conversion-preview .site-header,
@@ -432,7 +434,7 @@ button {
 
 .camera-mode {
   position: fixed;
-  right: var(--corner-inset);
+  right: var(--camera-mode-right);
   bottom: var(--corner-inset);
 }
 
