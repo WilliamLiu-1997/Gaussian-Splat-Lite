@@ -133,13 +133,9 @@ void main() {
     uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
     vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
     vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
-    vec4 rgba = vec4(decodeAccumulatorRgb(splat2), alpha);
     if (all(equal(scales, vec3(0.0)))) {
         return;
     }
-
-    // Match the reference 3DGS rasterizer by clamping SH-evaluated RGB positive.
-    rgba.rgb = max(rgba.rgb, vec3(0.0));
 
     // Decode the shape amount independently from mesh/SDF opacity, which
     // remains in the main splat's alpha.
@@ -285,11 +281,12 @@ void main() {
     #endif
 
     // RGB is constant across the quad, so convert before rasterization.
+    vec3 rgb = max(decodeAccumulatorRgb(splat2), vec3(0.0));
     if (encodeLinear) {
-        rgba.rgb = srgbToLinear(rgba.rgb);
+        rgb = srgbToLinear(rgb);
     }
     // Match the TSL varying layout: half RGB/kernel power, float32 alpha/radius.
-    vec3 rgb = min(rgba.rgb, vec3(65504.0));
+    rgb = min(rgb, vec3(65504.0));
     vSplat = uvec4(
         packHalf2x16(rgb.rg),
         packHalf2x16(vec2(rgb.b, kernelPower)),

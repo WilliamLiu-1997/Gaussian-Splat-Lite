@@ -13,7 +13,7 @@ export declare class ProjectedSplats {
   private readonly renderer;
   private readonly uniforms;
   readonly indirect: IndirectStorageBufferAttribute;
-  /** Common and sorting kernels plus the first mono and stereo slots are ready to draw. */
+  /** Common and sorting kernels and all plain projection slots are ready to draw. */
   readonly ready: Promise<void>;
   error: unknown;
   /**
@@ -29,9 +29,8 @@ export declare class ProjectedSplats {
   private readonly keys;
   private readonly seeds;
   private readonly sorter;
-  private readonly work;
-  private compiledSlots;
-  private readonly projections;
+  private readonly slots;
+  private initialized;
   compileShaderModifier(modifier: SplatModifierProgram): Promise<void>;
   private readonly nodes;
   private kernelWork;
@@ -50,10 +49,9 @@ export declare class ProjectedSplats {
   private projectedInputs;
   private pendingInputs;
   constructor(renderer: WebGPURenderer, uniforms: Uniforms);
-  private createProjection;
+  private createBindings;
   /** Projection uniforms of the precompiled eyes after the first. */
   private ensureEyeUniforms;
-  private getProjection;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
   private resize;

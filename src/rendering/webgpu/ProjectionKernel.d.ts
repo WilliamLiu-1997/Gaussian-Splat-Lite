@@ -1,13 +1,13 @@
 import type { ComputeNode, StorageBufferNode } from "three/webgpu";
+import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { Uniforms } from "../uniforms.js";
 import type { ProjectionCache } from "./ProjectionCache.js";
-import type { SplatWorkBuffer } from "./SplatWorkBuffer.js";
 
 /** Builds a projection graph from bindings owned by ProjectedSplats. */
 export declare function createProjectionKernel({
   uniforms,
   eyeCount,
-  work,
+  modifier,
   keys,
   seeds,
   sortValues,
@@ -16,7 +16,7 @@ export declare function createProjectionKernel({
 }: {
   uniforms: Uniforms;
   eyeCount: number;
-  work: SplatWorkBuffer;
+  modifier?: SplatModifierProgram;
   keys: StorageBufferNode<"uint">;
   seeds: StorageBufferNode<"uint">;
   sortValues: StorageBufferNode<"uint">;

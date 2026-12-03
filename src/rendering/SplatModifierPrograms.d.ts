@@ -13,6 +13,7 @@ export interface SplatModifierProgram {
   readonly items: readonly SplatModifier[];
   readonly key: string;
   readonly cached: boolean;
+  readonly disposed: boolean;
   resource<T extends { dispose(): void }>(name: string, create: () => T): T;
 }
 

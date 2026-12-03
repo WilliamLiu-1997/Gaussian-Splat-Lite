@@ -9,10 +9,9 @@ import { getMeanViewPose, getViews } from "../rendererUtils.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
-import { createProjectionKernel } from "./ProjectionKernel.js";
+import { ProjectionSlots } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
 import { getSplatTextureSize } from "./SplatStorage.js";
-import { SplatWorkBuffer } from "./SplatWorkBuffer.js";
 import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 function buffer(name) {
   return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
@@ -59,11 +58,6 @@ export class ProjectedSplats {
     this.visibleCount = new StorageBufferAttribute(new Uint32Array(1), 1);
     this.keys = buffer("gslProjectionKeys");
     this.seeds = buffer("gslProjectionSeeds");
-    this.work = new SplatWorkBuffer((node) => {
-      void this.kernelWork.then(() => node.dispose());
-    });
-    this.compiledSlots = 0;
-    this.projections = new Map();
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -140,38 +134,30 @@ export class ProjectedSplats {
       .compute(1, [1])
       .setName("Splat visible draw arguments");
     this.ensureEyeUniforms(2);
-    for (const eyes of [1, 2])
-      this.projections.set(eyes, this.createProjection(eyes));
-    this.nodes = [
-      this.resetCount,
-      this.finish,
-      ...this.sorter.nodes,
-      ...this.projections.values(),
-    ];
-    const slots = this.work.slots;
+    this.slots = new ProjectionSlots(
+      () => this.createBindings(),
+      (node) => {
+        void this.kernelWork.then(() => node.dispose());
+      },
+    );
+    this.nodes = [this.resetCount, this.finish, ...this.sorter.nodes];
+    this.initialized = false;
     this.ready = renderer
-      .compileComputeAsync([...this.nodes, slots[0].node])
+      .compileComputeAsync([
+        ...this.nodes,
+        ...this.slots.views.flat().map(({ node }) => node),
+      ])
       .then(() => {
-        this.compiledSlots = 1;
+        this.initialized = true;
       })
       .catch((error) => {
         this.error = error;
       });
-    this.kernelWork = this.ready
-      .then(async () => {
-        if (this.error || this.disposed) return;
-        await renderer.compileComputeAsync(
-          slots.slice(1).map(({ node }) => node),
-        );
-        this.compiledSlots = slots.length;
-      })
-      .catch((error) => {
-        this.error = error;
-      });
+    this.kernelWork = this.ready;
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
 
-  createProjection(eyeCount) {
+  createBindings() {
     const keys = bindBuffer(this.keys);
     const seeds = bindBuffer(this.seeds);
     // Compact slot of each mapped Splat, read by the first sort pass.
@@ -181,16 +167,14 @@ export class ProjectedSplats {
     const counter = N.storage(this.visibleCount, "uint")
       .setName("gslVisibleCount")
       .toAtomic();
-    return createProjectionKernel({
+    return {
       uniforms: this.state,
-      eyeCount,
-      work: this.work,
       keys,
       seeds,
       sortValues,
       counter,
       cache: this.cache,
-    });
+    };
   }
   /** Projection uniforms of the precompiled eyes after the first. */
   ensureEyeUniforms(eyeCount) {
@@ -206,22 +190,14 @@ export class ProjectedSplats {
       });
     }
   }
-  getProjection(eyes) {
-    const base = this.projections.get(eyes);
-    if (!base)
-      throw new RangeError("WebGPU Splat projection supports one or two views");
-    return base;
-  }
-
   compileShaderModifier(modifier) {
-    const { node } = this.work.modifierSlot(modifier);
-    const compile = this.kernelWork.then(() => {
+    const ready = this.kernelWork.then(() => {
       if (this.error) throw this.error;
       if (this.disposed) throw new Error("Splat renderer is disposed");
-      return this.renderer.compileComputeAsync(node);
+      return this.slots.prepareModifier(this.renderer, modifier);
     });
-    this.kernelWork = compile.catch(() => {});
-    return compile;
+    this.kernelWork = ready.catch(() => {});
+    return ready;
   }
 
   /** Compact storage and refresh existing bindings without compiling or stopping draws. */
@@ -245,7 +221,7 @@ export class ProjectedSplats {
     );
     const buffersChanged = resized || seedsResized;
     const refresh = new Set(buffersChanged ? this.nodes : []);
-    this.work.compact(accumulator.mapping, refresh, buffersChanged);
+    this.slots.compact(refresh, buffersChanged, this.renderer.backend);
     if (buffersChanged) this.projectedInputs.length = 0;
     // Preparing a compiled node again only refreshes its uniforms and bind
     // groups. Dispose follows this in the queue.
@@ -341,18 +317,9 @@ export class ProjectedSplats {
     const viewCapacity =
       shrink || this.shrinkViews ? views : Math.max(views, this.viewCapacity);
     this.shrinkViews = false;
-    const needsSeeds = this.uniforms.stochastic.value;
-    if (
-      capacity === this.capacity &&
-      viewCapacity === this.viewCapacity &&
-      needsSeeds === this.work.writeSeeds.value
-    )
+    if (capacity === this.capacity && viewCapacity === this.viewCapacity)
       return false;
     const size = getSplatTextureSize(capacity * viewCapacity, this.limits);
-    this.work.setSize(
-      viewCapacity === 1 ? size : getSplatTextureSize(capacity, this.limits),
-      needsSeeds,
-    );
     this.projectedInputs.length = 0;
     resizeGpuUintBuffer(this.renderer.backend, this.keys.value, capacity);
     this.sorter.resize(capacity, shrink);
@@ -368,7 +335,7 @@ export class ProjectedSplats {
     const multiView = cameras[0] !== camera;
     // WebXR eyes share one generated, culled, compacted and sorted set, like
     // one head; each eye still gets its exact projection.
-    if (this.disposed || !this.compiledSlots) {
+    if (this.disposed || !this.initialized) {
       // Draw nothing only during the initial precompile.
       geometry.setIndirect(null);
       geometry.instanceCount = 0;
@@ -451,11 +418,8 @@ export class ProjectedSplats {
       this.setEye(eye, view, monoProjection, accumulator);
     });
     this.setSortPose(cameras, accumulator);
-    const projection = this.getProjection(cameras.length);
-    this.work.update(this.renderer, accumulator, cameras, this.compiledSlots);
-    projection.count = accumulator.numSplats;
     const pending = [this.resetCount];
-    if (projection.count) pending.push(projection);
+    this.slots.dispatch(this.renderer, accumulator, cameras, pending);
     pending.push(
       this.finish,
       ...this.sorter.prepare(accumulator.numSplats, sortMode),
@@ -510,9 +474,7 @@ export class ProjectedSplats {
     void this.kernelWork.then(() => this.disposeResources());
   }
   disposeResources() {
-    for (const node of this.projections.values()) node.dispose();
-    this.projections.clear();
-    this.work.dispose();
+    this.slots.dispose();
     this.resetCount.dispose();
     this.finish.dispose();
     this.nodes.length = 0;

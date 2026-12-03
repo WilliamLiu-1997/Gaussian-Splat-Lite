@@ -2,7 +2,6 @@ import { SPLAT_TEX_WIDTH, SPLAT_TEX_WIDTH_BITS } from "../../data/defines.js";
 import { EDIT_BLIND } from "../../scene/SplatEdit.js";
 import { BLIND_ACTIVE } from "../../scene/SplatEditBlindField.js";
 import { nodeModifier } from "../SplatModifier.js";
-import { packAccumulator } from "./AccumulatorCodec.js";
 import { createBlindSelection } from "./BlindSelection.js";
 import { decodeQuatSmallestThree32 } from "./quaternion.js";
 import {
@@ -609,9 +608,7 @@ export function createGenerateProgram({
     return sourceIndex;
   };
 
-  return (index) => {
-    const accumulatorA = N.uvec4(0).toVar();
-    const accumulatorB = N.uvec4(0).toVar();
+  return (index, emit) => {
     const stochasticSeed = N.uint(0).toVar();
 
     N.If(index.lessThan(targetCount), () => {
@@ -739,19 +736,18 @@ export function createGenerateProgram({
             rgba.a.assign(rgba.a.clamp(0, 1));
             quaternion.assign(quaternion.normalize());
           }
-          const { first, second } = packAccumulator({
+          emit({
             center,
             lnScales,
             quaternion,
             rgba,
             shapeAmount,
+            stochasticSeed,
           });
-          accumulatorA.assign(first);
-          accumulatorB.assign(second);
         });
       });
     });
 
-    return { accumulatorA, accumulatorB, stochasticSeed };
+    return stochasticSeed;
   };
 }

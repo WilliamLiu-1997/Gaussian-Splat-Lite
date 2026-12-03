@@ -124,8 +124,7 @@ export const encodeRgb = N.Fn(([rgb]) => {
 });
 
 /**
- * Camera-relative 24-byte record shared by the WebGL accumulator and the
- * WebGPU work buffer. `first` holds everything culling reads:
+ * Camera-relative 24-byte WebGL accumulator record. `first` holds everything culling reads:
  *   x, y  20-bit center axes x, y and z, then the low 4 exponent bits
  *   z     smallest-three quaternion
  *   w     alpha (11), shape (10), reserved (1), center exponent

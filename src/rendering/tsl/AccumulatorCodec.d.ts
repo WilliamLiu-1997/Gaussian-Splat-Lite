@@ -1,7 +1,6 @@
 import type { Node } from "three/webgpu";
 /**
- * Camera-relative 24-byte record shared by the WebGL accumulator and the
- * WebGPU work buffer. Only `xy` of `second` is stored.
+ * Camera-relative 24-byte WebGL accumulator record. Only `xy` of `second` is stored.
  */
 export declare function packAccumulator(generated: {
   center: Node<"vec3">;

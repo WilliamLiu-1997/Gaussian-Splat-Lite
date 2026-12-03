@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { NodeMaterial, QuadMesh } from "three/webgpu";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "../../data/defines.js";
+import { packAccumulator } from "../tsl/AccumulatorCodec.js";
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { makeGenerateUniforms } from "../uniforms.js";
@@ -32,8 +33,13 @@ export class WebGLFallbackAccumulatorGenerator {
         .add(pixel.y.mul(SPLAT_TEX_WIDTH))
         .add(pixel.x)
         .sub(targetBase);
-      const { accumulatorA, accumulatorB, stochasticSeed } = generate(index);
-      second.assign(accumulatorB);
+      const accumulatorA = N.uvec4(0).toVar();
+      second.assign(N.uvec4(0));
+      const stochasticSeed = generate(index, (splat) => {
+        const packed = packAccumulator(splat);
+        accumulatorA.assign(packed.first);
+        second.assign(packed.second);
+      });
       if (needsSeeds) seed.assign(stochasticSeed);
       return accumulatorA;
     })();

@@ -84,14 +84,12 @@ const fragmentRadiusSquared = (radius, wide) => {
  *   first.z   major axis (2 x 12), edge fade bits 0-7
  *   first.w   axis exponent (6), axis ratio as a half without its two
  *             high bits (14), alpha (11), edge fade bit 8
- *   second.x  RGB as in the work buffer, then in second.y bits 0-3
+ *   second.x  low 32 packed RGB bits (remaining 4 in second.y bits 0-3)
  *   second.y  kernel power (14) from bit 4, support radius (10) in 1/1023
  *             of the largest for its kernel, edge fade bits 9-12
- * Colors use the work buffer's codes and alpha its 11 bits, so an
- * unmodified Splat keeps them exactly. The support radius rounds up for a
- * Gaussian, whose fade ends it before the quad does, and down for a wide
- * kernel, whose fade is recomputed for it and rounds up: neither grows the
- * drawn kernel. Kernel power keeps its half bits.
+ * The support radius rounds up for a Gaussian, whose fade ends it before the
+ * quad does, and down for a wide kernel, whose fade is recomputed for it and
+ * rounds up. Neither grows the drawn kernel. Kernel power keeps its half bits.
  */
 export function packProjection(
   projection,
