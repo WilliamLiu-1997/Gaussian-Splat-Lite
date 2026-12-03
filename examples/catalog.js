@@ -52,4 +52,12 @@ export const examples = [
     title: "RAD",
     thumbnail: new URL("./examples/rad/thumbnail.webp", import.meta.url).href,
   },
+  {
+    id: "chromatic-trip",
+    title: "Chromatic Trip",
+    thumbnail: new URL(
+      "./examples/chromatic-trip/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
 ];

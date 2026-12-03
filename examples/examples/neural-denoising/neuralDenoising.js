@@ -3,7 +3,7 @@ import { PerspectiveCamera, Scene } from "three";
 import { screenUV, uniform } from "three/tsl";
 import { RenderPipeline } from "three/webgpu";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { flySpeedForBounds } from "../../shared/frameBounds.js";
+import { frameBounds } from "../../shared/frameBounds.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { junkShop as file } from "../shared/models.js";
 
@@ -24,7 +24,7 @@ const stabilize = document.querySelector("#stabilize");
 const msaa = document.querySelector("#msaa");
 
 const scene = new Scene();
-const camera = new PerspectiveCamera(38, 1, 0.08, 120);
+const camera = new PerspectiveCamera(45);
 const split = uniform(0.5);
 let active;
 let model;
@@ -45,10 +45,11 @@ function updateSplit() {
 }
 
 function resetView() {
-  camera.position.set(0.8, 4.3, 13);
-  camera.lookAt(-0.1, 2.3, 0.4);
-  camera.updateMatrixWorld(true);
-  active.controls.setCamera(camera);
+  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
+  frameBounds(bounds, camera, active.controls, {
+    elevation: 20,
+    maxDistance: 10,
+  });
   denoise?.reset();
   requestRender();
 }
@@ -156,10 +157,8 @@ async function start() {
   });
   await model.initialized;
   if (disposed) return;
-  active.controls.flySpeedMultiplier = flySpeedForBounds(
-    model.getBoundingBox(),
-  );
   model.rotation.x = file.rotationX;
+  model.updateMatrixWorld(true);
   scene.add(model);
   resetView();
   await active.splats.update({ scene, camera });

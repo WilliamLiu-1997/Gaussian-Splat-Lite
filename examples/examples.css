@@ -35,7 +35,7 @@
   display: flex;
   min-height: 44px;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 0 6px 0 14px;
   border-bottom: 1px solid var(--viewer-border);
 }
@@ -71,6 +71,31 @@ h1 {
   stroke-width: 1.7;
 }
 
+#example-search {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 9%);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+#example-search:focus {
+  border-color: rgb(255 255 255 / 32%);
+  outline: none;
+}
+
+#example-empty {
+  margin: 12px;
+  color: var(--viewer-muted);
+  font-size: 13px;
+}
+
 #example-list {
   display: grid;
   flex: 1;
@@ -84,7 +109,6 @@ h1 {
 }
 
 #example-list a {
-  display: block;
   overflow: hidden;
   border-radius: 7px;
   background: var(--viewer-raised);
@@ -140,6 +164,7 @@ h1 {
 }
 
 .collapsed h1,
+.collapsed #example-search,
 .collapsed #example-list img + span {
   display: none;
 }

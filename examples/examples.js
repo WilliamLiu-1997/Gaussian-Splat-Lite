@@ -1,6 +1,8 @@
 import { examples } from "./catalog.js";
 
 const list = document.querySelector("#example-list");
+const search = document.querySelector("#example-search");
+const empty = document.querySelector("#example-empty");
 const stage = document.querySelector("#example-stage");
 const toggle = document.querySelector("#sidebar-toggle");
 const compact = window.matchMedia("(max-width: 640px)");
@@ -14,7 +16,21 @@ try {
   // The gallery also works when browser storage is disabled.
 }
 
+function filterExamples() {
+  const query = search.value.trim().toLowerCase();
+  let matches = 0;
+  for (const link of list.children) {
+    link.hidden = !link.title.toLowerCase().includes(query);
+    if (!link.hidden) matches++;
+  }
+  empty.hidden = matches > 0;
+}
+
 function setExpanded(expanded) {
+  if (!expanded && search.value) {
+    search.value = "";
+    filterExamples();
+  }
   document.body.classList.toggle("collapsed", !expanded);
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.title = expanded ? "Collapse sidebar" : "Expand sidebar";
@@ -63,6 +79,7 @@ function showExample() {
   stage.replaceChildren(frame);
 }
 
+search.addEventListener("input", filterExamples);
 toggle.addEventListener("click", () => {
   preferredExpanded = toggle.getAttribute("aria-expanded") === "false";
   setExpanded(preferredExpanded);
