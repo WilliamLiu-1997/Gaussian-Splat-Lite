@@ -50,7 +50,7 @@ uniform usampler2D sdfTexture;
 uniform usampler2D editTexture;
 
 layout(location = 0) out uvec4 target;
-layout(location = 1) out uvec4 target2;
+layout(location = 1) out uvec2 target2;
 #if GSL_STOCHASTIC_SEEDS
 layout(location = 2) out uint targetSeed;
 #endif
@@ -580,10 +580,9 @@ void produceSplat(int index) {
         lnScales,
         quaternion,
         rgba,
-        shapeAmount
+        shapeAmount,
+        renderModifiersEnabled
     );
-    // The packed nonnegative shape amount leaves its sign bit free.
-    if (!renderModifiersEnabled) target.w |= 0x80000000u;
 }
 
 void main() {
@@ -592,9 +591,9 @@ void main() {
         + int(gl_FragCoord.x);
     int index = targetIndex - targetBase;
 
-    // A negative half-float alpha marks an unused record. A live Splat can have zero alpha.
-    target = uvec4(0u, 0u, 0u, 0xbc00u);
-    target2 = uvec4(0u);
+    // An unused record: zero alpha that no renderer modifier can raise.
+    target = uvec4(0u, 0u, 0u, ACCUMULATOR_MODIFIERS_OFF);
+    target2 = uvec2(0u);
     #if GSL_STOCHASTIC_SEEDS
     targetSeed = 0u;
     #endif

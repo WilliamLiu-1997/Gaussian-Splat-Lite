@@ -4,14 +4,8 @@ import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { nodeModifier } from "../SplatModifier.js";
 import { registerStochasticSplatMaterial } from "../StochasticSplatMaterial.js";
 import { ORDERING_TEXTURE_WIDTH } from "../uniforms.js";
-import { createProjectionProgram } from "./ProjectionProgram.js";
-import { decodeQuatSmallestThree32 } from "./quaternion.js";
-import {
-  decodeAlphaShape,
-  decodeCenter,
-  decodeLnScales,
-  decodeRgba,
-} from "./shaderUtils.js";
+import { createProjectionProgram, wideEdgeFade } from "./ProjectionProgram.js";
+import { readAccumulator } from "./readAccumulator.js";
 import {
   N,
   load2D,
@@ -287,33 +281,38 @@ export function createSplatNodeMaterial({
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
       const texCoord = splatTexCoord(splatIndex);
-      const record = loadArray(accumulator.splats, texCoord).toVar();
-      const first = N.uvec4(record.xyz, record.w.bitAnd(N.uint(0x7fffffff)));
-      const second = loadArray(accumulator.splats2, texCoord);
-      let source = { first, second };
-      if (modify) {
-        const alphaShape = decodeAlphaShape(first);
-        source = {
-          valid: alphaShape.x.greaterThanEqual(0),
-          center: decodeCenter(first).toVar(),
-          lnScales: decodeLnScales(second).toVar(),
-          quaternion: decodeQuatSmallestThree32(second.w).toVar(),
-          rgba: decodeRgba(second, alphaShape.x).toVar(),
-          shapeAmount: alphaShape.y,
-        };
-        const enabled = record.w.bitAnd(N.uint(0x80000000)).equal(0);
-        N.If(source.valid.and(enabled), () => {
-          modify(
-            source,
-            useSeed ? loadArray(accumulator.seeds, texCoord).r : N.uint(0),
-          );
-        });
-      }
+      const source = readAccumulator(accumulator, texCoord, modify, useSeed);
       const projected = project(source);
       N.If(projected.valid, () => {
         const ndcOffset = projected.axis1
           .mul(N.positionGeometry.x)
-          .add(projected.axis2.mul(N.positionGeometry.y));
+          .add(projected.axis2.mul(N.positionGeometry.y))
+          .toVar();
+        const radius = projected.supportRadius.toVar();
+        const radiusSquared = radius.mul(radius).toVar();
+        N.If(projected.kernelPower.notEqual(0), () => {
+          // Leave room below the original radius for the half-float fade.
+          const high = N.floatBitsToUint(radiusSquared.mul(0.996))
+            .bitAnd(N.uint(0xffff0000))
+            .toVar();
+          const fade = wideEdgeFade(
+            projected.rgba.a,
+            projected.kernelPower,
+            N.uintBitsToFloat(high),
+            fragmentParams.z,
+          );
+          radiusSquared.assign(
+            N.uintBitsToFloat(high.bitOr(N.packHalf2x16(N.vec2(fade, 0)))),
+          );
+          radius.assign(radiusSquared.sqrt());
+          ndcOffset.mulAssign(
+            N.select(
+              projected.supportRadius.greaterThan(0),
+              radius.div(projected.supportRadius),
+              0,
+            ),
+          );
+        });
         const ndcCenter = projected.clipCenter.xyz.div(projected.clipCenter.w);
         assignVertexData({
           clipPosition: N.vec4(
@@ -321,12 +320,12 @@ export function createSplatNodeMaterial({
             projected.clipCenter.zw,
           ),
           rgba: projected.rgba,
-          splatUv: N.positionGeometry.xy.mul(projected.supportRadius),
+          splatUv: N.positionGeometry.xy.mul(radius),
           // Fetch stable coverage seeds only after all projection cutoffs.
           stochasticSeed: accumulator.seeds
             ? loadArray(accumulator.seeds, texCoord).r
             : undefined,
-          supportRadiusSquared: projected.supportRadiusSquared,
+          supportRadiusSquared: radiusSquared,
           kernelPower: projected.kernelPower,
           viewportOrigin: view.viewportOrigin,
         });

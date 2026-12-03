@@ -1,31 +1,17 @@
-import type * as THREE from "three";
-import type { Node, StorageArrayTexture } from "three/webgpu";
+import type { Node } from "three/webgpu";
 import type { SplatProjection } from "../tsl/ProjectionProgram.js";
 import type { ProjectedVertexData } from "../tsl/SplatMaterial.js";
-type TextureLimits = {
-  maxTextureDimension2D: number;
-  maxTextureArrayLayers: number;
-};
-export declare function getProjectionCacheSize(
-  count: number,
-  limits: TextureLimits,
-): {
-  width: number;
-  height: number;
-  depth: number;
-};
-/** Native projected records: compact layout, paired codec and texture ownership. */
-export declare class ProjectionCache {
-  readonly textures: StorageArrayTexture[];
-  readonly size: THREE.Vector4;
-  private readonly dimensions;
-  resize(size: ReturnType<typeof getProjectionCacheSize>): void;
+import { SplatStorage } from "./SplatStorage.js";
+/** Screen-space records, 24 bytes per slot and eye. */
+export declare class ProjectionCache extends SplatStorage {
   write(
     index: Node<"uint">,
     projection: SplatProjection,
     ndc: Node<"vec2">,
     pixelScale: Node<"vec2">,
     centerRange: Node<"float">,
+    minAlpha: Node<"float">,
+    maxStdDev: Node<"float">,
   ): void;
   /**
    * A shared WebXR slot another eye draws: a transparent record whose
@@ -40,7 +26,6 @@ export declare class ProjectionCache {
     jitter: Node<"vec2">,
     /** Projection of the drawn eye. */
     projectionMatrix: Node<"mat4">,
+    maxStdDev: Node<"float">,
   ): Omit<ProjectedVertexData, "viewportOrigin">;
-  dispose(): void;
 }
-export {};

@@ -9,19 +9,13 @@ export type ProjectionView = {
   far: Node<"float">;
   renderSize: Node<"vec2">;
 };
-type ProjectionInput =
-  | {
-      first: Node<"uvec4">;
-      second: Node<"uvec4">;
-    }
-  | {
-      valid: Node<"bool">;
-      center: Node<"vec3">;
-      lnScales: Node<"vec3">;
-      quaternion: Node<"vec4">;
-      rgba: Node<"vec4">;
-      shapeAmount: Node<"float">;
-    };
+export type ProjectionInput = {
+  center: Node<"vec3">;
+  lnScales: Node<"vec3">;
+  quaternion: Node<"vec4">;
+  rgb: Node<"vec3">;
+  alphaShape: Node<"vec2">;
+};
 export type SplatProjection = {
   valid: Node<"bool">;
   clipCenter: Node<"vec4">;
@@ -32,21 +26,25 @@ export type SplatProjection = {
   /** Source color space; the draw stage applies encodeLinear. */
   rgba: Node<"vec4">;
   supportRadius: Node<"float">;
-  /** A wide kernel's low 16 bits hold its edge fade as a half. */
-  supportRadiusSquared: Node<"float">;
   kernelPower: Node<"float">;
 };
-/** View and clip position of a center, and whether the frustum keeps it. */
-export type ProjectedCenter = {
-  viewCenter: Node<"vec3">;
-  clipCenter: Node<"vec4">;
-  visible: Node<"bool">;
-};
+/**
+ * How much further a wide kernel's support reaches per unit of kernel shape
+ * above one; kernel shapes span one to five.
+ */
+export declare const WIDE_SUPPORT_GROWTH = 0.7;
+/**
+ * The fade a wide kernel subtracts so that, rescaled about its peak, it
+ * reaches minAlpha at the given squared radius.
+ */
+export declare const wideEdgeFade: (
+  alpha: Node<"float">,
+  power: Node<"float">,
+  radiusSquared: Node<"float">,
+  minimumAlpha: Node<"float">,
+) => Node<"float">;
 /** Shared projection for vertex and compute paths. Call inside a TSL Fn. */
 export declare function createProjectionProgram(
   uniforms: Uniforms,
   view: ProjectionView,
-): ((source: ProjectionInput, includeColor?: boolean) => SplatProjection) & {
-  projectCenter: (center: Node<"vec3">) => ProjectedCenter;
-};
-export {};
+): (source: ProjectionInput) => SplatProjection;

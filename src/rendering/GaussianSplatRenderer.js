@@ -207,8 +207,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         throw new Error(
           "The render splat modifier needs WGSL or TSL for native WebGPU",
         );
-      backend.projection.clearModifierSlots();
-      backend.projection.renderModifierStack = next;
+      backend.projection.setRenderModifier(next);
     } else {
       const sorted = backend.createMaterial(false, next);
       const stochastic = backend.createMaterial(true, next);

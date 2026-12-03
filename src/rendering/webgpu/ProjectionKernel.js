@@ -1,7 +1,12 @@
 import { nodeModifier } from "../SplatModifier.js";
-import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { createProjectionProgram } from "../tsl/ProjectionProgram.js";
-import { N, uniformBinding } from "../tsl/shaderUtils.js";
+import { readAccumulator } from "../tsl/readAccumulator.js";
+import {
+  N,
+  loadArray,
+  uintTexture,
+  uniformBinding,
+} from "../tsl/shaderUtils.js";
 import { INVALID_SORT_KEY, RADIX_SORT_MODE_IDS } from "./RadixSort.js";
 
 const WORKGROUP_SIZE = 256;
@@ -10,7 +15,7 @@ const WORKGROUP_SIZE = 256;
 export function createProjectionKernel({
   uniforms,
   eyeCount,
-  meshModifierStack,
+  work,
   renderModifierStack,
   keys,
   seeds,
@@ -19,11 +24,11 @@ export function createProjectionKernel({
   cache,
 }) {
   const u = (name, type) => uniformBinding(uniforms, name, type);
-  const generate = createGenerateProgram({
-    uniforms,
-    modifier: meshModifierStack,
-    language: "wgsl",
-  });
+  const textures = {
+    splats: uintTexture(work.textures[0]),
+    splats2: uintTexture(work.textures[1]),
+    seeds: uintTexture(work.seeds),
+  };
   const modify = nodeModifier(renderModifierStack, "Render", "wgsl", uniforms);
   const focalAdjustment = u("focalAdjustment", "float");
   // Eye 0 reads the unsuffixed uniforms; later eyes append their index.
@@ -51,33 +56,19 @@ export function createProjectionKernel({
   const sortMode = u("sortMode", "uint");
   const front = sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.front));
   const centerRange = u("clipXY", "float").abs().max(1).mul(1.000001);
+  const minAlpha = u("minAlpha", "float");
+  const maxStdDev = u("maxStdDev", "float");
   return N.Fn(() => {
-    const index = N.uint(N.instanceIndex);
-    // Sorted draws key each Splat at its mapping index, not its atomic slot.
-    // The first radix pass compacts keys in mapping order, so equal keys
-    // keep source order every frame.
-    const mappingIndex = u("targetBase", "uint").add(index).toVar();
-    // Without modifiers, cull each center before decoding the rest of the Splat.
-    // Each eye projects the center again afterwards: keeping this result
-    // across the edits makes them slower.
-    const generated = generate.prepare(
-      index,
-      (center) =>
-        eyes
-          .map(({ project }) => project.projectCenter(center).visible)
-          .reduce((any, visible) => any.or(visible)),
-      !!modify,
+    const mappingIndex = N.uint(N.instanceIndex);
+    const coord = work.coord(mappingIndex);
+    const source = readAccumulator(
+      textures,
+      coord,
+      modify,
+      renderModifierStack?.useSeed,
     );
-    if (modify) {
-      N.If(generated.valid.and(u("renderModifiersEnabled", "bool")), () => {
-        modify(
-          generated,
-          renderModifierStack.useSeed ? generated.stochasticSeed : N.uint(0),
-        );
-      });
-    }
     const projected = eyes.map(({ project }) => {
-      const projection = project(generated, false);
+      const projection = project(source);
       const extent = projection.axis1.abs().add(projection.axis2.abs());
       const ndc = projection.clipCenter.xy.div(projection.clipCenter.w);
       // Reject only quads wholly outside the viewport; clipXY and every
@@ -90,19 +81,19 @@ export function createProjectionKernel({
       .slice(1)
       .reduce((any, eye) => any.or(eye.visible), projected[0].visible);
     N.If(visible, () => {
-      const rgb = generated.resolveRgb().toVar();
       // Compact survivors and their stable seeds into the same slots.
       const slot = N.atomicAdd(counter.element(0), N.uint(1)).toVar();
       projected.forEach(({ projection, ndc, visible: eyeVisible }, eye) => {
         const cacheIndex = viewStride.mul(eye).add(slot);
         const write = () => {
-          projection.rgba.rgb.assign(rgb);
           cache.write(
             cacheIndex,
             projection,
             ndc,
             eyes[eye].pixelScale,
             centerRange,
+            minAlpha,
+            maxStdDev,
           );
         };
         if (eyeCount > 1) {
@@ -114,11 +105,11 @@ export function createProjectionKernel({
         }
       });
       N.If(front, () => {
-        seeds.element(slot).assign(generated.stochasticSeed);
+        seeds.element(slot).assign(loadArray(textures.seeds, coord).r);
       });
       // Sorted blending orders back to front by depth or distance;
       // stochastic ordering uses front-to-back depth.
-      const center = generated.center.add(sortOffset);
+      const center = source.center.add(sortOffset);
       const metric = N.float().toVar();
       N.If(radial, () => {
         metric.assign(center.length());
@@ -161,7 +152,7 @@ export function createProjectionKernel({
     .compute(1, [WORKGROUP_SIZE])
     .setName(
       eyeCount > 1
-        ? `Splat generate project compact ${eyeCount} eyes`
-        : "Splat generate project compact",
+        ? `Splat project compact ${eyeCount} eyes`
+        : "Splat project compact",
     );
 }

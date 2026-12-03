@@ -1,48 +1,184 @@
+import { decodeAccumulatorRgb, encodeRgb } from "./AccumulatorCodec.js";
+import { WIDE_SUPPORT_GROWTH, wideEdgeFade } from "./ProjectionProgram.js";
 import { N } from "./shaderUtils.js";
 
-/** Shared 32-byte record: geometry followed by ready-to-draw fragment data. */
-export function packProjection(projection, ndc, pixelScale, centerRange) {
-  // The axes are orthogonal before the per-component viewport division.
-  const axis1 = projection.axis1.mul(pixelScale).toVar();
-  const axis2 = projection.axis2.mul(pixelScale).toVar();
-  const largest = axis1.abs().max(axis2.abs());
-  // Scale only unusually large axes, per splat, to avoid overflowing half
-  // without reducing the precision of unrelated splats.
-  const exponent = N.int(
-    N.floatBitsToUint(largest.x.max(largest.y)).shiftRight(23),
-  );
-  const scaleCode = N.uint(exponent.sub(141).max(0).add(7).div(8)).toVar();
-  // Construct the reciprocal power of two without division.
-  const invAxisScale = N.uintBitsToFloat(
-    N.uint(127).sub(scaleCode.mul(8)).shiftLeft(23),
+// Support radii are multiples of 1/1023 of the largest the projection gives.
+const RADIUS_STEPS = 1023;
+const ALPHA_STEPS = 2047;
+// Half 1.0: kernel powers are zero or at least one.
+const HALF_ONE = 0x3c00;
+
+/**
+ * Both axis components as 12-bit sign-magnitude integers in bits 0-23 and
+ * their shared 6-bit exponent in bits 24-29: the larger component keeps the
+ * 11 significant bits of a half, the smaller one shares its step.
+ */
+const encodeAxis = N.Fn(([axis]) => {
+  const magnitude = axis.abs().toVar();
+  const largest = magnitude.x.max(magnitude.y);
+  // Values are integers times 2^(exponent - 34).
+  const exponent = N.uint(
+    N.int(N.floatBitsToUint(largest).shiftRight(23)).sub(103).clamp(0, 63),
   ).toVar();
-  const packedAxis = N.packHalf2x16(axis1.mul(invAxisScale)).toVar();
-  // Cache the ratio of the existing half-precision lengths once per splat.
-  const minorLength = N.unpackHalf2x16(
-    N.packHalf2x16(N.vec2(axis2.mul(invAxisScale).length(), 0)),
-  ).x;
-  const axisRatio = minorLength
-    .div(N.unpackHalf2x16(packedAxis).length().max(1e-20))
-    .min(65504); // Keep degenerate axes finite when packing to half.
-  // A power-of-two float has no mantissa bits. Its high half shares one
-  // word with the half-precision axis ratio, without scattering sign bits.
-  const ratioScale = N.packHalf2x16(N.vec2(axisRatio, 0)).bitOr(
-    scaleCode.mul(8).add(127).shiftLeft(23),
+  const scale = N.uintBitsToFloat(
+    N.uint(161).sub(exponent).shiftLeft(23),
+  ).toVar();
+  // Rounding can carry the larger component into the next exponent.
+  N.If(
+    largest
+      .mul(scale)
+      .add(0.5)
+      .greaterThanEqual(2048)
+      .and(exponent.lessThan(N.uint(63))),
+    () => {
+      exponent.addAssign(N.uint(1));
+      scale.mulAssign(0.5);
+    },
   );
+  const steps = N.uvec2(magnitude.mul(scale).add(0.5).min(2047)).bitOr(
+    N.floatBitsToUint(axis).shiftRight(N.uvec2(31)).shiftLeft(N.uvec2(11)),
+  );
+  return steps.x.bitOr(steps.y.shiftLeft(12)).bitOr(exponent.shiftLeft(24));
+}).setLayout({
+  name: "gslEncodeProjectedAxis",
+  type: "uint",
+  inputs: [{ name: "axis", type: "vec2" }],
+});
+
+const decodeAxis = (word, exponent) => {
+  const codes = N.uvec2(word, word.shiftRight(12)).bitAnd(0xfff).toVar();
+  const scale = N.uintBitsToFloat(exponent.add(N.uint(93)).shiftLeft(23));
+  return N.vec2(codes.bitAnd(0x7ff))
+    .mul(scale)
+    .mul(
+      N.vec2(codes.shiftRight(N.uvec2(11)))
+        .mul(-2)
+        .add(1),
+    );
+};
+
+const decodeAlpha = (code) => N.float(code).mul(1 / ALPHA_STEPS);
+/** The largest support radius, in standard deviations, of either kernel. */
+const radiusRange = (maxStdDev, wide) =>
+  N.select(wide, maxStdDev.add(4 * WIDE_SUPPORT_GROWTH), maxStdDev);
+// Counted down from the top, so that the top code is the range exactly: a
+// Gaussian that maxStdDev ends keeps its exact support.
+const decodeRadius = (code, range) =>
+  range.sub(
+    N.float(N.uint(RADIUS_STEPS).sub(code)).mul(range.mul(1 / RADIUS_STEPS)),
+  );
+
+/**
+ * The squared radius the fragment stage discards beyond. A wide kernel keeps
+ * only its high half: the low half carries its edge fade.
+ */
+const fragmentRadiusSquared = (radius, wide) => {
+  const bits = N.floatBitsToUint(radius.mul(radius));
+  return N.select(wide, bits.bitAnd(N.uint(0xffff0000)), bits);
+};
+
+/**
+ * Shared 24-byte record, geometry and the fragment data it is drawn with:
+ *   first.x   NDC center, snorm 2 x 16
+ *   first.y   view depth, float32
+ *   first.z   major axis (2 x 12), edge fade bits 0-7
+ *   first.w   axis exponent (6), axis ratio as a half without its two
+ *             high bits (14), alpha (11), edge fade bit 8
+ *   second.x  RGB as in the work buffer, then in second.y bits 0-3
+ *   second.y  kernel power (14) from bit 4, support radius (10) in 1/1023
+ *             of the largest for its kernel, edge fade bits 9-12
+ * Colors use the work buffer's codes and alpha its 11 bits, so an
+ * unmodified Splat keeps them exactly. The support radius rounds up for a
+ * Gaussian, whose fade ends it before the quad does, and down for a wide
+ * kernel, whose fade is recomputed for it and rounds up: neither grows the
+ * drawn kernel. Kernel power keeps its half bits.
+ */
+export function packProjection(
+  projection,
+  ndc,
+  pixelScale,
+  centerRange,
+  minAlpha,
+  maxStdDev,
+) {
+  const kernelPower = N.packHalf2x16(N.vec2(projection.kernelPower, 0))
+    .bitAnd(0xffff)
+    .toVar();
+  const wide = kernelPower.notEqual(N.uint(0));
+  const kernelPowerCode = N.select(
+    wide,
+    kernelPower.max(N.uint(HALF_ONE)).sub(N.uint(HALF_ONE - 1)),
+    N.uint(0),
+  );
+  const radius = projection.supportRadius;
+  const range = radiusRange(maxStdDev, wide).toVar();
+  const radiusSteps = radius.div(range).mul(RADIUS_STEPS);
+  const radiusCode = N.uint(
+    N.select(wide, radiusSteps.floor(), radiusSteps.ceil()).clamp(
+      0,
+      RADIUS_STEPS,
+    ),
+  ).toVar();
+  const quantizedRadius = decodeRadius(radiusCode, range).toVar();
+  // The axes already span the support radius: keep them in step with it.
+  const axisScale = N.select(
+    radius.greaterThan(0),
+    quantizedRadius.div(radius),
+    0,
+  ).toVar();
+  // The axes are orthogonal before the per-component viewport division.
+  const axis = encodeAxis(projection.axis1.mul(pixelScale).mul(axisScale));
+  const majorLength = decodeAxis(axis, axis.shiftRight(24)).length();
+  const minorLength = projection.axis2.mul(pixelScale).mul(axisScale).length();
+  // The ratio stays below 2, where a half's sign and top exponent bit are 0.
+  const axisRatio = N.packHalf2x16(
+    N.vec2(minorLength.div(majorLength.max(1e-30)).min(1.99), 0),
+  );
+  // Keep every visible Splat above the cutoff after rounding.
+  const alpha = N.uint(
+    projection.rgba.a
+      .mul(ALPHA_STEPS)
+      .add(0.5)
+      .max(minAlpha.mul(ALPHA_STEPS).ceil())
+      .min(ALPHA_STEPS),
+  ).toVar();
+  const edgeFade = N.uint(0).toVar();
+  N.If(wide, () => {
+    // The fade the drawn kernel needs at the drawn radius.
+    const fade = wideEdgeFade(
+      decodeAlpha(alpha),
+      N.unpackHalf2x16(kernelPower).x,
+      N.uintBitsToFloat(fragmentRadiusSquared(quantizedRadius, N.bool(true))),
+      minAlpha,
+    )
+      .min(65504)
+      .toVar();
+    // Round up to 8 mantissa bits.
+    const half = N.packHalf2x16(N.vec2(fade, 0)).toVar();
+    N.If(N.unpackHalf2x16(half).x.lessThan(fade), () => {
+      half.addAssign(N.uint(1));
+    });
+    edgeFade.assign(half.add(N.uint(3)).shiftRight(2).min(N.uint(0x1eff)));
+  });
+  const rgb = encodeRgb(projection.rgba.rgb).toVar();
   const first = N.uvec4(
     N.packSnorm2x16(ndc.div(centerRange)),
     N.floatBitsToUint(projection.viewDepth),
-    packedAxis,
-    ratioScale,
+    axis.bitAnd(N.uint(0xffffff)).bitOr(edgeFade.shiftLeft(24)),
+    axis
+      .shiftRight(24)
+      .bitOr(axisRatio.shiftLeft(6))
+      .bitOr(alpha.shiftLeft(20))
+      .bitOr(edgeFade.shiftRight(8).shiftLeft(31)),
   );
-  // The fragment shader already consumes half RGB/kernel power. Pack them
-  // once per projected splat instead of unpacking/repacking at every vertex.
-  const rgb = projection.rgba.rgb.min(65504);
   const second = N.uvec4(
-    N.packHalf2x16(rgb.rg),
-    N.packHalf2x16(N.vec2(rgb.b, projection.kernelPower)),
-    N.floatBitsToUint(projection.rgba.a),
-    N.floatBitsToUint(projection.supportRadiusSquared),
+    rgb.x,
+    rgb.y
+      .bitOr(kernelPowerCode.shiftLeft(4))
+      .bitOr(radiusCode.shiftLeft(18))
+      .bitOr(edgeFade.shiftRight(9).shiftLeft(28)),
+    0,
+    0,
   );
   return { first, second };
 }
@@ -55,6 +191,7 @@ export function unpackProjection(
   centerRange,
   jitter,
   matrix,
+  maxStdDev,
 ) {
   const ndc = N.unpackSnorm2x16(first.x).mul(centerRange).add(jitter);
   const viewZ = N.uintBitsToFloat(first.y).negate();
@@ -83,20 +220,42 @@ export function unpackProjection(
       clipZ.addAssign(col0.z.mul(xy.x).add(col1.z.mul(xy.y)));
     },
   );
-  const axisScale = N.uintBitsToFloat(first.w.bitAnd(N.uint(0xffff0000)));
-  const axis1 = N.unpackHalf2x16(first.z).toVar();
-  const ratio = N.unpackHalf2x16(first.w.bitAnd(N.uint(0x7fff))).x;
+  const axis1 = decodeAxis(first.z, first.w.bitAnd(63)).toVar();
+  const ratio = N.unpackHalf2x16(first.w.shiftRight(6).bitAnd(0x3fff)).x;
   const axis2 = N.vec2(axis1.y, axis1.x.negate()).mul(ratio);
   const offset = axis1
     .mul(N.positionGeometry.x)
     .add(axis2.mul(N.positionGeometry.y))
-    .mul(axisScale.div(pixelScale));
-  // The squared radius passes to the fragment stage bit for bit: a wide
-  // kernel's low half carries its edge fade.
-  const supportRadiusSquared = N.uintBitsToFloat(second.w);
+    .div(pixelScale);
+  const kernelPowerCode = second.y.shiftRight(4).bitAnd(0x3fff).toVar();
+  const wide = kernelPowerCode.notEqual(N.uint(0)).toVar();
+  const radius = decodeRadius(
+    second.y.shiftRight(18).bitAnd(0x3ff),
+    radiusRange(maxStdDev, wide),
+  ).toVar();
+  const edgeFade = first.z
+    .shiftRight(24)
+    .bitOr(first.w.shiftRight(31).shiftLeft(8))
+    .bitOr(second.y.shiftRight(28).shiftLeft(9))
+    .shiftLeft(2);
+  const rgb = decodeAccumulatorRgb(second).toVar();
+  // The fragment varying: half RGB and kernel power, float32 alpha and
+  // squared radius, a wide kernel's fade in the radius's low half.
+  const packedSplat = N.uvec4(
+    N.packHalf2x16(rgb.xy),
+    N.packHalf2x16(N.vec2(rgb.z, 0)).bitOr(
+      N.select(
+        wide,
+        kernelPowerCode.add(N.uint(HALF_ONE - 1)),
+        N.uint(0),
+      ).shiftLeft(16),
+    ),
+    N.floatBitsToUint(decodeAlpha(first.w.shiftRight(20).bitAnd(0x7ff))),
+    fragmentRadiusSquared(radius, wide).bitOr(edgeFade),
+  );
   return {
     clipPosition: N.vec4(ndc.add(offset).mul(clipW), clipZ, clipW),
-    packedSplat: second,
-    splatUv: N.positionGeometry.xy.mul(supportRadiusSquared.sqrt()),
+    packedSplat,
+    splatUv: N.positionGeometry.xy.mul(radius),
   };
 }

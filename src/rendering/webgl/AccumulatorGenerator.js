@@ -25,7 +25,9 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
     type: THREE.UnsignedIntType,
   });
   target.scissorTest = true;
+  // The 24-byte record: see encodeMeshSplat() in splatDefines.glsl.
   const second = target.texture.clone();
+  second.format = THREE.RGIntegerFormat;
   target.textures = [target.texture, second];
   if (needsSeeds) {
     const seeds = target.texture.clone();

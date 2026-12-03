@@ -29,11 +29,12 @@ export declare class ProjectedSplats {
   private readonly keys;
   private readonly seeds;
   private readonly sorter;
-  private readonly slotSets;
-  private readonly modifierSlots;
-  renderModifierStack: SplatModifierStack | null;
-  private releaseModifierSlot;
-  clearModifierSlots(keep?: ReadonlySet<unknown>): void;
+  private readonly work;
+  private compiledSlots;
+  private readonly projections;
+  private readonly modifierProjections;
+  private renderModifierStack;
+  setRenderModifier(stack: SplatModifierStack | null): void;
   private readonly nodes;
   private kernelWork;
   private shrinkViews;
@@ -51,14 +52,10 @@ export declare class ProjectedSplats {
   private projectedInputs;
   private pendingInputs;
   constructor(renderer: WebGPURenderer, uniforms: Uniforms);
-  private createSlot;
+  private createProjection;
   /** Projection uniforms of the precompiled eyes after the first. */
   private ensureEyeUniforms;
-  private createSlotSet;
-  /** Warm the remaining slots at startup, yielding between each compilation. */
-  private compileSlots;
-  /** The selected, precompiled mode for mono or WebXR stereo. */
-  private getSlots;
+  private getProjection;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
   private resize;
@@ -73,11 +70,6 @@ export declare class ProjectedSplats {
   private setEye;
   /** Sort from the views' mean pose: the camera, or the WebXR head. */
   private setSortPose;
-  /**
-   * Generates, projects, compacts and sorts the meshes any view draws. Sorted
-   * modes also visit hidden meshes, which only mark their keys absent.
-   */
-  private dispatch;
   dispose(): void;
   private disposeResources;
 }

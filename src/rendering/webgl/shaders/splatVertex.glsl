@@ -94,23 +94,21 @@ void main() {
 
     ivec3 texCoord = splatTexCoord(int(splatIndex));
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
-    #ifdef GSL_MODIFIER
-    bool renderModifiersEnabled = (splat1.w & 0x80000000u) == 0u;
-    #endif
-    splat1.w &= 0x7fffffffu;
-    vec2 alphaShapeAmount = decodeSplatAlphaShapeAmount(splat1);
+    vec2 alphaShapeAmount = decodeAccumulatorAlphaShape(splat1);
     float alpha = alphaShapeAmount.x;
     #ifdef GSL_MODIFIER
-    if (alpha < 0.0) return;
+    // A modifier can raise the alpha of the Splats it runs on.
+    bool renderModifiersEnabled = (splat1.w & ACCUMULATOR_MODIFIERS_OFF) == 0u;
+    if (!renderModifiersEnabled && (alpha <= 0.0 || alpha < minAlpha)) return;
     #else
     if (alpha <= 0.0 || alpha < minAlpha) return;
     #endif
-    vec3 center = decodeSplatCenter(splat1);
+    vec3 center = decodeAccumulatorCenter(splat1);
     #ifdef GSL_MODIFIER
-    uvec4 splat2 = texelFetch(splats2, texCoord, 0);
-    vec3 scales = exp(decodeLnScales(splat2));
-    vec4 quaternion = decodeQuatSmallestThree32(splat2.w);
-    vec4 rgba = decodeSplatRgba(splat2, alpha);
+    uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
+    vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
+    vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
+    vec4 rgba = vec4(decodeAccumulatorRgb(splat2), alpha);
     if (renderModifiersEnabled) {
         #if GSL_RENDER_SEED
         uint modifierSeed = texelFetch(stochasticSeeds, texCoord, 0).r;
@@ -151,10 +149,10 @@ void main() {
     // The second record is only needed by splats whose centers survive the
     // view-frustum checks above.
     #ifndef GSL_MODIFIER
-    uvec4 splat2 = texelFetch(splats2, texCoord, 0);
-    vec3 scales = exp(decodeLnScales(splat2));
-    vec4 quaternion = decodeQuatSmallestThree32(splat2.w);
-    vec4 rgba = decodeSplatRgba(splat2, alpha);
+    uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
+    vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
+    vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
+    vec4 rgba = vec4(decodeAccumulatorRgb(splat2), alpha);
     #endif
     if (all(equal(scales, vec3(0.0)))) {
         return;
