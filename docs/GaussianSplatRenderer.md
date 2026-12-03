@@ -78,6 +78,7 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
 | `prepareShaderModifier(modifiers)` | Precompile and cache the shaders for meshes and streaming inputs that use this ordered list; see [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
+| `getCachedShaderModifiers()` | Return a copy of each ordered modifier list currently cached by this renderer |
 | `releaseShaderModifier(modifiers)` | Remove a mesh list from the cache. Its shaders are freed once nothing uses it |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |

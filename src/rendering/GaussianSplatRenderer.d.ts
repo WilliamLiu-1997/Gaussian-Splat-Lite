@@ -310,6 +310,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
    * a mesh or source without this is built and cached on its first draw.
    */
   prepareShaderModifier(modifiers: readonly SplatModifier[]): Promise<void>;
+  /** Return a copy of each ordered modifier list currently cached by this renderer. */
+  getCachedShaderModifiers(): SplatModifier[][];
   /**
    * Remove a mesh combination from the cache. Meshes and sources using it keep
    * it until they switch to other modifiers; it is then freed.

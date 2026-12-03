@@ -118,6 +118,14 @@ export class SplatModifierPrograms {
       this.free(program);
   }
 
+  getCachedModifiers() {
+    const lists = [];
+    for (const program of this.programs.values()) {
+      if (program.cached) lists.push([...program.items]);
+    }
+    return lists;
+  }
+
   /** Remove a combination from the cache. Users keep it until they switch away. */
   release(modifiers) {
     const items = modifierItems(modifiers);

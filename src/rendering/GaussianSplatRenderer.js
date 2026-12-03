@@ -175,6 +175,9 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     )
       await this.backend.projection.stereo.prepare(program);
   }
+  getCachedShaderModifiers() {
+    return this.modifierPrograms.getCachedModifiers();
+  }
   releaseShaderModifier(modifiers) {
     this.modifierPrograms.release(modifiers);
   }

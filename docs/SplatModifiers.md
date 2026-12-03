@@ -135,6 +135,7 @@ To compile a list before an effect starts, await preparation on the renderer tha
 
 ```js
 await splatRenderer.prepareShaderModifier([wave, tint]); // For meshes and streaming inputs
+splatRenderer.getCachedShaderModifiers(); // [[wave, tint]] if this is the only cached list
 
 mesh.setShaderModifier([wave, tint]); // Already built
 
@@ -145,61 +146,13 @@ splatRenderer.releaseShaderModifier([wave, tint]);
 | Method | Description |
 | --- | --- |
 | `prepareShaderModifier(modifiers)` | Precompile the shaders this renderer needs to draw meshes and streaming inputs with this list |
+| `getCachedShaderModifiers()` | Return a fresh array of cached lists. Each list is a copy containing the original modifier objects |
 | `releaseShaderModifier(modifiers)` | Remove this mesh list from the renderer's cache |
 
 - **Without preparing.** A list given to a mesh or streaming input is built and cached when the renderer first draws it.
 - **Releasing a list in use.** Meshes and streaming inputs keep using the list. Its shaders are freed once each of them has switched to another list or been disposed. Using the list again before that caches it again.
 - **Several renderers.** Each renderer keeps its own cache. Prepare and release a list on each renderer that draws it.
-- **Memory.** `shrinkResources()` preserves prepared and previously used modifier lists. Their shaders stay cached until you release the list or dispose the renderer. If your app creates new `SplatModifier` objects for each effect, release their lists when the effect ends. Reusing the same modifier objects, as the [Reveal example](#reveal-example) does, keeps the cache small.
-
-## Reveal example
-
-The [Reveal example](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/tree/dev/examples/examples/reveal) shows one shared modifier animated independently on several models. To reuse its modifier, copy `revealModifier.js` and `revealSettings.js` into your app. `getRevealModifier()` returns the modifier and the names of its parameters:
-
-```js
-import { getRevealModifier } from "./revealModifier.js";
-
-const { modifier, parameters } = getRevealModifier();
-meshA.setShaderModifier([modifier]);
-meshB.setShaderModifier([modifier]);
-
-meshA.setParameter(parameters.waveProgress, 0.2);
-meshB.setParameter(parameters.waveProgress, 0.8);
-meshA.deleteParameter(parameters.waveProgress); // meshA uses the default again.
-meshB.getParameter(parameters.waveProgress); // 0.8
-```
-
-For a streaming input, pass the modifier in `shaderModifier` to `addSource()`, then call `setParameter()` on its [StreamSource](StreamSource.md).
-
-For the whole animation with light trails, also copy `SplatReveal.js`, `lightTrails.js`, `lightPaths.js`, and `trailModifier.js`. A `SplatReveal` holds the `modifiers` to add and the current uniform values in `parameters`; copy those values to each model it animates after every `update()`:
-
-```js
-import { SplatReveal } from "./SplatReveal.js";
-
-const reveal = new SplatReveal({ bounds }); // World-space THREE.Box3
-const id = streaming.addSource({ url, shaderModifier: reveal.modifiers });
-const source = streaming.getSource(id);
-reveal.trails.layers = streaming.group.layers;
-streaming.group.add(reveal.trails);
-
-function applyParameters() {
-  for (const name in reveal.parameters)
-    source.setParameter(name, reveal.parameters[name]);
-}
-applyParameters();
-await Promise.all([source.initialized, reveal.initialized]);
-
-// Call each frame after streaming.update(). The animation starts once the
-// input shows its first Splats.
-let started = false;
-function updateReveal(deltaSeconds) {
-  if (!started && source.getNumSplats() === 0) return;
-  if (reveal.update(started ? deltaSeconds : 0)) applyParameters();
-  started = true;
-}
-```
-
-To remove the input, stop calling `updateReveal()`, call `streaming.removeSource(id)`, then `reveal.dispose()` to release the trails.
+- **Memory.** `shrinkResources()` preserves prepared and previously used modifier lists. Their shaders stay cached until you release the list or dispose the renderer. If your app creates new `SplatModifier` objects for each effect, release their lists when the effect ends. Reuse the same modifier objects in the same order to reuse their cached shaders.
 
 ## Splat fields
 

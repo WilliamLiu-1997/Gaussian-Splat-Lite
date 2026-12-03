@@ -29,6 +29,7 @@ export declare class SplatModifierPrograms {
     modifiers: readonly SplatModifier[],
     compile: (program: SplatModifierProgram) => Promise<void>,
   ): Promise<SplatModifierProgram | undefined>;
+  getCachedModifiers(): SplatModifier[][];
   /** Remove a combination from the cache. Users keep it until they switch away. */
   release(modifiers: readonly SplatModifier[]): void;
   /** Bind the stack once its backend resource has been built successfully. */
