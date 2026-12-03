@@ -56,6 +56,7 @@ export {
 } from "./loaders/stream/sog-stream/SogStreamScheduler.js";
 export type { SogStreamSourceOptions } from "./loaders/stream/sog-stream/SogStreamScheduler.js";
 export type { SplatWorker } from "./runtime/SplatWorker.js";
+export type { ForEachSplatOptions, SplatSample } from "./data/unpack.js";
 export { Splats, type SplatsOptions } from "./data/Splats.js";
 export {
   ProceduralSplats,

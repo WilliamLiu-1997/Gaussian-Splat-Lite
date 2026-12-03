@@ -131,10 +131,10 @@ export class SplatMesh extends THREE.Object3D {
     this.onLoad = options.onLoad;
     void this.initialized;
   }
-  forEachSplat(callback, { step = 1 } = {}) {
-    // Checked here too: a mesh without a source visits nothing.
+  forEachSplat(callback, options) {
+    if (this.splats) return this.splats.forEachSplat(callback, options);
+    const { step = 1 } = options ?? {};
     checkForEachSplatArgs(callback, step);
-    this.splats?.forEachSplat(callback, { step });
   }
   setParameter(name, value) {
     this.modifierParameters.set(name, value);

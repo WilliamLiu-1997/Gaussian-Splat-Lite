@@ -14,7 +14,11 @@ import type {
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
 import type { SortRange } from "./sortBlock.js";
-import type { decodeSplat } from "./unpack.js";
+import type {
+  ForEachSplatOptions,
+  SplatSample,
+  decodeSplat,
+} from "./unpack.js";
 
 type DecodedSplat = ReturnType<typeof decodeSplat> & {
   /** Decoded SOG v3 fields by name; undefined when no Blind data is loaded. */
@@ -132,16 +136,10 @@ export declare class Splats {
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
-  forEachSplat(
-    callback: (
-      index: number,
-      center: THREE.Vector3,
-      scales: THREE.Vector3,
-      quaternion: THREE.Quaternion,
-      opacity: number,
-      color: THREE.Color,
-    ) => void,
-    options?: { step?: number },
+  forEachSplat(callback: (splat: SplatSample) => void): void;
+  forEachSplat<const O extends ForEachSplatOptions | undefined>(
+    callback: (splat: SplatSample<O>) => void,
+    options: O,
   ): void;
   setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
   private getSplatTextures(): [THREE.DataArrayTexture, THREE.DataArrayTexture];

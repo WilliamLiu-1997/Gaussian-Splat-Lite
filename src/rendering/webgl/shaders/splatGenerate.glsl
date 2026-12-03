@@ -562,7 +562,7 @@ void produceSplat(int index) {
     }
 
 #ifdef GSL_MODIFIER
-    mat4 modified = GSL_APPLY(center, exp(lnScales), quaternion, rgba, sourceIndex ^ stochasticSeedBase);
+    mat4 modified = GSL_APPLY(center, exp(lnScales), quaternion, rgba, sourceIndex ^ stochasticSeedBase, sourceIndex);
     center = modified[0].xyz;
     vec3 scale = modified[1].xyz;
     bvec3 positive = greaterThan(scale, vec3(0.0));

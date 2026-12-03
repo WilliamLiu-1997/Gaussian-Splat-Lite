@@ -17,7 +17,7 @@ export function createRenderOptionsPanel({
     return entries.get(property).getValue();
   }
 
-  function initialValue(option) {
+  function initialValue({ option, defaultValue }) {
     if (option.storageKey) {
       try {
         const saved = localStorage.getItem(option.storageKey);
@@ -26,7 +26,7 @@ export function createRenderOptionsPanel({
         // Use the default when browser storage is unavailable.
       }
     }
-    return option.defaultValue;
+    return defaultValue;
   }
 
   function emitChange(entry, remember = true) {
@@ -118,7 +118,8 @@ export function createRenderOptionsPanel({
           : option.format(current);
       }
     };
-    writeValue(option.defaultValue);
+    if (option.defaultValue === undefined) input.disabled = true;
+    else writeValue(option.defaultValue);
     input.addEventListener(
       isSelect || isToggle || option.commitOnChange ? "change" : "input",
       () => setValue(property, readValue(), { emit: true }),
@@ -129,6 +130,7 @@ export function createRenderOptionsPanel({
     entries.set(property, {
       input,
       option,
+      defaultValue: option.defaultValue,
       row,
       getValue: readValue,
       setValue: writeValue,
@@ -153,6 +155,27 @@ export function createRenderOptionsPanel({
 
   return {
     getValue,
+    getOptionValue(property) {
+      const entry = entries.get(property);
+      const value = entry.getValue();
+      if (entry.defaultValue === undefined) return undefined;
+      // Leave scheduler-owned defaults out of constructor settings.
+      if (
+        entry.option.defaultValue === undefined &&
+        value === entry.defaultValue
+      )
+        return undefined;
+      return value;
+    },
+    initializeDefaults(source) {
+      for (const [property, entry] of entries) {
+        if (entry.defaultValue !== undefined || source[property] === undefined)
+          continue;
+        entry.defaultValue = source[property];
+        entry.setValue(entry.defaultValue);
+        entry.input.disabled = false;
+      }
+    },
     setHidden,
     // Programmatic synchronization is silent unless emit is requested.
     setValue,
@@ -161,14 +184,14 @@ export function createRenderOptionsPanel({
     },
     reset({ skip = [], last = [], restoreSaved = false } = {}) {
       const properties = [...entries.keys()].filter(
-        (property) => !skip.includes(property),
+        (property) =>
+          !skip.includes(property) &&
+          entries.get(property).defaultValue !== undefined,
       );
       // Restore every input before emitting changes that may read other values.
       for (const property of properties) {
         const entry = entries.get(property);
-        entry.setValue(
-          restoreSaved ? initialValue(entry.option) : entry.option.defaultValue,
-        );
+        entry.setValue(restoreSaved ? initialValue(entry) : entry.defaultValue);
       }
       const order = [
         ...properties.filter((property) => !last.includes(property)),

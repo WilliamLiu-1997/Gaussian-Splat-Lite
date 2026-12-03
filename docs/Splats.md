@@ -49,14 +49,23 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 | `extra` | Application-defined JSON from the current SOG file, or `undefined` when absent |
 | `sceneExtra` | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent |
 | `forEachCenter(callback)` | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index |
-| `forEachSplat(callback, options?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass `{ step: 10 }` to visit every tenth Splat |
+| `forEachSplat(callback, options?)` | Visit each Splat as one object with `index` and `storageIndex`. All five attributes are included by default. Pass `{ step: 10 }` to visit every tenth Splat |
 | `dispose()` | Cancel loading and release the data |
 
 Calling `initialize()` again or `dispose()` cancels a load still in progress; its promise rejects with `AbortError`.
 
+Set any of `center`, `scales`, `quaternion`, `opacity`, or `color` to `false` in the options to skip decoding that field and omit it from the callback object. For example, to read just position and color for a lookup table:
+
+```js
+splats.forEachSplat(
+  ({ storageIndex, center, color }) => writePoint(storageIndex, center, color),
+  { scales: false, quaternion: false, opacity: false },
+);
+```
+
 ## Reading streaming Splats
 
-Each input of a RAD, SOG, or LCC2 scheduler has a [StreamSource](StreamSource.md#reading-splats) whose `forEachSplat()` visits the Splats currently loaded for display, including both levels during a fade. The callback receives the input's `sourceId` after `color`. With `{ step: 10 }`, sampling continues across the chunks of that input.
+Each input of a RAD, SOG, or LCC2 scheduler has a [StreamSource](StreamSource.md#reading-splats) whose `forEachSplat()` visits the Splats currently loaded for display, including both levels during a fade. With `{ step: 10 }`, sampling continues across the chunks of that input.
 
 Centers are in each input's own coordinates. To collect the world position of every tenth Splat in each input, apply its transform and the group's world matrix. Clone each center because the callback reuses it.
 
@@ -68,15 +77,17 @@ for (const id of streaming.sourceIds) {
   const source = streaming.getSource(id);
   toWorld.multiplyMatrices(streaming.group.matrixWorld, source.getTransform());
   source.forEachSplat(
-    (index, center) => points.push(center.clone().applyMatrix4(toWorld)),
-    { step: 10 },
+    ({ center }) => points.push(center.clone().applyMatrix4(toWorld)),
+    { step: 10, scales: false, quaternion: false, opacity: false, color: false },
   );
 }
 ```
 
 ## Indices
 
-Every Splat has an index, and it is the same number everywhere: in `getSplat(index)`, in the `forEachSplat()` and `forEachCenter()` callbacks, and as `hit.index` from [raycasting](SplatMesh.md#raycasting).
+The `index` field of `forEachSplat()` and the first argument of `forEachCenter()` is the file `index` used by `getSplat(index)` and returned as `hit.index` by [raycasting](SplatMesh.md#raycasting).
+
+The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`, so you can use it to fill a lookup table for that model. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
 
 | Data | Index |
 | --- | --- |

@@ -29,6 +29,8 @@ export interface SplatModifierOptions<
       rotation: Node<"vec4">;
       color: Node<"vec4">;
       seed: Node<"uint">;
+      /** Matches the storageIndex supplied by forEachSplat() for this Splat. */
+      storageIndex: Node<"uint">;
     },
     uniforms: {
       [K in keyof U]: Node<
@@ -71,5 +73,6 @@ export declare function nodeModifiers(
         rgba: Node<"vec4">;
       },
       seed: Node<"uint">,
+      storageIndex: Node<"uint">,
     ) => void)
   | null;

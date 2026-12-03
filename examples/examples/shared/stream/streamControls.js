@@ -51,8 +51,15 @@ export function createStreamControls(isRad, resetButton, onChange) {
     },
   });
   resetButton.addEventListener("click", () => panel.reset());
-  return () =>
-    Object.fromEntries(
-      options.map(({ property }) => [property, panel.getValue(property)]),
-    );
+  return {
+    initializeDefaults: panel.initializeDefaults,
+    readOptions() {
+      return Object.fromEntries(
+        options.map(({ property }) => [
+          property,
+          panel.getOptionValue(property),
+        ]),
+      );
+    },
+  };
 }

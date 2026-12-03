@@ -1,4 +1,9 @@
 import type { Node } from "three/webgpu";
+export declare function packRgbCodes(
+  codes: Node<"uvec3">,
+  range: Node<"uint">,
+): Node<"uvec2">;
+export declare function unpackRgbCodes(second: Node<"uvec4">): Node<"uvec3">;
 /**
  * Camera-relative 24-byte WebGL accumulator record. Only `xy` of `second` is stored.
  */
@@ -9,10 +14,6 @@ export declare function packAccumulator(generated: {
   rgba: Node<"vec4">;
   shapeAmount: Node<"float">;
 }): { first: Node<"uvec4">; second: Node<"uvec4"> };
-/**
- * Three 11-bit RGB codes and their 3-bit range in bits 0–35, low word first.
- */
-export declare const encodeRgb: (rgb: Node<"vec3">) => Node<"uvec2">;
 export declare const decodeAccumulatorCenter: (
   first: Node<"uvec4">,
 ) => Node<"vec3">;

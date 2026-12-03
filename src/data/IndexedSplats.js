@@ -22,7 +22,7 @@ import {
   getSplatTextureCount,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
-import { decodeSplat } from "./unpack.js";
+import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
 function findRange(ranges, key, index) {
   let lo = 0;
   let hi = ranges.length;
@@ -148,7 +148,11 @@ export class IndexedSplats extends Splats {
     this.sourceArrays.push(array);
     this.sourceTextures.push(texture);
     if (this.sourceArrays.length === 1)
-      this.sourceCenters = new Float32Array(array.buffer);
+      this.sourceCenters = new Float32Array(
+        array.buffer,
+        array.byteOffset,
+        array.length,
+      );
     return texture;
   }
   assertLive() {
@@ -396,10 +400,7 @@ export class IndexedSplats extends Splats {
   getSplat(index, includeSh = true, includeBlind = true) {
     const source = this.getStorageIndex(index);
     if (source === undefined) return;
-    const splat = decodeSplat(
-      [this.sourceArrays[0], this.sourceArrays[1]],
-      source,
-    );
+    const splat = decodeSplat(this.sourceArrays, source);
     if (includeBlind)
       splat.blind = decodeBlindFields(this.splatExtra.blind, source);
     if (includeSh) {
@@ -435,29 +436,25 @@ export class IndexedSplats extends Splats {
       );
     }
   }
-  forEachSplat(callback, { step = 1 } = {}) {
+  forEachSplat(callback, options = {}) {
+    const { step = 1 } = options;
     checkForEachSplatArgs(callback, step);
-    this.forEachSplatFrom(callback, step, 0);
+    this.forEachSplatFrom(callback, createSplatSample(options), step, 0);
   }
   /** Return the offset of the next sample in the following batch. */
-  forEachSplatFrom(callback, step, start) {
+  forEachSplatFrom(callback, sample, step, start) {
     this.assertLive();
     if (start >= this.numSplats) return start - this.numSplats;
     this.ensureIndices();
-    let splat;
-    const records = [this.sourceArrays[0], this.sourceArrays[1]];
+    const read = createSplatReader(
+      sample,
+      this.sourceCenters,
+      this.sourceArrays,
+    );
     let index = start;
     for (; index < this.numSplats; index += step) {
       const slot = this.getSourceIndex(index);
-      splat = decodeSplat(records, slot, splat);
-      callback(
-        this.getFileIndexFromSlot(slot),
-        splat.center,
-        splat.scales,
-        splat.quaternion,
-        splat.opacity,
-        splat.color,
-      );
+      callback(read(this.getFileIndexFromSlot(slot), slot));
     }
     return index - this.numSplats;
   }

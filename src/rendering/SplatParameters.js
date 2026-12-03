@@ -1,4 +1,12 @@
-const fields = ["center", "renderOrigin", "scale", "rotation", "color", "seed"];
+const fields = [
+  "center",
+  "renderOrigin",
+  "scale",
+  "rotation",
+  "color",
+  "seed",
+  "storageIndex",
+];
 
 export function checkUniformName(name) {
   if (

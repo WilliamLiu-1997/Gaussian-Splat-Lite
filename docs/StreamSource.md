@@ -67,4 +67,4 @@ for (const id of streaming.sourceIds)
 
 ## Reading Splats
 
-The callback receives `(index, center, scales, quaternion, opacity, color, sourceId)`, in the input's own coordinates. A RAD `index` is the Splat's [index](Splats.md#indices) in the whole RAD file. A SOG or LCC2 `index` is the Splat's position in its chunk, so two chunks of the same input can report the same index. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for world coordinates.
+Each callback object includes `index` and `storageIndex`. The five attributes use the input's own coordinates and follow the same field options as [Splats](Splats.md). The modifier receives the same `storageIndex`. A RAD `index` is the Splat's [index](Splats.md#indices) in the whole RAD file. A SOG or LCC2 `index` is the Splat's position in its chunk, so two chunks of the same input can report the same index. `storageIndex` can be reused as detail changes. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for world coordinates.

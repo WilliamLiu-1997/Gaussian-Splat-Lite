@@ -23,7 +23,7 @@ import {
   resetSplatBounds,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
-import { decodeSplat } from "./unpack.js";
+import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
 const SH_TEXTURE_KEYS = [...SH_KEYS, "shLabels"];
 function packedCenters(words) {
   return new Float32Array(words.buffer, words.byteOffset, words.length);
@@ -379,20 +379,17 @@ export class Splats {
       );
     }
   }
-  forEachSplat(callback, { step = 1 } = {}) {
+  forEachSplat(callback, options = {}) {
+    const { step = 1 } = options;
     checkForEachSplatArgs(callback, step);
-    let splat;
-    for (let index = 0; index < this.numSplats; index += step) {
-      splat = decodeSplat(this.splatArrays, index, splat);
-      callback(
-        this.getFileIndex(index),
-        splat.center,
-        splat.scales,
-        splat.quaternion,
-        splat.opacity,
-        splat.color,
-      );
-    }
+    if (!this.numSplats) return;
+    const sample = createSplatSample(options);
+    const centers = sample.center
+      ? packedCenters(this.splatArrays[0])
+      : undefined;
+    const read = createSplatReader(sample, centers, this.splatArrays);
+    for (let slot = 0; slot < this.numSplats; slot += step)
+      callback(read(this.getFileIndex(slot), slot));
   }
   setTextureUniforms(uniforms) {
     const [splats, splats2] = this.getSplatTextures();

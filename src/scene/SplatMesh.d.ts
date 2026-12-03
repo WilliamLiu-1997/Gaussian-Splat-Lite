@@ -85,7 +85,7 @@ export declare class SplatMesh extends THREE.Object3D {
   private lastRecolor;
   private sdfCoordinateOrigin;
   constructor(options?: SplatMeshOptions);
-  forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
+  forEachSplat: Splats["forEachSplat"];
   /** @internal Ordered shader bindings. */
   readonly shaderModifierStack: SplatModifierStack | null;
   /** @internal Stable seed mixed with the physical source index. */

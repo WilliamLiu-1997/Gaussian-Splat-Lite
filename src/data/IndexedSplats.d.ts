@@ -10,7 +10,11 @@ import type {
 import type { PendingUploads } from "./pendingUploads.js";
 import type { ShPalette } from "./shPalette.js";
 import type { SortRange } from "./sortBlock.js";
-import type { decodeSplat } from "./unpack.js";
+import type {
+  ForEachSplatOptions,
+  SplatSample,
+  decodeSplat,
+} from "./unpack.js";
 
 export type IndexRange = SortRange & {
   fileStart: number;
@@ -126,9 +130,9 @@ export declare abstract class IndexedSplats extends Splats {
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
-  forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
-  forEachSplatFrom(
-    callback: Parameters<Splats["forEachSplat"]>[0],
+  forEachSplatFrom<S extends SplatSample<ForEachSplatOptions>>(
+    callback: (splat: S) => void,
+    sample: S,
     step: number,
     start: number,
   ): number;

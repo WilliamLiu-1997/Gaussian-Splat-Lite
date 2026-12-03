@@ -30,7 +30,7 @@ export function mountJasStream(title, Scheduler, path) {
   let stream;
   let disposed = false;
 
-  const readOptions = createStreamControls(
+  const controls = createStreamControls(
     Scheduler === RadStreamScheduler,
     shell.controlsReset,
     (key, value) => {
@@ -81,7 +81,11 @@ export function mountJasStream(title, Scheduler, path) {
 
   async function load() {
     disposeStream();
-    const next = new Scheduler({ ...readOptions(), onChange: requestFrame });
+    const next = new Scheduler({
+      ...controls.readOptions(),
+      onChange: requestFrame,
+    });
+    controls.initializeDefaults(next);
     stream = next;
     next.setCamera(camera);
     next.setResolutionFromRenderer?.(camera, active.renderer);

@@ -15,6 +15,21 @@ const LN_SCALE_ZERO = -25;
 const RGB_STEPS = 512;
 const RGB_BIAS = 1024;
 
+export function packRgbCodes(codes, range) {
+  return N.uvec2(
+    codes.x.bitOr(codes.y.shiftLeft(11)).bitOr(codes.z.shiftLeft(22)),
+    codes.z.shiftRight(10).bitOr(range.shiftLeft(1)),
+  );
+}
+
+export function unpackRgbCodes(second) {
+  return N.uvec3(
+    second.x,
+    second.x.shiftRight(11),
+    second.x.shiftRight(22).bitOr(second.y.shiftLeft(10)),
+  ).bitAnd(0x7ff);
+}
+
 /**
  * Three 20-bit sign-magnitude axes in xyz and their shared 6-bit exponent in
  * w. The largest axis sets the step, 2^-19 of its magnitude at most: finer
@@ -82,7 +97,7 @@ const encodeLnScale = N.Fn(([value]) => {
  * 2^(2 range - 11): 1/512 below 2, then four times coarser per range, up to
  * 8184.
  */
-export const encodeRgb = N.Fn(([rgb]) => {
+const encodeRgb = N.Fn(([rgb]) => {
   const range = N.uint(0).toVar();
   const invStep = N.float(RGB_STEPS).toVar();
   const bias = N.float(0).toVar();
@@ -113,10 +128,7 @@ export const encodeRgb = N.Fn(([rgb]) => {
   const codes = N.uvec3(
     rgb.mul(invStep).add(bias).clamp(0, 2047).add(0.5),
   ).toVar();
-  return N.uvec2(
-    codes.x.bitOr(codes.y.shiftLeft(11)).bitOr(codes.z.shiftLeft(22)),
-    codes.z.shiftRight(10).bitOr(range.shiftLeft(1)),
-  );
+  return packRgbCodes(codes, range);
 }).setLayout({
   name: "gslEncodeRgb",
   type: "uvec2",
@@ -233,13 +245,7 @@ export const decodeAccumulatorRgb = N.Fn(([second]) => {
   const step = N.uintBitsToFloat(
     range.max(N.uint(1)).shiftLeft(1).add(N.uint(116)).shiftLeft(23),
   );
-  return N.vec3(
-    N.uvec3(
-      second.x,
-      second.x.shiftRight(11),
-      second.x.shiftRight(22).bitOr(second.y.shiftLeft(10)),
-    ).bitAnd(0x7ff),
-  )
+  return N.vec3(unpackRgbCodes(second))
     .sub(N.float(range.min(N.uint(1))).mul(RGB_BIAS))
     .mul(step);
 }).setLayout({

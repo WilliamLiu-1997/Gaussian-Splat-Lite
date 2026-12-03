@@ -1,0 +1,149 @@
+import { SplatMesh } from "gaussian-splat-lite";
+import {
+  Color,
+  ColorManagement,
+  DirectionalLight,
+  HemisphereLight,
+  LinearSRGBColorSpace,
+  MathUtils,
+  PerspectiveCamera,
+  Scene,
+} from "three";
+import { createRenderer } from "../../shared/exampleRenderer.js";
+import { frameBounds } from "../../shared/frameBounds.js";
+import { requestedBackend } from "../../shared/rendererBackend.js";
+import { replaceRenderer } from "../../shared/replaceRenderer.js";
+import { bindBackendSelect } from "../shared/backendSelect.js";
+import { mountExampleShell } from "../shared/exampleShell.js";
+import { junkShop as file } from "../shared/models.js";
+import { createPlanarMirror } from "./planarMirror.js";
+
+const shell = mountExampleShell({
+  title: "Mirror",
+  viewportLabel: "The Junk Shop reflected in a standing mirror",
+  info: "Orbit the shop to see its other side in the mirror. Turn the mirror in Controls to change the reflection.",
+});
+document.querySelector(".statusbar").append(document.querySelector("#credits"));
+const angle = document.querySelector("#angle");
+const angleValue = document.querySelector('output[for="angle"]');
+const selectBackend = bindBackendSelect(setBackend);
+const scene = new Scene();
+const camera = new PerspectiveCamera(45);
+const light = new DirectionalLight(0xffead7, 2);
+light.position.set(-3, 5, 4);
+scene.add(light, new HemisphereLight(0xe0efff, 0x646067, 1.7));
+scene.background = new Color(0x000000);
+
+let active;
+let model;
+let mirror;
+let disposed = false;
+
+function resetView() {
+  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
+  frameBounds(bounds, camera, active.controls, {
+    elevation: 20,
+    maxDistance: 10,
+  });
+  active.requestFrame();
+}
+
+function applyAngle() {
+  angleValue.value = `${angle.value}°`;
+  if (!mirror) return;
+  mirror.group.rotation.y = MathUtils.degToRad(-125 + angle.valueAsNumber);
+  active.requestFrame();
+}
+
+function draw(time = performance.now()) {
+  const ready = active.canDraw(draw);
+  if (ready) {
+    active.draw();
+    mirror.update(camera).catch(onCaptureError);
+  }
+  shell.stats.update(time, ready);
+}
+
+function onCaptureError(error) {
+  if (disposed) return;
+  active.renderer.setAnimationLoop(null);
+  shell.showError(error);
+}
+
+function clearModel() {
+  angle.disabled = true;
+  mirror?.dispose();
+  mirror = null;
+  model?.removeFromParent();
+  model?.dispose();
+  model = null;
+}
+
+async function setBackend(backend) {
+  const next = await createRenderer(backend, scene, camera, () =>
+    active?.requestFrame(),
+  );
+  await replaceRenderer(active, next, {
+    toolbar: shell.toolbar,
+    clearModel,
+    isDisposed: () => disposed,
+    activate(state) {
+      active = state;
+      state.mount(shell.viewport);
+      ColorManagement.workingColorSpace = LinearSRGBColorSpace;
+      shell.bindCameraMode(state.controls);
+    },
+  });
+  if (disposed) return;
+  shell.showLoading(file);
+  try {
+    model = new SplatMesh({
+      url: file.url,
+      fileType: file.fileType,
+      blindData: false,
+      onProgress: shell.loadProgress(file),
+    });
+    await model.initialized;
+    if (disposed) return;
+    model.rotation.x = file.rotationX;
+    model.updateMatrixWorld(true);
+    model.layers.enable(1);
+    scene.add(model);
+    mirror = createPlanarMirror(active, scene);
+    applyAngle();
+    resetView();
+    await active.splats.update({ scene, camera });
+    if (disposed) return;
+    await mirror.update(camera);
+    if (disposed) return;
+    angle.disabled = false;
+    shell.showReady(file, model.numSplats);
+    active.renderer.setAnimationLoop((time) => {
+      active.controls.update(time);
+      draw(time);
+    });
+  } catch (error) {
+    clearModel();
+    if (!disposed) shell.showError(error);
+  }
+  return active.backend;
+}
+
+angle.addEventListener("input", applyAngle);
+shell.resetViewButton.addEventListener("click", resetView);
+shell.controlsReset.addEventListener("click", () => {
+  angle.value = angle.defaultValue;
+  applyAngle();
+  void selectBackend("webgpu");
+});
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
+  disposed = true;
+  clearModel();
+  shell.stats.dispose();
+  active?.dispose();
+});
+
+selectBackend(requestedBackend({ useExamplePreference: true })).catch(
+  shell.showError,
+);

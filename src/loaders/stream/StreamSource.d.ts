@@ -1,11 +1,11 @@
 import type { Box3, Matrix4 } from "three";
+import type { Splats } from "../../data/Splats.js";
 import type { SplatModifier } from "../../rendering/SplatModifier.js";
 import type { SplatParameterValue } from "../../rendering/SplatParameters.js";
 import type { SplatEdit } from "../../scene/SplatEdit.js";
 import type { SplatEditBlind } from "../../scene/SplatEditBlind.js";
 import type { ChunkStreamScheduler } from "./chunk-stream/ChunkStreamScheduler.js";
 import type { RadStreamScheduler } from "./rad-stream/RadStreamScheduler.js";
-import type { StreamSplatCallback } from "./streamOptions.js";
 
 export declare abstract class StreamSource {
   private static register;
@@ -35,9 +35,6 @@ export declare abstract class StreamSource {
   deleteParameter(name: string): void;
   /** Approximate group-local bounds of this input. */
   abstract getBoundingBox(): Box3 | undefined;
-  forEachSplat(
-    callback: StreamSplatCallback,
-    options?: { step?: number },
-  ): void;
+  forEachSplat: Splats["forEachSplat"];
   getNumSplats(): number | undefined;
 }

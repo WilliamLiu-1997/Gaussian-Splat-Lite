@@ -421,7 +421,7 @@ async function initializeModel(
     resolveFile,
   };
   const streamOptions = {
-    splatBudget: optionsPanel.getValue("splatBudget"),
+    splatBudget: optionsPanel.getOptionValue("splatBudget"),
     lodBehindPenalty: optionsPanel.getValue("lodBehindPenalty"),
     onChange: requestRender,
     onError: (error, chunkUrl) => {
@@ -436,9 +436,10 @@ async function initializeModel(
   if (fileType === SplatFileType.RAD) {
     model.stream = new RadStreamScheduler({
       ...streamOptions,
-      maxResidentCpuBytes: optionsPanel.getValue("maxResidentCpuBytes"),
-      maxResidentGpuBytes: optionsPanel.getValue("maxResidentGpuBytes"),
+      maxResidentCpuBytes: optionsPanel.getOptionValue("maxResidentCpuBytes"),
+      maxResidentGpuBytes: optionsPanel.getOptionValue("maxResidentGpuBytes"),
     });
+    optionsPanel.initializeDefaults(model.stream);
     model.stream.setCamera(camera);
     try {
       const id = model.stream.addSource({ ...source, manager });
@@ -461,6 +462,7 @@ async function initializeModel(
       lodBaseDistance: optionsPanel.getValue("lodBaseDistance"),
       lodMultiplier: optionsPanel.getValue("lodMultiplier"),
     });
+    optionsPanel.initializeDefaults(model.stream);
     model.stream.setCamera(camera);
     model.splat = model.stream.group;
     const id = model.stream.addSource({

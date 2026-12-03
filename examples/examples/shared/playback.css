@@ -1,5 +1,3 @@
-@import "../shared/exampleLayout.css";
-
 .playback {
   display: flex;
   gap: 0.6rem;

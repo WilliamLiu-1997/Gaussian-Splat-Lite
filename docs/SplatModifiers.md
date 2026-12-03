@@ -163,6 +163,7 @@ splatRenderer.releaseShaderModifiers([wave, tint]);
 | `rotation` | `vec4` | World-space quaternion, in XYZW order. It may have any nonzero length |
 | `color` | `vec4` | RGB and opacity. Opacity is kept within 0–1 |
 | `renderOrigin` | `vec3` | Read-only. World position that `center` is measured from. In GIS/ECEF scenes prefer `worldPosition` uniforms to adding it yourself, which loses precision |
+| `storageIndex` | `uint` | Read-only. Matches `storageIndex` on the `forEachSplat()` callback object. Use it to look up per-Splat data prepared on the CPU. Streamed meshes can reuse indices as detail changes |
 | `seed` | `uint` | Read-only. A number that differs between Splats, for per-Splat variation. It stays the same from frame to frame, but can change when a streamed scene changes detail |
 
 A shader modifier receives each Splat after its view-dependent color, [SDF edits](SplatEdit.md), the mesh's `recolor` and `opacity`, and streaming fades.

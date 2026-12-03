@@ -1,10 +1,4 @@
-import type {
-  Color,
-  LoadingManager,
-  Matrix4,
-  Quaternion,
-  Vector3,
-} from "three";
+import type { LoadingManager, Matrix4 } from "three";
 import type { SplatRequestOptions } from "../loadTypes.js";
 export declare const mobileStreamBudgets:
   | {
@@ -17,16 +11,6 @@ export declare const mobileStreamBudgets:
 export type StreamRequestOptions = SplatRequestOptions & {
   manager?: LoadingManager;
 };
-/** Values are in the input's own coordinates and are reused between calls. */
-export type StreamSplatCallback = (
-  index: number,
-  center: Vector3,
-  scales: Vector3,
-  quaternion: Quaternion,
-  opacity: number,
-  color: Color,
-  sourceId: number,
-) => void;
 export type StreamSchedulerOptions = {
   /** Initial Splat budget. Defaults to 1.5M on mobile and 2.5M on desktop. Update scheduler.splatBudget at runtime. */
   splatBudget?: number;

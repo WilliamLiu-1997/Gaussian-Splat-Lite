@@ -732,7 +732,11 @@ export function createGenerateProgram({
             });
           });
           if (modify) {
-            modify({ center, lnScales, quaternion, rgba }, stochasticSeed);
+            modify(
+              { center, lnScales, quaternion, rgba },
+              stochasticSeed,
+              sourceIndex,
+            );
             rgba.a.assign(rgba.a.clamp(0, 1));
             quaternion.assign(quaternion.normalize());
           }

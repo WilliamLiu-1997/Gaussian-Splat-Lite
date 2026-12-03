@@ -20,6 +20,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** `forEachSplat()` passes one object to the callback on meshes and streaming sources. Use `({ index, center }) => …` to read named fields. Set unwanted attributes to `false` in the options to skip them.
+
 - **Breaking:** `addSource(options)` on the streaming schedulers returns the source ID at once instead of a promise. Replace `await streaming.addSource(options)` with `streaming.addSource(options)`, and await `streaming.getSource(id).initialized` where you need the input's metadata.
 - **Breaking:** `setSourceSettings()`, `getSourceSettings()`, and `getBoundingBox()` have been removed from the streaming schedulers. Use the input's `StreamSource` from `streaming.getSource(id)` instead: `setTransform()`, `setShaderModifiers()`, `setEdits()`, and for SOG and LCC2 `setEnvironment()`, `setLodBaseDistance()`, and `setLodMultiplier()`, each with a matching getter. For the box around the whole scene, combine the boxes of every source; see [Bounds](docs/StreamSource.md#bounds).
 - **Breaking:** The `lodDistanceShrink` option and property of `SogStreamScheduler` and `Lcc2StreamScheduler` have been removed. Detail now always follows the distance to each region, as with the default `0`; remove the option if you set it.

@@ -97,7 +97,7 @@ async function loadModel() {
 
 function applyStrength() {
   strengthValue.value = `${strength.value}%`;
-  model.setParameter("tripStrength", strength.valueAsNumber / 100);
+  model.setParameter("tripStrength", (strength.valueAsNumber / 100) * 0.5);
 }
 
 shell.resetViewButton.addEventListener("click", resetView);

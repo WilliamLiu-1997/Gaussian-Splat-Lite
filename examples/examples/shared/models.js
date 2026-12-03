@@ -8,3 +8,11 @@ export const junkShop = {
   fileType: SplatFileType.SOG,
   rotationX: Math.PI,
 };
+
+export const littlestTokyo = {
+  name: "LittlestTokyo-SH4.sog",
+  size: 19383906,
+  url: new URL("./LittlestTokyo-SH4.sog", import.meta.url).href,
+  fileType: SplatFileType.SOG,
+  rotationX: Math.PI,
+};

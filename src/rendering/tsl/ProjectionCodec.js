@@ -1,4 +1,4 @@
-import { decodeAccumulatorRgb, encodeRgb } from "./AccumulatorCodec.js";
+import { packRgbCodes, unpackRgbCodes } from "./AccumulatorCodec.js";
 import { WIDE_SUPPORT_GROWTH, wideEdgeFade } from "./ProjectionProgram.js";
 import { N } from "./shaderUtils.js";
 
@@ -7,6 +7,38 @@ const RADIUS_STEPS = 1023;
 const ALPHA_STEPS = 2047;
 // Half 1.0: kernel powers are zero or at least one.
 const HALF_ONE = 0x3c00;
+
+// Range 0 uses 1/512. HDR ranges 2..7 use unsigned steps of 2^(2*range - 12).
+const rgbStepExponent = (range) => range.shiftLeft(1).max(N.uint(3)).add(115);
+
+const encodeProjectedRgb = N.Fn(([rgb]) => {
+  const highest = rgb.x.max(rgb.y).max(rgb.z);
+  const range = N.select(
+    highest.lessThan(4 - 0.5 / 512),
+    N.uint(0),
+    N.floatBitsToUint(highest)
+      .shiftRight(23)
+      .max(N.uint(128))
+      .sub(124)
+      .shiftRight(1)
+      .min(N.uint(7)),
+  ).toVar();
+  const invStep = N.uintBitsToFloat(
+    N.uint(254).sub(rgbStepExponent(range)).shiftLeft(23),
+  );
+  const codes = N.uvec3(rgb.mul(invStep).add(0.5).min(2047)).toVar();
+  return packRgbCodes(codes, range);
+}).setLayout({
+  name: "gslEncodeProjectedRgb",
+  type: "uvec2",
+  inputs: [{ name: "rgb", type: "vec3" }],
+});
+
+const decodeProjectedRgb = (second) => {
+  const range = second.y.shiftRight(1).bitAnd(7);
+  const step = N.uintBitsToFloat(rgbStepExponent(range).shiftLeft(23));
+  return N.vec3(unpackRgbCodes(second)).mul(step);
+};
 
 /**
  * Both axis components as 12-bit sign-magnitude integers in bits 0-23 and
@@ -158,7 +190,7 @@ export function packProjection(
     });
     edgeFade.assign(half.add(N.uint(3)).shiftRight(2).min(N.uint(0x1eff)));
   });
-  const rgb = encodeRgb(projection.rgba.rgb).toVar();
+  const rgb = encodeProjectedRgb(projection.rgba.rgb).toVar();
   const first = N.uvec4(
     N.packSnorm2x16(ndc.div(centerRange)),
     N.floatBitsToUint(projection.viewDepth),
@@ -236,7 +268,7 @@ export function unpackProjection(
     .bitOr(first.w.shiftRight(31).shiftLeft(8))
     .bitOr(second.y.shiftRight(28).shiftLeft(9))
     .shiftLeft(2);
-  const rgb = decodeAccumulatorRgb(second).toVar();
+  const rgb = decodeProjectedRgb(second).toVar();
   // The fragment varying: half RGB and kernel power, float32 alpha and
   // squared radius, a wide kernel's fade in the radius's low half.
   const packedSplat = N.uvec4(

@@ -74,7 +74,7 @@ Changes to the transform, `recolor`, `opacity`, and edits are picked up automati
 | Method | Description |
 | --- | --- |
 | `getBoundingBox(centersOnly?, target?)` | Box around the Splat centers; pass `false` to also cover each Splat's size and shape. See [Bounding box](#bounding-box) |
-| `forEachSplat(callback, options?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass `{ step: 10 }` to visit every tenth Splat. `index` is the Splat's [index](Splats.md#indices) in the file |
+| `forEachSplat(callback, options?)` | Visit each Splat as an object with its [file index](Splats.md#indices) and `storageIndex`. All five attributes default to enabled. Use the same field and sampling options as [Splats](Splats.md) |
 | `setShaderModifiers(modifiers)` | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them |
 | `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this mesh |
 | `getParameter(name)` | Read the value set here, or `undefined` |

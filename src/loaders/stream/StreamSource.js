@@ -1,4 +1,5 @@
 import { checkForEachSplatArgs } from "../../data/splatData.js";
+import { createSplatSample } from "../../data/unpack.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
@@ -105,15 +106,15 @@ export class StreamSource {
       this.scheduler.changed();
   }
 
-  forEachSplat(callback, { step = 1 } = {}) {
+  forEachSplat(callback, options = {}) {
+    const { step = 1 } = options;
     checkForEachSplatArgs(callback, step);
     if (!this.scheduler) return;
-    const visit = (index, center, scales, quaternion, opacity, color) =>
-      callback(index, center, scales, quaternion, opacity, color, this.id);
+    const sample = createSplatSample(options);
     let start = 0;
     for (const batch of Array.from(this.batches())) {
       if (batch.numSplats)
-        start = batch.source.forEachSplatFrom(visit, step, start);
+        start = batch.source.forEachSplatFrom(callback, sample, step, start);
     }
   }
 

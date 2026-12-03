@@ -82,6 +82,7 @@ function source(binding, language, params, name) {
     ["gslRotation", "vec4"],
     ["gslColor", "vec4"],
     ["seed", "uint"],
+    ["storageIndex", "uint"],
     ["renderOrigin", "vec3"],
     ...params.map(([n, s]) => [n, s.type]),
   ];
@@ -119,7 +120,7 @@ export function glslModifiers(shader, program, uniforms) {
     }
     declarations.push(source(item, "glsl", params, fn));
     calls.push(
-      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${["id", "renderOrigin", ...args].join(", ")});`,
+      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${["seed", "storageIndex", "renderOrigin", ...args].join(", ")});`,
     );
   }
   return shader.replace(
@@ -128,7 +129,7 @@ export function glslModifiers(shader, program, uniforms) {
     #define GSL_MODIFIER
     uniform vec3 renderOrigin;
     ${declarations.join("\n")}
-    mat4 GSL_APPLY(vec3 c, vec3 s, vec4 r, vec4 col, uint id) {
+    mat4 GSL_APPLY(vec3 c, vec3 s, vec4 r, vec4 col, uint seed, uint storageIndex) {
       mat4 splat = mat4(vec4(c, 0.0), vec4(s, 0.0), r, col);
       ${calls.join("\n")}
       return splat;
@@ -157,17 +158,18 @@ export function nodeModifiers(program, language, uniforms) {
       : N[language === "wgsl" ? "wgslFn" : "glslFn"](
           source(item, language, entries, `gslShaderModifier${index}`),
         );
-    return (fields, seed) => {
+    return (fields) => {
       if (tsl) {
-        tsl({ ...fields, renderOrigin, seed }, params);
+        tsl({ ...fields }, params);
       } else {
-        const { center, scale, rotation, color } = fields;
+        const { center, scale, rotation, color, seed, storageIndex } = fields;
         const result = fn(
           center,
           scale,
           rotation,
           color,
           seed,
+          storageIndex,
           renderOrigin,
           ...Object.values(params),
         ).toVar();
@@ -178,15 +180,18 @@ export function nodeModifiers(program, language, uniforms) {
       }
     };
   });
-  return (record, seed) => {
+  return (record, seed, storageIndex) => {
     const scale = record.lnScales.exp().toVar();
     const fields = {
       center: record.center,
       scale,
       rotation: record.quaternion,
       color: record.rgba,
+      renderOrigin,
+      seed,
+      storageIndex,
     };
-    for (const step of steps) step(fields, seed);
+    for (const step of steps) step(fields);
     const positive = scale.greaterThan(0);
     const lnScales = N.select(positive, scale, 1).log();
     // Select the bits first because a constant bitcast to -Infinity is invalid WGSL.

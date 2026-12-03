@@ -15,6 +15,28 @@ export const examples = [
       .href,
   },
   {
+    id: "particle-morph",
+    title: "Particle Morph",
+    thumbnail: new URL(
+      "./examples/particle-morph/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "glass-refraction",
+    title: "Glass Refraction",
+    thumbnail: new URL(
+      "./examples/glass-refraction/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "mirror",
+    title: "Mirror",
+    thumbnail: new URL("./examples/mirror/thumbnail.webp", import.meta.url)
+      .href,
+  },
+  {
     id: "neural-denoising",
     title: "Neural Denoising for Stochastic Rendering",
     thumbnail: new URL(
