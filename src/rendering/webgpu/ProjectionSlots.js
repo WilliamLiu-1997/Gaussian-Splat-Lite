@@ -1,7 +1,7 @@
 import { makeGenerateUniforms } from "../uniforms.js";
 import { createProjectionKernel } from "./ProjectionKernel.js";
 
-const SLOTS_PER_VIEW = 2;
+const SLOTS_PER_VIEW = 4;
 
 const emptyTextures = Object.entries(makeGenerateUniforms()).filter(
   ([, uniform]) => uniform.value?.isTexture,
@@ -14,6 +14,16 @@ function takeUnsubmittedSlots(slots, pipelines) {
   );
   for (const slot of pending) slots.splice(slots.indexOf(slot), 1);
   return pending;
+}
+
+function assertCompiled(renderer, slots) {
+  // Three r187 can resolve after a GPU pipeline failed to compile.
+  for (const { node } of slots) {
+    const { pipeline } = renderer._pipelines.get(node);
+    const gpu = pipeline && renderer.backend.get(pipeline);
+    if (!gpu?.pipeline || gpu.error)
+      throw new Error("WebGPU splat projection pipeline failed to compile");
+  }
 }
 
 function unbind(uniforms) {
@@ -32,10 +42,24 @@ export class ProjectionSlots {
   constructor(createBindings, releaseNode) {
     this.createBindings = createBindings;
     this.releaseNode = releaseNode;
-    this.modifiers = new Set();
-    this.views = [1, 2].map((eyes) =>
-      Array.from({ length: SLOTS_PER_VIEW }, () => this.create(eyes)),
-    );
+    this.modifiers = new Map();
+    this.views = [this.createPlain(1), []];
+  }
+
+  createPlain(eyes) {
+    return Array.from({ length: SLOTS_PER_VIEW }, () => this.create(eyes));
+  }
+
+  async prepareStereo(renderer) {
+    const slots = this.createPlain(2);
+    try {
+      await renderer.compileComputeAsync(slots.map(({ node }) => node));
+      assertCompiled(renderer, slots);
+    } catch (error) {
+      for (const { node } of slots) node.dispose();
+      throw error;
+    }
+    this.views[1] = slots;
   }
 
   create(eyeCount, modifier) {
@@ -51,60 +75,55 @@ export class ProjectionSlots {
   }
 
   modifierSlots(program, eyes) {
-    return program.resource(`projection-${eyes}`, () => {
-      const slots = [];
-      this.modifiers.add(slots);
+    return program.resource("projection", () => {
+      const views = [[], []];
+      this.modifiers.set(program, views);
       return {
-        slots,
+        views,
         dispose: () => {
-          this.modifiers.delete(slots);
-          for (const { node } of slots) this.releaseNode(node);
+          this.modifiers.delete(program);
+          for (const slots of views)
+            for (const { node } of slots) this.releaseNode(node);
         },
       };
-    }).slots;
+    }).views[eyes - 1];
   }
 
-  async prepareModifier(renderer, program) {
-    // A first draw can supply a slot while the first pair compiles.
-    for (let target = 1; target <= SLOTS_PER_VIEW; target++) {
-      if (program.disposed) return;
-      await this.prepareModifierSlots(renderer, program, target);
-    }
+  async prepareModifier(renderer, program, eyes) {
+    if (program.disposed) return;
+    const slots = this.modifierSlots(program, eyes);
+    // Mono can draw on demand while its first slot compiles.
+    if (eyes === 1)
+      await this.prepareModifierSlots(renderer, program, eyes, slots, 1);
+    if (!program.disposed)
+      await this.prepareModifierSlots(
+        renderer,
+        program,
+        eyes,
+        slots,
+        SLOTS_PER_VIEW,
+      );
   }
 
-  async prepareModifierSlots(renderer, program, target) {
-    const views = this.views.map((_, index) => {
-      const eyes = index + 1;
-      const slots = this.modifierSlots(program, eyes);
-      const extra = takeUnsubmittedSlots(slots, renderer._pipelines);
-      while (slots.length + extra.length < target)
-        extra.push(this.create(eyes, program));
-      return { slots, extra };
-    });
-    const nodes = views.flatMap(({ extra }) => extra.map(({ node }) => node));
+  async prepareModifierSlots(renderer, program, eyes, slots, target) {
+    const extra = takeUnsubmittedSlots(slots, renderer._pipelines);
+    while (slots.length + extra.length < target)
+      extra.push(this.create(eyes, program));
     try {
-      if (nodes.length) await renderer.compileComputeAsync(nodes);
-      // A draw during compilation may also have stopped before submission.
-      for (const { slots } of views)
-        for (const { node } of takeUnsubmittedSlots(slots, renderer._pipelines))
-          node.dispose();
-      // Three r187 can resolve after a GPU pipeline failed to compile.
-      for (const { node } of views.flatMap(({ slots, extra }) =>
-        slots.concat(extra),
-      )) {
-        const { pipeline } = renderer._pipelines.get(node);
-        const gpu = pipeline && renderer.backend.get(pipeline);
-        if (!gpu?.pipeline || gpu.error)
-          throw new Error(
-            "WebGPU modifier projection pipeline failed to compile",
-          );
-      }
+      if (extra.length)
+        await renderer.compileComputeAsync(extra.map(({ node }) => node));
+      for (const { node } of takeUnsubmittedSlots(slots, renderer._pipelines))
+        node.dispose();
+      assertCompiled(renderer, [...slots, ...extra]);
     } catch (error) {
-      for (const node of nodes) node.dispose();
+      for (const { node } of extra) node.dispose();
       throw error;
     }
-
-    for (const { slots, extra } of views) slots.push(...extra);
+    if (program.disposed) {
+      for (const { node } of extra) node.dispose();
+    } else {
+      slots.push(...extra);
+    }
   }
 
   dispatch(renderer, accumulator, cameras, pending) {
@@ -144,7 +163,7 @@ export class ProjectionSlots {
   }
 
   compact(refresh, resized, backend) {
-    for (const slot of [...this.views, ...this.modifiers].flat()) {
+    for (const slot of [this.views, ...this.modifiers.values()].flat(2)) {
       // Prepared-only slots have no live bindings to refresh.
       if (backend.has(slot.node) && (unbind(slot.uniforms) || resized))
         refresh.add(slot.node);

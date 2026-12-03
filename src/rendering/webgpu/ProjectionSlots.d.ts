@@ -17,11 +17,15 @@ export declare class ProjectionSlots {
     releaseNode: (node: ComputeNode) => void,
   );
   readonly views: Slot[][];
+  readonly modifiers: Map<SplatModifierProgram, Slot[][]>;
+  private createPlain;
+  prepareStereo(renderer: WebGPURenderer): Promise<void>;
   private modifierSlots;
   private prepareModifierSlots;
   prepareModifier(
     renderer: WebGPURenderer,
     program: SplatModifierProgram,
+    eyes: number,
   ): Promise<void>;
   dispatch(
     renderer: WebGPURenderer,

@@ -92,6 +92,7 @@ export class SplatModifierPrograms {
     program.cached = true;
     try {
       await program.compileOnce(() => compile(program));
+      return program;
     } catch (error) {
       this.discardUnused(program);
       throw error;

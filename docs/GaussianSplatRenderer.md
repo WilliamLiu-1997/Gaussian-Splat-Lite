@@ -98,6 +98,8 @@ Errors during automatic updates are logged to the console, once per message, and
 
 WebXR needs no extra setup: render with your application camera as usual. A Splat model on either eye's layers is visible in both eyes.
 
+On native WebGPU, stereo shader preparation starts when the XR session begins. Splats appear in both eyes once their shaders are ready. The renderer reuses them on later sessions.
+
 For several views outside WebXR, render each one with its own camera. `ArrayCamera` is supported only in WebXR: elsewhere `update()` throws, and automatic draws skip the Splats and log an error. If each view needs its own sort order, give each camera its own Splat renderer on a separate layer.
 
 ## Color and postprocessing

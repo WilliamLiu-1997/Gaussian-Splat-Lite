@@ -12,6 +12,7 @@ import { ProjectionCache } from "./ProjectionCache.js";
 import { ProjectionSlots } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
 import { getSplatTextureSize } from "./SplatStorage.js";
+import { StereoProjection } from "./StereoProjection.js";
 import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 function buffer(name) {
   return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
@@ -61,7 +62,7 @@ export class ProjectedSplats {
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
-      this.onViewsReleased?.();
+      this.onViewsChanged?.();
     };
     this.matrix = new THREE.Matrix4();
     this.translation = new THREE.Matrix4();
@@ -145,7 +146,7 @@ export class ProjectedSplats {
     this.ready = renderer
       .compileComputeAsync([
         ...this.nodes,
-        ...this.slots.views.flat().map(({ node }) => node),
+        ...this.slots.views[0].map(({ node }) => node),
       ])
       .then(() => {
         this.initialized = true;
@@ -154,6 +155,20 @@ export class ProjectedSplats {
         this.error = error;
       });
     this.kernelWork = this.ready;
+    this.stereo = new StereoProjection(
+      (program) =>
+        this.queueCompile(() =>
+          program
+            ? this.slots.prepareModifier(renderer, program, 2)
+            : this.slots.prepareStereo(renderer),
+        ),
+      () => {
+        if (!this.disposed && renderer.xr.isPresenting) this.onViewsChanged?.();
+      },
+    );
+    this.onSessionStart = () => this.stereo.start(this.slots.modifiers.keys());
+    renderer.xr.addEventListener("sessionstart", this.onSessionStart);
+    if (renderer.xr.isPresenting) this.onSessionStart();
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
 
@@ -190,14 +205,20 @@ export class ProjectedSplats {
       });
     }
   }
-  compileShaderModifier(modifier) {
+  queueCompile(compile) {
     const ready = this.kernelWork.then(() => {
       if (this.error) throw this.error;
       if (this.disposed) throw new Error("Splat renderer is disposed");
-      return this.slots.prepareModifier(this.renderer, modifier);
+      return compile();
     });
     this.kernelWork = ready.catch(() => {});
     return ready;
+  }
+
+  compileShaderModifier(modifier) {
+    return this.queueCompile(() =>
+      this.slots.prepareModifier(this.renderer, modifier, 1),
+    );
   }
 
   /** Compact storage and refresh existing bindings without compiling or stopping draws. */
@@ -335,8 +356,12 @@ export class ProjectedSplats {
     const multiView = cameras[0] !== camera;
     // WebXR eyes share one generated, culled, compacted and sorted set, like
     // one head; each eye still gets its exact projection.
-    if (this.disposed || !this.initialized) {
-      // Draw nothing only during the initial precompile.
+    if (
+      this.disposed ||
+      !this.initialized ||
+      (cameras.length === 2 &&
+        (!this.stereo.started || !this.stereo.ready(null)))
+    ) {
       geometry.setIndirect(null);
       geometry.instanceCount = 0;
       return false;
@@ -414,6 +439,14 @@ export class ProjectedSplats {
       return true;
     // A failed or partially submitted update must not reuse the old snapshot.
     this.projectedInputs.length = 0;
+    if (
+      cameras.length === 2 &&
+      !this.stereo.modifiersReady(accumulator, cameras)
+    ) {
+      geometry.setIndirect(null);
+      geometry.instanceCount = 0;
+      return false;
+    }
     cameras.forEach((view, eye) => {
       this.setEye(eye, view, monoProjection, accumulator);
     });
@@ -470,6 +503,7 @@ export class ProjectedSplats {
     this.disposed = true;
     this.projectedInputs.length = 0;
     this.pendingInputs.length = 0;
+    this.renderer.xr.removeEventListener("sessionstart", this.onSessionStart);
     this.renderer.xr.removeEventListener("sessionend", this.onSessionEnd);
     void this.kernelWork.then(() => this.disposeResources());
   }

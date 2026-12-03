@@ -155,18 +155,25 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       backend.projection.ready.then(() => {
         if (!this.disposed) this.setDirty();
       });
-      // XR session end can reclaim the second eye's work storage.
-      backend.projection.onViewsReleased = () => {
+      // XR warmup and session end can require a new draw.
+      backend.projection.onViewsChanged = () => {
         if (!this.disposed) this.setDirty();
       };
     }
   }
-  prepareShaderModifier(modifiers) {
-    return this.modifierPrograms.prepare(modifiers, (program) =>
+  async prepareShaderModifier(modifiers) {
+    const program = await this.modifierPrograms.prepare(modifiers, (program) =>
       this.backend.kind === "webgpu"
         ? this.backend.projection.compileShaderModifier(program)
         : compileModifierMaterials(this.renderer, program),
     );
+    if (
+      program &&
+      this.backend.kind === "webgpu" &&
+      this.renderer.xr.isPresenting &&
+      !program.disposed
+    )
+      await this.backend.projection.stereo.prepare(program);
   }
   releaseShaderModifier(modifiers) {
     this.modifierPrograms.release(modifiers);
