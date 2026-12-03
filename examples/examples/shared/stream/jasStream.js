@@ -91,10 +91,11 @@ export function mountJasStream(title, Scheduler, path) {
     next.group.updateMatrixWorld(true);
     shell.showLoading(file);
     try {
-      await next.addSource({
+      const id = next.addSource({
         url: new URL(`/api/blob/${path}`, document.baseURI).href,
         manager,
       });
+      await next.getSource(id).initialized;
       await next.firstRenderable;
       if (stream !== next) return;
       shell.showReady(file, originalSplats);

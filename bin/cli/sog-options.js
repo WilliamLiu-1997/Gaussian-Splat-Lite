@@ -67,6 +67,9 @@ export function parse(args) {
   if (values.help) return;
   if (!positionals.length)
     throw new Error("Supply at least one PLY or SPZ input (see --help)");
+  for (const key of ["output", "temp-dir"])
+    if (values[key] !== undefined && !values[key].trim())
+      throw new Error(`--${key} requires a path`);
   if (values.output && positionals.length !== 1)
     throw new Error("--output requires exactly one input");
   return configure(values, positionals);

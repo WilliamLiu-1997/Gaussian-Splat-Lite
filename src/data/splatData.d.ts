@@ -48,4 +48,8 @@ export declare function getSplatByteLength(data: {
 
 export declare function lowerBound(values: Uint32Array, value: number): number;
 
-export declare function checkSplatStep(step: number): void;
+/** Checks forEachSplat() arguments, also where no Splat would be visited. */
+export declare function checkForEachSplatArgs(
+  callback: unknown,
+  step: number,
+): void;

@@ -36,12 +36,12 @@ export type RadLodRequest = {
     /** Stored SH degree; inputs of one degree share pools. */
     numSh: number;
     transform: number[];
+    lodBehindPenalty: number;
     pageCpuBytes: number;
     pageGpuBytes: number;
   }[];
   splatBudget: number;
   splatBudgetTolerance: number;
-  lodBehindPenalty: number;
   maxResidentCpuBytes: number;
   maxResidentGpuBytes: number;
   pixelThreshold: number;

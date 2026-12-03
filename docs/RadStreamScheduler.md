@@ -18,7 +18,7 @@ const streaming = new RadStreamScheduler({
 scene.add(streaming.group);
 streaming.setCamera(camera);
 streaming.setResolutionFromRenderer(camera, renderer); // Again after resizing.
-const sourceId = await streaming.addSource({ url: "/models/scene.rad" });
+const sourceId = streaming.addSource({ url: "/models/scene.rad" });
 
 renderer.setAnimationLoop(() => {
   streaming.update();
@@ -50,33 +50,31 @@ const streaming = new RadStreamScheduler({
   splatBudget: 3_000_000,
   maxConcurrentLoads: 4,
 });
-const building = await streaming.addSource({ url: "/models/building.rad" });
-const secondBuilding = await streaming.addSource({
+const building = streaming.addSource({ url: "/models/building.rad" });
+const secondBuilding = streaming.addSource({
   url: "/models/building.rad",
   transform: new THREE.Matrix4().makeTranslation(40, 0, 0),
 });
-const landscape = await streaming.addSource({ url: "/models/landscape.rad" });
+const landscape = streaming.addSource({ url: "/models/landscape.rad" });
 
 streaming.removeSource(secondBuilding);
 ```
 
-Use `addSource()` or `setSourceSettings()` to apply [mesh modifiers and edits to one input](SplatEdit.md#streaming-inputs).
-
-Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Detail is chosen across the combined scene, and the inputs share the splat budget, loading concurrency, and both memory budgets. Each input retains its own SH degree, capped by `maxSh`, and uses memory according to that degree.
+Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Detail is chosen across the combined scene, and the inputs share the splat budget, loading concurrency, and both memory budgets. Each input retains its own SH degree, capped by `maxSh`, and uses memory according to that degree. An input can override `lodBehindPenalty`; omitted, it follows the scheduler's setting.
 
 Each addition supplies one of `url`, `file`, or `fileBytes`, and its own `resolveFile`, `manager`, `requestHeader`, and `withCredentials` options. Use separate schedulers for inputs that need independent budgets.
 
-`addSource()` resolves to a stable ID when that input's metadata is ready. IDs are never renumbered or reused; `sourceIds` lists current IDs in insertion order, including pending additions. `removeSource(id)` immediately removes the input, cancels its pending work and returns whether it existed. Other inputs keep their loaded data and remain visible.
+`addSource()` returns a stable ID immediately. Await `streaming.getSource(id).initialized` for that input's metadata. IDs are never renumbered or reused; `sourceIds` lists current IDs in insertion order, including pending additions. `removeSource(id)` immediately removes the input, cancels its pending work and returns whether it existed. Other inputs keep their loaded data and remain visible.
 
-Move an input or change its `meshModifiers` and `edits` with `setSourceSettings(id, settings)`. Omitted keys keep their values, and loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings.
+To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, and replaces its [mesh modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
 
 ```js
-streaming.setSourceSettings(building, {
-  transform: new THREE.Matrix4().makeTranslation(60, 0, 0),
-});
+streaming.getSource(building).setTransform(
+  new THREE.Matrix4().makeTranslation(60, 0, 0),
+);
 ```
 
-`firstRenderable` resolves when the first selected data is displayed; it does not wait for every input to finish loading. `getBoundingBox()` and `stats` describe the combined scene. `splatBudget` and both memory budgets must be large enough to hold the coarsest detail of every nonempty input.
+`firstRenderable` resolves when the first selected data is displayed; it does not wait for every input to finish loading. `stats` describes the combined scene. `splatBudget` and both memory budgets must be large enough to hold the coarsest detail of every nonempty input.
 
 ## Cameras and resolution
 
@@ -130,6 +128,7 @@ Each `addSource()` call accepts:
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
 | `meshModifiers` | `[]` | Ordered mesh shader modifiers for this input, including meshes loaded later |
 | `edits` | `[]` | SDF edit groups for this input |
+| `lodBehindPenalty` | Scheduler value | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1` |
 | `resolveFile` | Relative URLs | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |
 | `manager` | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers |
 | `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Sensitive settings are not sent to other origins |
@@ -156,31 +155,14 @@ Memory grows as detail loads, up to the configured budgets; it is not reserved u
 
 | Method | Description |
 | --- | --- |
-| `addSource(options)` | Add an input; resolves to its stable ID once metadata is ready. Rejects for invalid or unsupported files |
+| `addSource(options)` | Add an input and return its stable ID immediately |
 | `removeSource(id)` | Cancel and release one input immediately; returns whether it existed |
 | `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered |
 | `setResolution(camera, width, height)` | Set a registered camera's size in CSS pixels; also accepts a `THREE.Vector2` |
 | `setResolutionFromRenderer(camera, renderer)` | Set a registered camera's size from `renderer.getSize()` |
 | `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
-| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's placement or effects without reloading, or read its current settings |
-| `getBoundingBox(sourceId?)` | Approximate box around the scene or one input, in the group's coordinates; empty until the first data loads |
-| `forEachSplat(callback, options?)` | Visit the Splats loaded for display as `(index, center, scales, quaternion, opacity, color, sourceId)`. See [Reading Splats](#reading-splats) |
-| `getNumSplats(sourceId?)` | Number of Splats loaded for display, in the whole scene or one input |
-| `dispose()` | Stop loading and release the scene. Pending additions and `firstRenderable` reject with `AbortError` |
-
-### Events
-
-The scheduler is a `THREE.EventDispatcher`. Listen with `addEventListener(type, listener)`:
-
-| Event | Sent when |
-| --- | --- |
-| `sourceadded` | `addSource()` adds an input. It is sent during the call, before the returned promise resolves; `event.sourceId` is the new ID. Call `setSourceSettings()` here to give the input modifiers or edits before any of its data shows. If a listener throws, the input is removed again and `addSource()` throws that error. If this was the only input, a pending `firstRenderable` also rejects with the same error |
-| `sourceremoved` | `removeSource()` removes an input; `event.sourceId` is its ID. Not sent by `dispose()` |
-| `dispose` | `dispose()` has released the scheduler |
-
-### Reading Splats
-
-The callback `index` is the Splat's [index](Splats.md#indices) in its RAD file, so `sourceId` and `index` together identify one Splat. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for sampling and world coordinates.
+| `getSource(id)` | Return the [StreamSource](StreamSource.md) for this ID, including pending additions. Returns `undefined` for unknown or removed IDs |
+| `dispose()` | Stop loading and release the scene. Pending `source.initialized` and `firstRenderable` promises reject with `AbortError` |
 
 ### On-demand rendering
 

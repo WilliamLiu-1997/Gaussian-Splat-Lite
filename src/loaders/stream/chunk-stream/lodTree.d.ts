@@ -48,10 +48,9 @@ export type LodTreeRequest = {
     transform: number[];
     lodBaseDistance: number;
     lodMultiplier: number;
+    lodBehindPenalty: number;
   }[];
   view: LodView;
-  lodBehindPenalty: number;
-  lodDistanceShrink: number;
 };
 /** Pack parent-before-child nodes with one file range per LOD node. */
 export declare function packLodTree(

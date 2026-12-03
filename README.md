@@ -117,7 +117,7 @@ This mode produces visible noise. Smooth it with the [experimental neural denois
 
 Use `RadStreamScheduler` for RAD scenes with levels of detail (LOD), `SogStreamScheduler` for SOG `lod-meta.json` scenes, or `Lcc2StreamScheduler` for `.lcc2` scenes. All three load detail as the camera moves and work on WebGPU and WebGL2.
 
-All three schedulers start empty. Add inputs with `addSource()` and remove them by their stable source ID with `removeSource(id)`. The addition promise waits for metadata, not rendered data.
+All three schedulers start empty. Each call to `addSource()` immediately returns a stable ID. Use `await streaming.getSource(id).initialized` to wait for that input's metadata, or `removeSource(id)` to cancel or remove it.
 
 For RAD, replace the `SplatMesh` loading and animation loop in the quick start with:
 
@@ -131,7 +131,7 @@ const streaming = new RadStreamScheduler({
 scene.add(streaming.group);
 streaming.setCamera(camera);
 streaming.setResolutionFromRenderer(camera, renderer); // CSS pixels; again after resizing.
-const sourceId = await streaming.addSource({ url: "/assets/scene.rad" });
+const sourceId = streaming.addSource({ url: "/assets/scene.rad" });
 
 renderer.setAnimationLoop(() => {
   streaming.update();
@@ -146,7 +146,7 @@ await streaming.firstRenderable;
 // streaming.group.removeFromParent();
 ```
 
-For streamed SOG, create an empty scheduler and add each input with `addSource()`. Its promise waits for that input's metadata. Register the camera and update before rendering each frame; SOG detail follows distance, so it needs no resolution:
+For streamed SOG, create an empty scheduler and add each input with `addSource()`. Register the camera and update before rendering each frame; SOG detail follows distance, so it needs no resolution:
 
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
@@ -157,7 +157,7 @@ const streaming = new SogStreamScheduler({
 });
 scene.add(streaming.group);
 streaming.setCamera(camera);
-const sourceId = await streaming.addSource({
+const sourceId = streaming.addSource({
   url: "/assets/scene/lod-meta.json",
 });
 
@@ -179,7 +179,7 @@ import { Lcc2StreamScheduler } from "gaussian-splat-lite";
 const streaming = new Lcc2StreamScheduler({ splatBudget: 3_000_000 });
 scene.add(streaming.group);
 streaming.setCamera(camera);
-const sourceId = await streaming.addSource({ url: "/assets/scene/meta.lcc2" });
+const sourceId = streaming.addSource({ url: "/assets/scene/meta.lcc2" });
 ```
 
 Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2StreamScheduler.md) for options, multiple inputs, and supported scene data.
@@ -215,6 +215,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 - [RadStreamScheduler](docs/RadStreamScheduler.md) — Large RAD scenes with adaptive detail.
 - [SogStreamScheduler](docs/SogStreamScheduler.md) — Large SOG scenes with adaptive detail.
 - [Lcc2StreamScheduler](docs/Lcc2StreamScheduler.md) — LCC2 scenes with adaptive detail.
+- [StreamSource](docs/StreamSource.md) — Placement, effects, and Splat queries for one streaming input.
 
 ## Development
 

@@ -117,7 +117,7 @@ Host `lod-meta.json` and `chunks/` together in the output directory. Load `lod-m
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
 const streaming = new SogStreamScheduler();
-await streaming.addSource({ url: "/models/scene-sog/lod-meta.json" });
+streaming.addSource({ url: "/models/scene-sog/lod-meta.json" });
 ```
 
 See [SOG streaming](SogStreamScheduler.md) for loading and display options.

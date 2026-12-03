@@ -1,13 +1,9 @@
 import type * as THREE from "three";
 import type { StreamResolutionSource } from "../StreamCameras.js";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
-import type {
-  StreamSchedulerEvents,
-  StreamSchedulerOptions,
-  StreamSplatCallback,
-  StreamStats,
-} from "../streamOptions.js";
+import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
 import type { RadStreamSourceOptions } from "./RadStreamLoader.js";
+import type { RadStreamSource } from "./RadStreamSource.js";
 export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
   /** Allowed fractional splat budget overshoot. Default: 0.1; 0 forbids overshoot. */
   splatBudgetTolerance?: number;
@@ -16,7 +12,7 @@ export type RadStreamSchedulerOptions = StreamSchedulerOptions & {
   /** Estimated GPU byte budget for resident streaming data. Defaults to 256 MiB on mobile and 1 GiB on desktop. */
   maxResidentGpuBytes?: number;
 };
-/** An input's settings that can change after creation. */
+/** @deprecated Use RadStreamSourceOptions for initial settings and getSource(id) to change them. */
 export type RadStreamSourceSettings = StreamSourceEffectSettings & {
   transform: THREE.Matrix4;
 };
@@ -32,7 +28,7 @@ export type RadStreamStats = StreamStats & {
   lodTimeMs: number;
 };
 /** Camera-driven RAD tree cuts with crossfades, on-demand pages and cooldown. */
-export declare class RadStreamScheduler extends THREE.EventDispatcher<StreamSchedulerEvents> {
+export declare class RadStreamScheduler {
   private readonly options;
   readonly group: THREE.Group;
   private readonly uploads;
@@ -76,17 +72,12 @@ export declare class RadStreamScheduler extends THREE.EventDispatcher<StreamSche
   constructor(options?: RadStreamSchedulerOptions);
   /** Current source IDs in insertion order, including pending additions. */
   get sourceIds(): readonly number[];
-  /** Resolves to a stable ID when metadata is ready; does not wait for rendered data. */
-  addSource(options: RadStreamSourceOptions): Promise<number>;
+  /** Returns the stable ID immediately. Await the source’s initialized promise for metadata. */
+  addSource(options: RadStreamSourceOptions): number;
   /** Cancel and release this input immediately. Returns false when absent. */
   removeSource(id: number): boolean;
-  /** IDs are never renumbered or reused. */
-  getSourceSettings(id: number): RadStreamSourceSettings;
-  /** Change an input's transform or effects while keeping its loaded data. */
-  setSourceSettings(
-    id: number,
-    settings: Partial<RadStreamSourceSettings>,
-  ): void;
+  /** The live input for this ID, or undefined if absent. */
+  getSource(id: number): RadStreamSource | undefined;
   private input;
   /** Target selected-node budget. Assigning a new value requests LOD selection. */
   get splatBudget(): number;
@@ -125,16 +116,6 @@ export declare class RadStreamScheduler extends THREE.EventDispatcher<StreamSche
     renderer: StreamResolutionSource,
   ): boolean;
   get stats(): RadStreamStats;
-  /** Visit the Splats loaded for display, in each input's own coordinates. */
-  forEachSplat(
-    callback: StreamSplatCallback,
-    options?: { step?: number; sourceId?: number },
-  ): void;
-  /** Number of Splats forEachSplat() visits with step 1. */
-  getNumSplats(sourceId?: number): number;
-  private shownBatches;
-  /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
-  getBoundingBox(sourceId?: number): THREE.Box3;
   private initializeSource;
   /** Check the pools required to keep every input root resident. */
   private checkRootBudget;

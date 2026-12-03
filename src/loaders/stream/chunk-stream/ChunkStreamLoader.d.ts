@@ -11,14 +11,16 @@ import type { ChunkInfo } from "./workerHandlers.js";
 export type ChunkStreamSourceOptions = StreamRequestOptions &
   Partial<StreamSourceEffectSettings> & {
     url: string;
-    /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
+    /** Model-to-group transform; identity when omitted. */
     transform?: Matrix4;
-    /** Load this input's environment; defaults to true. Change with setSourceSettings(). */
+    /** Load this input's environment; defaults to true. */
     environment?: boolean;
     /** Base LOD distance in world units; inherits the scheduler's value when omitted. Must be finite and positive. */
     lodBaseDistance?: number;
     /** Distance multiplier between LOD levels; inherits the scheduler's value when omitted. Must be finite and at least 1. */
     lodMultiplier?: number;
+    /** Behind-camera distance multiplier; inherits the scheduler's value when omitted. Must be finite and at least 1. */
+    lodBehindPenalty?: number;
     /** Returns owned Splats; the loader restores their decoded record order before slicing. */
     loadChunk?: (url: string, signal: AbortSignal) => Promise<Splats>;
   };

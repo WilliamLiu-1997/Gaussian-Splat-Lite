@@ -17,7 +17,7 @@ import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
   SH_KEYS,
-  checkSplatStep,
+  checkForEachSplatArgs,
   createSplatTextureArrays,
   getSplatTextureCount,
 } from "./splatData.js";
@@ -436,7 +436,7 @@ export class IndexedSplats extends Splats {
     }
   }
   forEachSplat(callback, { step = 1 } = {}) {
-    checkSplatStep(step);
+    checkForEachSplatArgs(callback, step);
     this.forEachSplatFrom(callback, step, 0);
   }
   /** Return the offset of the next sample in the following batch. */

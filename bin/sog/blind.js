@@ -33,6 +33,8 @@ export function parseBlind(values = []) {
       if (low !== undefined) {
         const range = [Number(low), Number(high)];
         if (
+          !low.trim() ||
+          !high.trim() ||
           !type.startsWith("unorm") ||
           !range.every(Number.isFinite) ||
           range[0] >= range[1] ||

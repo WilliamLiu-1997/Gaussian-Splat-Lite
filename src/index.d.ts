@@ -1,3 +1,7 @@
+export type { StreamSource } from "./loaders/stream/StreamSource.js";
+export type { ChunkStreamSource } from "./loaders/stream/chunk-stream/ChunkStreamSource.js";
+export type { RadStreamSource } from "./loaders/stream/rad-stream/RadStreamSource.js";
+export type { SplatParameterValue } from "./rendering/SplatParameters.js";
 export {
   SplatModifier,
   type SplatModifierOptions,

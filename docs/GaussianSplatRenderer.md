@@ -78,9 +78,10 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | --- | --- |
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
-| `addRenderModifier(modifier)` | Add a [shader modifier](SplatModifiers.md) to meshes with `renderModifiersEnabled` enabled (default). Modifiers run in the order added |
-| `removeRenderModifier(modifier)` | Remove one modifier and keep the others |
-| `clearRenderModifiers()` | Remove all of this renderer's modifiers |
+| `setRenderModifiers(modifiers)` | Replace the ordered [shader modifiers](SplatModifiers.md) for meshes with `renderModifiersEnabled` enabled (default). Pass `[]` to clear them |
+| `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this renderer |
+| `getParameter(name)` | Read the value set here, or `undefined` |
+| `deleteParameter(name)` | Remove the override for this uniform |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
 

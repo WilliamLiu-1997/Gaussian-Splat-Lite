@@ -1,4 +1,3 @@
-import { checkSplatStep } from "../../data/splatData.js";
 import { retryDelay } from "../../runtime/retry.js";
 
 const nav = globalThis.navigator;
@@ -76,32 +75,21 @@ export function streamRetryAt(error, failures) {
     ? performance.now() + retryDelay(failures)
     : Number.POSITIVE_INFINITY;
 }
-export function forEachStreamSplat(batches, callback, step) {
-  checkSplatStep(step);
-  let start = 0;
-  for (const [sourceId, batch] of batches) {
-    start = batch.source.forEachSplatFrom(
-      (index, center, scales, quaternion, opacity, color) =>
-        callback(index, center, scales, quaternion, opacity, color, sourceId),
-      step,
-      start,
-    );
-  }
-}
-
-/** Preserve the addition error if a removal listener throws during rollback. */
-export function rollbackStreamSource(scheduler, id) {
-  try {
-    scheduler.removeSource(id);
-  } catch (error) {
-    console.error("Stream source rollback failed", error);
-  }
+/**
+ * Application callbacks run inside scheduler tasks. Like DOM event listeners,
+ * a throwing callback is reported as an uncaught error, so it cannot change
+ * scheduler state or turn a successful load into a failure.
+ */
+function reportCallbackError(error) {
+  queueMicrotask(() => {
+    throw error;
+  });
 }
 export function notifyStreamChange(options) {
   try {
     options.onChange?.();
   } catch (error) {
-    console.error("Stream onChange failed", error);
+    reportCallbackError(error);
   }
 }
 export function notifyStreamError(options, error, url) {
@@ -109,6 +97,6 @@ export function notifyStreamError(options, error, url) {
     if (options.onError) options.onError(error, url);
     else console.error("Streaming load failed", url, error);
   } catch (callbackError) {
-    console.error("Stream onError failed", callbackError);
+    reportCallbackError(callbackError);
   }
 }

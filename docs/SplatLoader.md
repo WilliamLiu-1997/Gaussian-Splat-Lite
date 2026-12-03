@@ -29,6 +29,8 @@ loader.load(
 );
 ```
 
+Without `onError`, `load()` does not report loading errors. To handle them with a promise, use `loadAsync()`, which rejects with the error.
+
 If you do not need the loader API, `new SplatMesh({ url })` loads a model in one step; see [SplatMesh](SplatMesh.md).
 
 For large RAD scenes with levels of detail, use [RadStreamScheduler](RadStreamScheduler.md). For SOG `lod-meta.json` scenes, use [SogStreamScheduler](SogStreamScheduler.md). For `.lcc2` scenes, use [Lcc2StreamScheduler](Lcc2StreamScheduler.md).

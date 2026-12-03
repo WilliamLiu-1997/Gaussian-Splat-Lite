@@ -57,7 +57,7 @@ Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them th
 
 | Property | Type / default | Description |
 | --- | --- | --- |
-| `initialized` | `Promise<SplatMesh>` | Resolves when loading and the `onLoad` callback have finished |
+| `initialized` | `Promise<SplatMesh>` | Resolves when loading and the `onLoad` callback have finished. Rejects with `AbortError` if the mesh is disposed, also while it is loading |
 | `isInitialized` | `boolean` | Whether loading has finished |
 | `numSplats` | `number` | Current Splat count |
 | `recolor` | `THREE.Color(1, 1, 1)` | Color multiplier for the whole model |
@@ -77,14 +77,15 @@ Changes to the transform, `recolor`, `opacity`, and edits are picked up automati
 | --- | --- |
 | `getBoundingBox(centersOnly?, target?)` | Box around the Splat centers; pass `false` to also cover each Splat's size and shape. See [Bounding box](#bounding-box) |
 | `forEachSplat(callback, options?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass `{ step: 10 }` to visit every tenth Splat. `index` is the Splat's [index](Splats.md#indices) in the file |
-| `addMeshModifier(modifier)` | Append a [shader modifier](SplatModifiers.md) to this mesh |
-| `removeMeshModifier(modifier)` | Remove that modifier |
-| `clearMeshModifiers()` | Remove all modifiers from this mesh |
+| `setMeshModifiers(modifiers)` | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them |
+| `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this mesh |
+| `getParameter(name)` | Read the value set here, or `undefined` |
+| `deleteParameter(name)` | Remove the override for this uniform |
 | `updateVersion(options?)` | Refresh the model and sort it again; rarely needed, see [Forcing an update](#forcing-an-update) |
 | `updateMappingVersion()` | Refresh after the Splat count changed; rarely needed |
 | `dispose()` | Release the mesh and its `Splats`; see [Disposing](#disposing) |
 
-Mesh modifiers run in the order added, before renderer modifiers. Adding the same modifier twice runs it only once.
+Mesh modifiers run in array order, before renderer modifiers. Repeated modifiers run once, at their first position.
 
 ### Bounding box
 

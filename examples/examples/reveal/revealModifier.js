@@ -1,3 +1,4 @@
+import { SplatModifier } from "gaussian-splat-lite";
 import * as THREE from "three";
 import * as N from "three/tsl";
 import { lightFalloff, referenceRadius } from "./revealSettings.js";
@@ -30,9 +31,9 @@ export function endWaveProgress(distance, layered) {
   return (distanceCost * distance + trailingEdge) / extent;
 }
 
-const glsl = (layered, metric) => `
+const glsl = (layered) => `
   vec3 delta = (center - revealCenter) * inverseScale;
-  float distance = ${distanceCost} * length(delta * vec3(${metric.toArray()}));
+  float distance = ${distanceCost} * length(delta * metric);
   float front = waveProgress * ${layered ? layeredExtent : waveExtent} - distance;
   vec3 a = center - lightA, b = center - lightB, c = center - lightC;
   float nearestSq = min(dot(a,a), min(dot(b,b), dot(c,c)));
@@ -101,13 +102,9 @@ const glsl = (layered, metric) => `
   color.rgb = revealed + lampColor;
 `;
 
-function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
+function tsl({ center, scale, rotation, color, seed }, u, layered) {
   const delta = center.sub(u.revealCenter).mul(u.inverseScale).toVar();
-  const distance = delta
-    .mul(N.vec3(metric.x, metric.y, metric.z))
-    .length()
-    .mul(distanceCost)
-    .toVar();
+  const distance = delta.mul(u.metric).length().mul(distanceCost).toVar();
   const front = u.waveProgress
     .mul(layered ? layeredExtent : waveExtent)
     .sub(distance)
@@ -248,23 +245,57 @@ function tsl({ center, scale, rotation, color, seed }, u, layered, metric) {
   color.rgb.assign(N.mix(revealed, N.vec3(1), rim.mul(0.87)).add(lampColor));
 }
 
-export function revealOptions(center, inverseScale, layered, metric) {
-  const position = () => ({ type: "worldPosition", value: center.clone() });
-  return {
-    glsl: glsl(layered, metric),
-    tsl: (splat, uniforms) => tsl(splat, uniforms, layered, metric),
-    useSeed: layered,
-    uniforms: {
-      waveProgress: { type: "float", value: 0 },
-      inverseScale: { type: "float", value: inverseScale },
-      revealCenter: position(),
-      lightPower: { type: "float", value: 0 },
-      lightA: position(),
-      lightB: position(),
-      lightC: position(),
-      ...(layered && {
-        particleMotion: { type: "vec2", value: new THREE.Vector2() },
-      }),
-    },
+function createRevealModifier(layered, prefix) {
+  const position = () => ({
+    type: "worldPosition",
+    value: new THREE.Vector3(),
+  });
+  const uniforms = {
+    waveProgress: { type: "float", value: 0 },
+    inverseScale: { type: "float", value: 1 },
+    revealCenter: position(),
+    metric: { type: "vec3", value: new THREE.Vector3(1, 1, 1) },
+    lightPower: { type: "float", value: 0 },
+    lightA: position(),
+    lightB: position(),
+    lightC: position(),
+    ...(layered && {
+      particleMotion: { type: "vec2", value: new THREE.Vector2() },
+    }),
   };
+  const entries = Object.entries(uniforms);
+  const parameters = Object.freeze(
+    Object.fromEntries(entries.map(([name]) => [name, prefix + name])),
+  );
+  const scopedUniforms = Object.fromEntries(
+    entries.map(([name, spec]) => [parameters[name], spec]),
+  );
+  const locals = entries.map(([name, { type }]) => {
+    const glslType = type === "worldPosition" ? "vec3" : type;
+    return `${glslType} ${name} = ${parameters[name]};`;
+  });
+  const modifier = new SplatModifier({
+    glsl: `${locals.join("\n")}\n${glsl(layered)}`,
+    tsl: (splat, scoped) => {
+      const local = Object.fromEntries(
+        entries.map(([name]) => [name, scoped[parameters[name]]]),
+      );
+      tsl(splat, local, layered);
+    },
+    useSeed: layered,
+    uniforms: scopedUniforms,
+  });
+  return Object.freeze({ modifier, parameters });
+}
+
+const variants = [[], []];
+
+/** The shared modifier and its uniform names. Set values on each target. */
+export function getRevealModifier(layered = false, slot = 0) {
+  const list = variants[Number(layered)];
+  list[slot] ??= createRevealModifier(
+    layered,
+    `reveal${layered ? "Dual" : "Single"}${slot}_`,
+  );
+  return list[slot];
 }

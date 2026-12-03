@@ -7,7 +7,10 @@ import {
 import * as THREE from "three";
 import { Splats } from "../data/Splats.js";
 import { SplatRaycastQuery } from "../data/raycast.js";
+import { checkForEachSplatArgs } from "../data/splatData.js";
 import { SplatModifierStack } from "../rendering/SplatModifierStack.js";
+import { SplatParameters } from "../rendering/SplatParameters.js";
+import { abortable } from "../runtime/abort.js";
 import * as wasm from "../runtime/wasm.js";
 import { SplatEdit, SplatEditSdf, SplatEdits } from "./SplatEdit.js";
 import { SplatEditBlind } from "./SplatEditBlind.js";
@@ -30,6 +33,9 @@ function validateSplatMeshInitializationInputs(options) {
     );
   }
 }
+function sourceDetachedError() {
+  return new DOMException("SplatMesh source was detached", "AbortError");
+}
 /** A scene object backed by a fixed encoded splat source and RGBA SDF edits. */
 export class SplatMesh extends THREE.Object3D {
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
@@ -41,33 +47,43 @@ export class SplatMesh extends THREE.Object3D {
   }
   get initialized() {
     const source = this.splats;
-    if (!source) return Promise.resolve(this);
     // Read every frame: the callbacks live in their own method, so this
     // getter allocates nothing while the source is unchanged.
-    if (source.initialized !== this.lastInitialization)
+    if ((source?.initialized ?? null) !== this.lastInitialization)
       this.followInitialization(source);
     return this.readiness;
   }
   followInitialization(source) {
+    if (!source) {
+      this.lastInitialization = null;
+      this.readiness = Promise.reject(sourceDetachedError());
+      void this.readiness.catch(() => {});
+      return;
+    }
     const pending = source.initialized;
     this.lastInitialization = pending;
-    this.readiness = pending.then(
+    const ready = pending.then(
       async () => {
-        if (pending !== this.splats?.initialized) return this.initialized;
-        this.numSplats = source.getNumSplats();
-        this.updateMappingVersion();
-        await this.onLoad?.(this);
-        return this;
+        if (pending === this.splats?.initialized) {
+          this.numSplats = source.getNumSplats();
+          this.updateMappingVersion();
+          await this.onLoad?.(this);
+        }
+        if (!this.splats) throw sourceDetachedError();
+        return pending === this.splats.initialized ? this : this.initialized;
       },
       (error) => {
-        if (pending !== this.splats?.initialized) return this.initialized;
+        if (this.splats && pending !== this.splats.initialized)
+          return this.initialized;
         throw error;
       },
     );
+    this.readiness = abortable(ready, this.initializationController.signal);
     void this.readiness.catch(() => {});
   }
   constructor(options = {}) {
     super();
+    this.initializationController = new AbortController();
     this.numSplats = 0;
     this.recolor = new THREE.Color(1, 1, 1);
     this.opacity = 1;
@@ -76,6 +92,7 @@ export class SplatMesh extends THREE.Object3D {
       throw new Error("maxSh must be an integer between 0 and 4");
     this.edits = null;
     this.sdfEdits = null;
+    this.modifierParameters = new SplatParameters();
     this.meshModifierStack = null;
     this._renderModifiersEnabled = options.renderModifiersEnabled ?? true;
     this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
@@ -89,7 +106,7 @@ export class SplatMesh extends THREE.Object3D {
     this.hasLastMatrixWorld = false;
     this.lastRecolor = new THREE.Vector4().setScalar(Number.NaN);
     this.sdfCoordinateOrigin = new THREE.Vector3();
-    if (options.splats && !(options.splats instanceof Splats)) {
+    if (options.splats !== undefined && !(options.splats instanceof Splats)) {
       throw new TypeError("SplatMesh splats must be a Splats instance");
     }
     validateSplatMeshInitializationInputs(options);
@@ -115,8 +132,10 @@ export class SplatMesh extends THREE.Object3D {
     this.onLoad = options.onLoad;
     void this.initialized;
   }
-  forEachSplat(callback, options) {
-    this.splats?.forEachSplat(callback, options);
+  forEachSplat(callback, { step = 1 } = {}) {
+    // Checked here too: a mesh without a source visits nothing.
+    checkForEachSplatArgs(callback, step);
+    this.splats?.forEachSplat(callback, { step });
   }
   get renderModifiersEnabled() {
     return this._renderModifiersEnabled;
@@ -126,30 +145,35 @@ export class SplatMesh extends THREE.Object3D {
     this._renderModifiersEnabled = enabled;
     this.meshModifierChanged();
   }
+  setParameter(name, value) {
+    this.modifierParameters.set(name, value);
+  }
+  getParameter(name) {
+    return this.modifierParameters.get(name);
+  }
+  deleteParameter(name) {
+    this.modifierParameters.delete(name);
+  }
   get meshModifiers() {
     return [...(this.meshModifierStack?.items ?? [])];
   }
-  addMeshModifier(modifier) {
+  setMeshModifiers(modifiers) {
     this.setMeshModifierStack(
-      SplatModifierStack.add(this.meshModifierStack, modifier, () =>
-        this.meshModifierChanged(),
+      SplatModifierStack.replace(
+        this.meshModifierStack,
+        modifiers,
+        this.modifierParameters,
+        () => this.meshModifierChanged(),
       ),
     );
   }
-  removeMeshModifier(modifier) {
-    this.setMeshModifierStack(
-      SplatModifierStack.remove(this.meshModifierStack, modifier, () =>
-        this.meshModifierChanged(),
-      ),
-    );
-  }
-  clearMeshModifiers() {
-    this.setMeshModifierStack(null);
-  }
-  setSourceModifiers(modifiers) {
+  setSourceModifiers(modifiers, parameters) {
+    this.modifierParameters.inherit(parameters);
     this.setMeshModifierStack(
       modifiers.length
-        ? new SplatModifierStack(modifiers, () => this.meshModifierChanged())
+        ? new SplatModifierStack(modifiers, this.modifierParameters, () =>
+            this.meshModifierChanged(),
+          )
         : null,
     );
   }
@@ -167,7 +191,8 @@ export class SplatMesh extends THREE.Object3D {
     });
   }
   dispose() {
-    this.clearMeshModifiers();
+    this.initializationController.abort(sourceDetachedError());
+    this.setMeshModifierStack(null);
     this.edits = null;
     super.dispose();
     this.sdfEdits?.dispose();

@@ -146,7 +146,7 @@ const renderOptionActions = {
   environment: (value) => {
     if (!isChunkStream(activeStream)) return;
     for (const id of activeStream.sourceIds) {
-      activeStream.setSourceSettings(id, { environment: value });
+      activeStream.getSource(id).setEnvironment(value);
     }
   },
   splatBudgetMode: (value) => {
@@ -359,9 +359,11 @@ function frameSplat(splat) {
   const { controls, denoiser } = rendererState;
   denoiser?.reset();
   const streamed = activeStream?.group === splat;
-  const sourceBounds = streamed
-    ? activeStream.getBoundingBox()
-    : splat.getBoundingBox();
+  const sourceBounds = streamed ? new THREE.Box3() : splat.getBoundingBox();
+  if (streamed) {
+    for (const id of activeStream.sourceIds)
+      sourceBounds.union(activeStream.getSource(id).getBoundingBox());
+  }
   splat.updateWorldMatrix(true, false);
   const bounds = splat.userData.frameBounds?.clone() ?? sourceBounds.clone();
   bounds.applyMatrix4(splat.matrixWorld);
@@ -439,7 +441,8 @@ async function initializeModel(
     });
     model.stream.setCamera(camera);
     try {
-      await model.stream.addSource({ ...source, manager });
+      const id = model.stream.addSource({ ...source, manager });
+      await model.stream.getSource(id).initialized;
       model.splat = model.stream.group;
       return;
     } catch (error) {
@@ -460,11 +463,12 @@ async function initializeModel(
     });
     model.stream.setCamera(camera);
     model.splat = model.stream.group;
-    await model.stream.addSource({
+    const id = model.stream.addSource({
       url,
       manager,
       environment: optionsPanel.getValue("environment"),
     });
+    await model.stream.getSource(id).initialized;
     const manifest = await new THREE.FileLoader(manager)
       .setResponseType("json")
       .loadAsync(url);

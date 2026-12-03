@@ -56,7 +56,7 @@ Calling `initialize()` again or `dispose()` cancels a load still in progress; it
 
 ## Reading streaming Splats
 
-RAD, SOG, and LCC2 schedulers visit the Splats currently loaded for display, including both levels during a fade. The callback receives the input's `sourceId` after `color`. With `{ step: 10 }`, sampling continues across chunks and inputs. Add `sourceId` to sample just one input.
+Each input of a RAD, SOG, or LCC2 scheduler has a [StreamSource](StreamSource.md#reading-splats) whose `forEachSplat()` visits the Splats currently loaded for display, including both levels during a fade. The callback receives the input's `sourceId` after `color`. With `{ step: 10 }`, sampling continues across the chunks of that input.
 
 Centers are in each input's own coordinates. To collect the world position of every tenth Splat in each input, apply its transform and the group's world matrix. Clone each center because the callback reuses it.
 
@@ -65,13 +65,11 @@ const points = [];
 const toWorld = new THREE.Matrix4();
 streaming.group.updateWorldMatrix(true, false);
 for (const id of streaming.sourceIds) {
-  toWorld.multiplyMatrices(
-    streaming.group.matrixWorld,
-    streaming.getSourceSettings(id).transform,
-  );
-  streaming.forEachSplat(
+  const source = streaming.getSource(id);
+  toWorld.multiplyMatrices(streaming.group.matrixWorld, source.getTransform());
+  source.forEachSplat(
     (index, center) => points.push(center.clone().applyMatrix4(toWorld)),
-    { step: 10, sourceId: id },
+    { step: 10 },
   );
 }
 ```

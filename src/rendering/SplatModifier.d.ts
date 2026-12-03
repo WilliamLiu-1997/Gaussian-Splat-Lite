@@ -1,24 +1,19 @@
-import type { Vector3 } from "three";
+import type { Color, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from "three";
 import type { Node } from "three/webgpu";
 import type { SplatModifierStack } from "./SplatModifierStack.js";
+import type { SplatParameterValue } from "./SplatParameters.js";
 import type { Uniforms } from "./uniforms.js";
 
 export type SplatModifierUniforms = Record<
   string,
+  | { type: "float" | "int" | "uint"; value: number }
+  | { type: "bool"; value: boolean }
+  | { type: "vec2"; value: Vector2 }
+  | { type: "vec3"; value: Vector3 | Color }
   | { type: "worldPosition"; value: Vector3 }
-  | {
-      type:
-        | "float"
-        | "int"
-        | "uint"
-        | "bool"
-        | "vec2"
-        | "vec3"
-        | "vec4"
-        | "mat3"
-        | "mat4";
-      value: unknown;
-    }
+  | { type: "vec4"; value: Vector4 }
+  | { type: "mat3"; value: Matrix3 }
+  | { type: "mat4"; value: Matrix4 }
 >;
 export interface SplatModifierOptions<
   U extends SplatModifierUniforms = SplatModifierUniforms,
@@ -46,7 +41,7 @@ export interface SplatModifierOptions<
     },
   ) => void;
 }
-/** Add it to a SplatMesh or a GaussianSplatRenderer. Holders share its uniforms. */
+/** Reusable shader code and uniform defaults for meshes, sources and renderers. */
 export declare class SplatModifier<
   U extends SplatModifierUniforms = SplatModifierUniforms,
 > {
@@ -56,8 +51,8 @@ export declare class SplatModifier<
   readonly useSeed: boolean;
   /** @internal */ parameters(
     origin: Vector3,
+    values: { value: Record<string, SplatParameterValue> | null },
   ): Record<string, { type: string; readonly value: unknown }>;
-  setUniform(name: string, value: unknown): void;
   /** Request a refresh after changing an external shader input. */
   invalidate(): void;
 }

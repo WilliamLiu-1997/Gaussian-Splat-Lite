@@ -1,4 +1,5 @@
 import { Vector3 } from "three";
+import { checkUniformName } from "./SplatParameters.js";
 import { N, uniformBinding } from "./tsl/shaderUtils.js";
 
 const wgslTypes = {
@@ -12,9 +13,8 @@ const wgslTypes = {
   mat3: "mat3x3f",
   mat4: "mat4x4f",
 };
-const fields = ["center", "renderOrigin", "scale", "rotation", "color", "seed"];
 
-/** Shader text is immutable. Every mesh and renderer holding it shares its uniforms. */
+/** Reusable shader code and uniform defaults. */
 export class SplatModifier {
   get isSplatModifier() {
     return true;
@@ -26,17 +26,12 @@ export class SplatModifier {
     this.stacks = new Set();
     this.version = 0;
     for (const [name, spec] of Object.entries(uniforms ?? {})) {
-      if (
-        !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ||
-        fields.includes(name) ||
-        /^(gl_|gsl)/i.test(name) ||
-        (spec.type !== "worldPosition" && !Object.hasOwn(wgslTypes, spec.type))
-      ) {
-        throw new Error(`Invalid splat modifier uniform: ${name}`);
-      }
+      checkUniformName(name);
+      if (spec.type !== "worldPosition" && !Object.hasOwn(wgslTypes, spec.type))
+        throw new Error(`Invalid uniform type for ${name}: ${spec.type}`);
       this.uniforms[name] = {
         type: spec.type,
-        value: spec.type === "worldPosition" ? spec.value.clone() : spec.value,
+        value: spec.value.clone?.() ?? spec.value,
       };
     }
     if (!options.glsl && !options.wgsl && !options.tsl)
@@ -44,40 +39,31 @@ export class SplatModifier {
   }
   // Each draw/compute binding owns its origin. Accumulators can be displayed and
   // regenerated at different origins while sharing the same modifier.
-  parameters(origin) {
+  parameters(origin, values) {
     return Object.fromEntries(
       Object.entries(this.uniforms).map(([name, spec]) => {
         const worldPosition = spec.type === "worldPosition";
-        if (!worldPosition && spec.type !== "vec3") return [name, spec];
-        const vector = new Vector3();
+        const vector =
+          worldPosition || spec.type === "vec3" ? new Vector3() : null;
         return [
           name,
           {
-            type: "vec3",
+            type: worldPosition ? "vec3" : spec.type,
             get value() {
-              const value = spec.value;
+              const value = values.value?.[name] ?? spec.value;
               if (worldPosition) return vector.subVectors(value, origin);
-              return value.isColor ? vector.setFromColor(value) : value;
+              return vector && value.isColor
+                ? vector.setFromColor(value)
+                : value;
             },
           },
         ];
       }),
     );
   }
-  setUniform(name, value) {
-    if (!Object.hasOwn(this.uniforms, name))
-      throw new Error(`Unknown splat modifier uniform: ${name}`);
-    const uniform = this.uniforms[name];
-    if (uniform.type === "worldPosition") uniform.value.copy(value);
-    else {
-      if (typeof value !== "object" && uniform.value === value) return;
-      uniform.value = value;
-    }
-    this.invalidate();
-  }
   invalidate() {
     this.version++;
-    for (const stack of this.stacks) stack.onChange();
+    for (const stack of this.stacks) stack.invalidate();
   }
 }
 
@@ -121,10 +107,15 @@ export function glslModifier(shader, binding, stage, uniforms) {
       "#define GSL_MODIFIER_HOOK",
       "#define GSL_RENDER_SEED 0",
     );
+  const values = uniforms.modifierParameters ?? {
+    value: binding.parameters.values,
+  };
   const declarations = [];
   const calls = [];
   for (const [index, item] of binding.items.entries()) {
-    const params = Object.entries(item.parameters(uniforms.renderOrigin.value));
+    const params = Object.entries(
+      item.parameters(uniforms.renderOrigin.value, values),
+    );
     const fn = `gsl${stage}Modifier${index}`;
     const args = [];
     for (const [name, spec] of params) {
@@ -159,8 +150,11 @@ export function glslModifier(shader, binding, stage, uniforms) {
 export function nodeModifier(binding, stage, language, uniforms) {
   if (!binding) return null;
   const renderOrigin = uniformBinding(uniforms, "renderOrigin", "vec3");
+  const values = uniforms.modifierParameters ?? {
+    value: binding.parameters.values,
+  };
   const steps = binding.items.map((item, index) => {
-    const parameters = item.parameters(uniforms.renderOrigin.value);
+    const parameters = item.parameters(uniforms.renderOrigin.value, values);
     const entries = Object.entries(parameters);
     const params = Object.fromEntries(
       entries.map(([name, spec]) => [

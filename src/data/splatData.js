@@ -75,7 +75,10 @@ export function lowerBound(values, value) {
   return low;
 }
 
-export function checkSplatStep(step) {
+/** Checks forEachSplat() arguments, also where no Splat would be visited. */
+export function checkForEachSplatArgs(callback, step) {
+  if (typeof callback !== "function")
+    throw new TypeError("Expected a callback function");
   if (!Number.isSafeInteger(step) || step < 1)
     throw new RangeError("Expected a positive integer step");
 }

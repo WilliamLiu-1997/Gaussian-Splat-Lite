@@ -15,10 +15,10 @@ import {
   meetingPoint,
 } from "./revealSettings.js";
 import {
-  createTrailModifier,
   flareWidths,
   segments,
   tailWidths,
+  trailModifier,
 } from "./trailModifier.js";
 
 const fullTurn = 2 * Math.PI;
@@ -125,14 +125,7 @@ function trailSource(tracks, seed) {
   });
 }
 
-export function createTrails(
-  group,
-  seed,
-  pathBounds,
-  pathToWorld,
-  layered,
-  layout,
-) {
+export function createTrails(seed, pathBounds, pathToWorld, layered, layout) {
   const lights = Array.from({ length: orbCount }, () => new THREE.Vector3());
   let tracks = makeTracks(seed, pathBounds, layout);
   let revealStart = layered ? 0 : findRevealStart(tracks);
@@ -142,9 +135,12 @@ export function createTrails(
     raycastable: false,
     editable: false,
   });
-  const modifier = createTrailModifier(1 / pathToWorld.getMaxScaleOnAxis());
-  mesh.addMeshModifier(modifier);
-  group.add(mesh);
+  mesh.setParameter("inverseScale", 1 / pathToWorld.getMaxScaleOnAxis());
+  mesh.setMeshModifiers([trailModifier]);
+  mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldAutoUpdate = false;
+  mesh.matrixWorld.copy(pathToWorld);
+  mesh.visible = false;
 
   function setSeed(value) {
     tracks = makeTracks(value, pathBounds, layout);
@@ -183,9 +179,9 @@ export function createTrails(
     tracks.forEach((path, i) => {
       path.getPointAt(head, lights[i]);
     });
-    modifier.setUniform("flight", head);
-    modifier.setUniform("power", power);
-    modifier.setUniform("pulse", time * 4);
+    mesh.setParameter("flight", head);
+    mesh.setParameter("power", power);
+    mesh.setParameter("pulse", time * 4);
     return lampPower(time, power);
   }
   return {

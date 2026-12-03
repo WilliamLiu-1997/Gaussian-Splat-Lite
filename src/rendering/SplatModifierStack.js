@@ -1,39 +1,66 @@
-// A streaming input passes the same ordered array to all its current batches.
-const resourcesByList = new WeakMap();
+// Work-buffer programs depend on the ordered shaders and output format.
+const programs = new WeakMap();
 
 export class SplatModifierStack {
-  constructor(items, onChange) {
-    this.items = items;
+  constructor(items, parameters, onChange) {
+    this.parameters = parameters;
+    this.source = parameters.source;
+    this.version = 0;
     this.useSeed = items.some((item) => item.useSeed);
-    let cache = resourcesByList.get(items);
+    let variants = programs.get(items[0]);
+    if (!variants) {
+      variants = new Set();
+      programs.set(items[0], variants);
+    }
+    let cache;
+    for (const variant of variants) {
+      if (
+        items.length === variant.items.length &&
+        items.every((item, i) => item === variant.items[i])
+      ) {
+        cache = variant;
+        break;
+      }
+    }
     if (!cache) {
-      cache = { resources: new Map(), users: 0 };
-      resourcesByList.set(items, cache);
+      const parameterNames = new Set(
+        items.flatMap((item) => Object.keys(item.uniforms)),
+      );
+      cache = { items, parameterNames, resources: new Map(), users: 0 };
+      variants.add(cache);
     }
     cache.users++;
     this.cache = cache;
+    this.items = cache.items;
+    this.parameterNames = cache.parameterNames;
+    parameters.stacks.add(this);
+    this.source?.stacks.add(this);
     this.onChange = onChange;
     for (const item of items) item.stacks.add(this);
   }
 
-  /** Returns the same stack when the modifier is already in it. */
-  static add(stack, modifier, onChange) {
-    if (modifier?.isSplatModifier !== true)
-      throw new TypeError("Expected a SplatModifier");
-    const items = stack?.items ?? [];
-    if (items.includes(modifier)) return stack;
-    return new SplatModifierStack([...items, modifier], onChange);
+  static replace(stack, modifiers, parameters, onChange) {
+    if (!Array.isArray(modifiers))
+      throw new TypeError("Expected a modifier array");
+    if (!modifiers.length) return null;
+
+    const items = [...new Set(modifiers)];
+    if (
+      stack?.items.length === items.length &&
+      items.every((item, i) => item === stack.items[i])
+    )
+      return stack;
+
+    for (const item of items) {
+      if (item?.isSplatModifier !== true)
+        throw new TypeError("Expected a SplatModifier");
+    }
+    return new SplatModifierStack(items, parameters, onChange);
   }
 
-  /** Returns the same stack when the modifier is not in it. */
-  static remove(stack, modifier, onChange) {
-    if (!stack?.items.includes(modifier)) return stack;
-    const items = stack.items.filter((item) => item !== modifier);
-    return items.length ? new SplatModifierStack(items, onChange) : null;
-  }
-
-  get version() {
-    return this.items.reduce((sum, item) => sum + item.version, 0);
+  invalidate() {
+    this.version++;
+    this.onChange();
   }
 
   resource(key, create) {
@@ -46,9 +73,11 @@ export class SplatModifierStack {
     const cache = this.cache;
     if (!cache) return;
     this.cache = null;
+    this.parameters.stacks.delete(this);
+    this.source?.stacks.delete(this);
     for (const item of this.items) item.stacks.delete(this);
     if (--cache.users === 0) {
-      resourcesByList.delete(this.items);
+      programs.get(this.items[0]).delete(cache);
       for (const value of cache.resources.values()) value.dispose();
       cache.resources.clear();
     }

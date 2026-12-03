@@ -16,13 +16,11 @@ export declare function captureSogView(
 ): LodView;
 /** Stable key of a view, for skipping unchanged selection requests. */
 export declare function getSogViewKey(view: LodView): string;
-/** One input's tree bounds and median region size. */
+/** One input's tree bounds. */
 export declare class SogVisibility {
   private readonly manifest;
   private readonly cameras;
   private readonly bound;
-  private readonly typicalHalfSize;
-  private readonly shrink;
   private readonly closest;
   private readonly inverseModelView;
   private readonly sourceTransform;
@@ -32,7 +30,6 @@ export declare class SogVisibility {
     id: number,
     cameras: PreparedCamera[],
     lodBehindPenalty: number,
-    lodDistanceShrink: number,
   ): number;
 }
 

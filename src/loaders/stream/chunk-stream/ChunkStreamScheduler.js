@@ -16,53 +16,50 @@ import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
-  forEachStreamSplat,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
-  rollbackStreamSource,
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
 import { ChunkStreamBatch } from "./ChunkStreamBatch.js";
 import { ChunkStreamLoader } from "./ChunkStreamLoader.js";
+import {
+  ChunkStreamSource,
+  checkEnvironment,
+  checkLodBaseDistance,
+  checkLodMultiplier,
+} from "./ChunkStreamSource.js";
 const EMPTY_SELECTION = new Uint32Array(0);
 const MAX_REGION_WRITES = 64;
 const MAX_REGION_UPLOAD_BYTES = 8 * 1024 * 1024;
 function* retryDeadlines(chunks) {
   for (const chunk of chunks) yield chunk.retryAt;
 }
-function checkLodBaseDistance(value) {
-  if (!Number.isFinite(value) || value <= 0)
-    throw new Error("lodBaseDistance must be finite and positive");
-  return value;
-}
-function checkLodMultiplier(value) {
-  if (!Number.isFinite(value) || value < 1)
-    throw new Error("lodMultiplier must be finite and at least 1");
-  return value;
-}
-/** Omitted LOD settings follow the scheduler's current defaults. */
-function checkSourceLod({ lodBaseDistance, lodMultiplier }) {
+function sourceSettings({
+  url,
+  transform = new THREE.Matrix4(),
+  environment = true,
+  lodBaseDistance,
+  lodMultiplier,
+  lodBehindPenalty,
+}) {
+  if (typeof url !== "string" || !url.trim())
+    throw new TypeError("Expected a streaming source URL");
   if (lodBaseDistance !== undefined) checkLodBaseDistance(lodBaseDistance);
   if (lodMultiplier !== undefined) checkLodMultiplier(lodMultiplier);
-}
-function sourceSettings(source) {
-  const settings = {
-    transform: checkStreamTransform(
-      source.transform ?? new THREE.Matrix4(),
-    ).clone(),
-    environment: source.environment !== false,
-    lodBaseDistance: source.lodBaseDistance,
-    lodMultiplier: source.lodMultiplier,
+  if (lodBehindPenalty !== undefined) checkLodBehindPenalty(lodBehindPenalty);
+  return {
+    transform: checkStreamTransform(transform).clone(),
+    environment: checkEnvironment(environment),
+    lodBaseDistance,
+    lodMultiplier,
+    lodBehindPenalty,
   };
-  checkSourceLod(settings);
-  return settings;
 }
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
-export class ChunkStreamScheduler extends THREE.EventDispatcher {
+export class ChunkStreamScheduler {
   constructor(options, format) {
-    super();
     if (options.sources !== undefined)
       throw new Error(
         "Use addSource() to add streaming inputs after construction",
@@ -106,7 +103,6 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     this.lodBaseDistance = options.lodBaseDistance ?? 100;
     this.lodMultiplier = options.lodMultiplier ?? 2;
     this._lodBehindPenalty = settings.lodBehindPenalty;
-    this.lodDistanceShrink = options.lodDistanceShrink ?? 0;
     this.sourceLodVersion = 0;
     this.cooldownMs = settings.cooldownMs;
     this.fadeDurationMs = settings.fadeDurationMs;
@@ -129,7 +125,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
   get sourceIds() {
     return [...this.sources.keys()];
   }
-  /** Add an independent input; resolves to its stable ID once metadata is ready. */
+  /** Add an input and return its stable ID immediately. */
   addSource({ meshModifiers, edits, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
@@ -144,20 +140,9 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
       settings,
       controller: new AbortController(),
       chunks: [],
+      activeChunks: new Set(),
     };
-    this.sources.set(source.id, source);
-    const ready = this.initializeSource(source, options);
-    void ready.catch(() => {});
-    try {
-      this.dispatchEvent({ type: "sourceadded", sourceId: source.id });
-    } catch (error) {
-      // A failed listener must not leave an input the caller has no ID for.
-      if (!source.controller.signal.aborted && this.sources.size === 1)
-        this.rejectFirst(error);
-      rollbackStreamSource(this, source.id);
-      throw error;
-    }
-    return ready;
+    return ChunkStreamSource.register(this, this.sources, source, options);
   }
   /** Remove only this input, canceling its pending work and releasing its data. */
   removeSource(id) {
@@ -201,69 +186,10 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     this.retryTimer.update(retryDeadlines(this.wanted));
     void this.requestSelection();
     this.changed();
-    this.dispatchEvent({ type: "sourceremoved", sourceId: id });
     return true;
   }
-  /** A source's current settings; IDs are never renumbered or reused. */
-  getSourceSettings(id) {
-    const { effects, ...settings } = this.source(id).settings;
-    return {
-      ...settings,
-      transform: settings.transform.clone(),
-      ...effects.snapshot(),
-    };
-  }
-  /** Application-defined JSON from this input's lod-meta.json extras. */
-  getSceneExtra(id) {
-    return this.source(id).metadata?.extra;
-  }
-  /**
-   * Change an input's settings; omitted keys keep their values, and undefined
-   * LOD settings follow the scheduler defaults. Loaded data is kept.
-   */
-  setSourceSettings(id, settings) {
-    const source = this.source(id).settings;
-    // Only LOD settings use undefined to follow the scheduler's values.
-    const { transform = source.transform, environment = source.environment } =
-      settings;
-    const next = { ...source, ...settings, transform, environment };
-    checkStreamTransform(next.transform);
-    checkSourceLod(next);
-    const effectChanges = source.effects.set(settings);
-    const moved = !source.transform.equals(next.transform);
-    if (moved) source.transform.copy(next.transform);
-    if (moved || effectChanges) {
-      for (const chunk of this.activeChunks) {
-        if (!chunk.batch || chunk.source !== id) continue;
-        if (moved) {
-          chunk.batch.matrix.copy(source.transform);
-          chunk.batch.matrixWorldNeedsUpdate = true;
-        }
-        if (effectChanges) source.effects.applyTo(chunk.batch, effectChanges);
-      }
-    }
-    let changed = moved;
-    if (
-      source.lodBaseDistance !== next.lodBaseDistance ||
-      source.lodMultiplier !== next.lodMultiplier
-    ) {
-      source.lodBaseDistance = next.lodBaseDistance;
-      source.lodMultiplier = next.lodMultiplier;
-      // In-flight decisions used the previous bands.
-      this.sourceLodVersion++;
-      changed = true;
-    }
-    if (source.environment !== (next.environment !== false)) {
-      source.environment = next.environment !== false;
-      this.sourceLodVersion++;
-      this.updateEnvironments();
-      changed = true;
-    }
-    if (changed) {
-      this.lastRequestedKey = "";
-      void this.requestSelection();
-    }
-    if (changed || effectChanges) this.changed();
+  getSource(id) {
+    return this.sources.get(id)?.handle;
   }
   source(id) {
     const source = this.sources.get(id);
@@ -324,17 +250,6 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
   set lodBehindPenalty(value) {
     if (value === this._lodBehindPenalty) return;
     this._lodBehindPenalty = checkLodBehindPenalty(value);
-    void this.requestSelection();
-  }
-  /** Fraction of excess region size removed when measuring LOD distance. */
-  get lodDistanceShrink() {
-    return this._lodDistanceShrink;
-  }
-  set lodDistanceShrink(value) {
-    if (value === this._lodDistanceShrink) return;
-    if (!Number.isFinite(value) || value < 0 || value > 1)
-      throw new Error("lodDistanceShrink must be finite and between 0 and 1");
-    this._lodDistanceShrink = value;
     void this.requestSelection();
   }
   get stats() {
@@ -424,45 +339,9 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
-  /** Visit the Splats loaded for display, in each input's own coordinates. */
-  forEachSplat(callback, { step = 1, sourceId } = {}) {
-    forEachStreamSplat(this.shownBatches(sourceId), callback, step);
-  }
-  /** Number of Splats forEachSplat() visits with step 1. */
-  getNumSplats(sourceId) {
-    let count = 0;
-    for (const [, batch] of this.shownBatches(sourceId))
-      count += batch.numSplats;
-    return count;
-  }
-  shownBatches(sourceId) {
-    if (sourceId !== undefined) this.source(sourceId);
-    const batches = [];
-    for (const chunk of this.activeChunks) {
-      if (
-        chunk.batch?.numSplats > 0 &&
-        (sourceId === undefined || chunk.source === sourceId)
-      )
-        batches.push([chunk.source, chunk.batch]);
-    }
-    return batches;
-  }
-  /** Group-local bounds of inputs whose addSource() metadata is ready. */
-  getBoundingBox(sourceId) {
-    const box = new THREE.Box3();
-    const bound = new THREE.Box3();
-    const sources =
-      sourceId === undefined ? this.sources.values() : [this.source(sourceId)];
-    for (const { metadata, settings } of sources) {
-      if (!metadata) continue;
-      bound.min.fromArray(metadata.bounds);
-      bound.max.fromArray(metadata.bounds, 3);
-      box.union(bound.applyMatrix4(settings.transform));
-    }
-    return box;
-  }
   async initializeSource(source, options) {
     const { id, controller } = source;
+    controller.signal.throwIfAborted();
     try {
       const metadata = await this.loader.addSource(
         id,
@@ -497,7 +376,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     } catch (error) {
       const failed = !controller.signal.aborted && !this.disposed;
       if (failed && this.sources.size === 1) this.rejectFirst(error);
-      rollbackStreamSource(this, id);
+      this.removeSource(id);
       if (failed && !this.refinementStopped) this.failed(error, options.url);
       throw error;
     }
@@ -531,6 +410,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
    * newly added.
    */
   setCamera(camera) {
+    if (this.disposed) return false;
     return this.streamCameras.add(camera);
   }
   /** Stop selecting detail for this camera. Returns whether it was registered. */
@@ -612,7 +492,6 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     const lodBaseDistance = this.lodBaseDistance;
     const lodMultiplier = this.lodMultiplier;
     const lodBehindPenalty = this.lodBehindPenalty;
-    const lodDistanceShrink = this.lodDistanceShrink;
     const sourceLodVersion = this.sourceLodVersion;
     const budget = Math.max(
       0,
@@ -622,7 +501,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
           0,
         ),
     );
-    const key = `${getSogViewKey(view)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}/${lodDistanceShrink}`;
+    const key = `${getSogViewKey(view)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}`;
     if (key === this.lastRequestedKey) return;
     this.lastRequestedKey = key;
     this.selecting = true;
@@ -638,10 +517,9 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
           id,
           lodBaseDistance: input.lodBaseDistance ?? lodBaseDistance,
           lodMultiplier: input.lodMultiplier ?? lodMultiplier,
+          lodBehindPenalty: input.lodBehindPenalty ?? lodBehindPenalty,
           transform: input.transform.elements,
         })),
-        lodBehindPenalty,
-        lodDistanceShrink,
       });
       if (
         this.disposed ||
@@ -651,21 +529,21 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
         lodBaseDistance !== this.lodBaseDistance ||
         lodMultiplier !== this.lodMultiplier ||
         sourceLodVersion !== this.sourceLodVersion ||
-        lodBehindPenalty !== this.lodBehindPenalty ||
-        lodDistanceShrink !== this.lodDistanceShrink
+        lodBehindPenalty !== this.lodBehindPenalty
       )
         return;
       // Coalesce results; update() applies the latest one against current caches.
       this.setSelection(selection);
       this.selectionPending = true;
       this.regionsDirty = true;
-      this.changed();
     } catch (error) {
       if (sourceLodVersion === this.sourceLodVersion)
         this.stopRefinement(error);
+      return;
     } finally {
       this.selecting = false;
     }
+    this.changed();
   }
   updateRequests(now) {
     for (const chunk of this.activeChunks) {
@@ -771,6 +649,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
         break;
       }
       if (!batch) {
+        const { settings, metadata } = this.source(chunk.source);
         batch = new ChunkStreamBatch({
           capacity: chunk.batchCapacity,
           numSh,
@@ -782,10 +661,9 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
           palette,
           blindFields: data.extra.blind?.map(({ fields }) => fields),
           extra: chunk.data.info.extra,
-          sceneExtra: this.getSceneExtra(chunk.source),
+          sceneExtra: metadata.extra,
         });
         batch.matrixAutoUpdate = false;
-        const settings = this.source(chunk.source).settings;
         settings.effects.applyTo(batch);
         batch.matrix.copy(settings.transform);
         batch.matrixWorldNeedsUpdate = true;
@@ -794,7 +672,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
           ? `${this.format}-environment`
           : `${this.format}-chunk-${range.file}`;
         chunk.batch = batch;
-        this.activeChunks.add(chunk);
+        this.activateChunk(chunk);
       }
       batch.writeRegion(start, range.offset, data);
       written++;
@@ -952,7 +830,7 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
       if (loading >= this.maxConcurrentLoads) break;
       if (chunk.data || chunk.controller || now < chunk.retryAt) continue;
       chunk.controller = new AbortController();
-      this.activeChunks.add(chunk);
+      this.activateChunk(chunk);
       loading++;
       void this.load(chunk, chunk.controller);
     }
@@ -1033,11 +911,17 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     data.dispose();
     chunk.data = undefined;
   }
+  activateChunk(chunk) {
+    this.activeChunks.add(chunk);
+    this.source(chunk.source).activeChunks.add(chunk);
+  }
   pruneChunk(chunk) {
     if (chunk.data && !chunk.data.alive) this.releaseChunkData(chunk);
     if (!chunk.data) chunk.expiresAt = undefined;
-    if (!chunk.batch && !chunk.data && !chunk.controller)
+    if (!chunk.batch && !chunk.data && !chunk.controller) {
       this.activeChunks.delete(chunk);
+      this.sources.get(chunk.source)?.activeChunks.delete(chunk);
+    }
   }
   releaseRegion(region) {
     this.regionsDirty = true;
@@ -1111,6 +995,5 @@ export class ChunkStreamScheduler extends THREE.EventDispatcher {
     this.nodeRanges.clear();
     this.view = undefined;
     this.setSelection(EMPTY_SELECTION);
-    this.dispatchEvent({ type: "dispose" });
   }
 }

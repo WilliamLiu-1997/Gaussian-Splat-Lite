@@ -27,8 +27,10 @@ export type RadStreamSourceOptions = Pick<
   | "withCredentials"
 > &
   Partial<StreamSourceEffectSettings> & {
-    /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
+    /** Model-to-group transform; identity when omitted. */
     transform?: Matrix4;
+    /** Behind-camera distance multiplier; inherits the scheduler's value when omitted. Must be finite and at least 1. */
+    lodBehindPenalty?: number;
   };
 export type RadStreamSourceMetadata = {
   header: RadHeader & {

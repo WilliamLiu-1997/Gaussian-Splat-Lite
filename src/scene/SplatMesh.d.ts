@@ -8,6 +8,10 @@ import type {
 import type { SplatPostDecodeProgram } from "../loaders/postDecode/program.js";
 import type { SplatModifier } from "../rendering/SplatModifier.js";
 import type { SplatModifierStack } from "../rendering/SplatModifierStack.js";
+import type {
+  SplatParameterValue,
+  SplatParameters,
+} from "../rendering/SplatParameters.js";
 import type { SplatEdit, SplatEdits } from "./SplatEdit.js";
 import type { SplatEditBlind } from "./SplatEditBlind.js";
 export type SplatMeshOptions = {
@@ -49,6 +53,7 @@ export type SplatIntersection = THREE.Intersection<SplatMesh> & {
 };
 /** A scene object backed by a fixed encoded splat source and RGBA edits. */
 export declare class SplatMesh extends THREE.Object3D {
+  private readonly initializationController;
   private lastInitialization?;
   private readiness;
   private onLoad?;
@@ -88,17 +93,23 @@ export declare class SplatMesh extends THREE.Object3D {
   readonly meshModifierStack: SplatModifierStack | null;
   /** @internal Stable seed mixed with the physical source index. */
   readonly stochasticSeedBase: number;
+  /** Set a modifier uniform for this instance. */
+  setParameter(name: string, value: SplatParameterValue): void;
+  /** Read the value set on this target, or undefined. */
+  getParameter(name: string): SplatParameterValue | undefined;
+  /** Remove this target's override for one uniform. */
+  deleteParameter(name: string): void;
   /** A copy of this mesh's modifiers, in the order they run. */
   readonly meshModifiers: SplatModifier[];
   private meshModifierChanged;
   private setMeshModifierStack;
   /** @internal Apply the owning streaming input's ordered modifiers. */
-  setSourceModifiers(modifiers: readonly SplatModifier[]): void;
-  /** Does nothing for a modifier that is already on this mesh. */
-  addMeshModifier(modifier: SplatModifier): void;
-  /** Does nothing for a modifier that is not on this mesh. */
-  removeMeshModifier(modifier: SplatModifier): void;
-  clearMeshModifiers(): void;
+  setSourceModifiers(
+    modifiers: readonly SplatModifier[],
+    parameters: SplatParameters,
+  ): void;
+  /** Replace this mesh's ordered modifiers. Pass [] to clear them. */
+  setMeshModifiers(modifiers: readonly SplatModifier[]): void;
   dispose(): void;
   /** Copy cached local bounds; false includes scale/rotation and shape at source alpha 0.01. */
   getBoundingBox(centersOnly?: boolean, target?: THREE.Box3): THREE.Box3;

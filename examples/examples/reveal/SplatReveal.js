@@ -1,7 +1,6 @@
-import { SplatModifier } from "gaussian-splat-lite";
 import * as THREE from "three";
 import { createTrails } from "./lightTrails.js";
-import { revealOptions } from "./revealModifier.js";
+import { getRevealModifier } from "./revealModifier.js";
 import {
   defaultLayout,
   effectSeconds,
@@ -9,7 +8,6 @@ import {
   referenceRadius,
   revealDuration,
 } from "./revealSettings.js";
-import { streamReveal } from "./streamReveal.js";
 
 const lightNames = ["lightA", "lightB", "lightC"];
 
@@ -19,58 +17,28 @@ function positive(value, name) {
   return value;
 }
 
-/** Pass world-space bounds for the reveal. Use sourceId to target one streaming input.
- * Call update(deltaSeconds) before rendering and dispose() when removing the effect.
- */
+/** Bind modifiers and parameters to the target and add trails to its scene. */
 export class SplatReveal {
-  #modifier;
-  #removeModifier;
+  #names;
   #disposed = false;
-  #group = new THREE.Group();
   #pathToWorld = new THREE.Matrix4();
-  #point = new THREE.Vector3();
-  #motion = new THREE.Vector2();
   #trails;
-  #hasStreamSplats;
   #lastTime = -1;
   #speed;
   #layered;
 
-  constructor(
-    target,
-    {
-      bounds,
-      speed = 1,
-      mode = "single",
-      seed = Math.random() * 2 ** 32,
-      layout = defaultLayout,
-      scene,
-      sourceId,
-    } = {},
-  ) {
+  constructor({
+    bounds,
+    speed = 1,
+    mode = "single",
+    seed = Math.random() * 2 ** 32,
+    layout = defaultLayout,
+    slot = 0,
+  } = {}) {
     if (!bounds?.isBox3 || bounds.isEmpty())
       throw new TypeError("Expected nonempty world-space bounds");
-    const meshScope = typeof target.addMeshModifier === "function";
-    const streaming = typeof target.setSourceSettings === "function";
-    if (
-      !streaming &&
-      !meshScope &&
-      typeof target.addRenderModifier !== "function"
-    )
-      throw new TypeError(
-        "Expected a SplatMesh, renderer or streaming scheduler",
-      );
-    if (sourceId !== undefined && !streaming)
-      throw new TypeError("sourceId requires a streaming scheduler");
     if (!["single", "dual"].includes(mode))
       throw new RangeError("Expected single or dual reveal mode");
-    const root = streaming ? target.group : target;
-    if (!scene) {
-      scene = root;
-      while (scene.parent && !scene.isScene) scene = scene.parent;
-    }
-    if (!scene.isScene)
-      throw new Error("Add the target to a scene or pass {scene}");
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const radius = size.length() / 2;
@@ -80,72 +48,43 @@ export class SplatReveal {
     this.#layered = mode === "dual";
     this.progress = 0;
     this.waveProgress = 0;
-    this.#group.matrixAutoUpdate = false;
-    this.#group.matrixWorldAutoUpdate = false;
 
     this.#pathToWorld
       .makeScale(scale, scale, scale)
-      .setPosition(
-        this.#point.copy(center).addScaledVector(meetingPoint, -scale),
-      );
-    this.#group.matrixWorld.copy(this.#pathToWorld);
+      .setPosition(center.clone().addScaledVector(meetingPoint, -scale));
     const pathBounds = new THREE.Box3().setFromCenterAndSize(
       meetingPoint,
       size.multiplyScalar(1 / scale),
     );
-    const modifier = new SplatModifier(
-      revealOptions(center, 1 / scale, this.#layered, layout.metric),
-    );
     this.#trails = createTrails(
-      this.#group,
       seed,
       pathBounds,
       this.#pathToWorld,
       this.#layered,
       layout,
     );
-    if (meshScope || streaming) {
-      this.#group.visible = !streaming;
-      this.#trails.mesh.layers = root.layers;
-      root.add(this.#group);
-    } else {
-      scene.add(this.#group);
-    }
+    this.trails = this.#trails.mesh;
+    this.initialized = this.trails.initialized.then(() => {});
 
-    if (streaming) {
-      this.#hasStreamSplats = () => target.getNumSplats(sourceId) > 0;
-      const stream = streamReveal(target, sourceId, modifier, () =>
-        this.dispose(),
-      );
-      this.#removeModifier = stream.detach;
-      try {
-        stream.attach();
-      } catch (error) {
-        this.dispose();
-        throw error;
-      }
-    }
-    this.initialized = this.#trails.mesh.initialized
-      .then(() => {
-        if (this.#disposed) return;
-        if (meshScope) {
-          this.#removeModifier = () => target.removeMeshModifier(modifier);
-          target.addMeshModifier(modifier);
-        } else if (!streaming) {
-          this.#removeModifier = () => target.removeRenderModifier(modifier);
-          target.addRenderModifier(modifier);
-        }
-        this.#modifier = modifier;
-      })
-      .catch((error) => {
-        this.dispose();
-        throw error;
-      });
-    void this.initialized.catch(() => {});
+    const { modifier, parameters } = getRevealModifier(this.#layered, slot);
+    this.#names = parameters;
+    this.modifiers = [modifier];
+    this.parameters = {
+      [parameters.revealCenter]: center,
+      [parameters.inverseScale]: 1 / scale,
+      [parameters.metric]: layout.metric.clone(),
+      [parameters.waveProgress]: 0,
+      [parameters.lightPower]: 0,
+      [parameters.lightA]: center.clone(),
+      [parameters.lightB]: center.clone(),
+      [parameters.lightC]: center.clone(),
+    };
+    if (this.#layered)
+      this.parameters[parameters.particleMotion] = new THREE.Vector2();
   }
 
   get isInitialized() {
-    return !!this.#modifier && this.#trails.mesh.isInitialized;
+    return !this.#disposed && this.trails.isInitialized;
   }
 
   get speed() {
@@ -174,49 +113,33 @@ export class SplatReveal {
 
   /** Set progress and pass 0 to scrub. Above 1 the wave continues beyond the box. */
   update(deltaSeconds) {
-    if (!this.isInitialized) return;
-    const delta = this.#hasStreamSplats ? 0 : deltaSeconds;
-    if (this.#hasStreamSplats) {
-      if (!this.#hasStreamSplats()) return;
-      this.#hasStreamSplats = undefined;
-      this.#group.visible = true;
-    }
-    this.progress = Math.max(this.progress + delta / this.duration, 0);
+    if (!this.isInitialized) return false;
+    this.trails.visible = true;
+    this.progress = Math.max(this.progress + deltaSeconds / this.duration, 0);
     const time = this.progress * effectSeconds;
-    if (time === this.#lastTime) return;
+    if (time === this.#lastTime) return false;
     const flightTime = Math.min(time, effectSeconds);
     if (flightTime !== Math.min(this.#lastTime, effectSeconds)) {
-      const power = this.#trails.update(flightTime);
-      this.#modifier.setUniform("lightPower", power);
+      this.parameters[this.#names.lightPower] = this.#trails.update(flightTime);
       this.#trails.lights.forEach((position, i) =>
-        this.#modifier.setUniform(
-          lightNames[i],
-          this.#point.copy(position).applyMatrix4(this.#pathToWorld),
-        ),
+        this.parameters[this.#names[lightNames[i]]]
+          .copy(position)
+          .applyMatrix4(this.#pathToWorld),
       );
     }
     this.#lastTime = time;
     this.waveProgress = this.#trails.revealProgress(time);
-    this.#modifier.setUniform("waveProgress", this.waveProgress);
+    this.parameters[this.#names.waveProgress] = this.waveProgress;
     if (this.#layered)
-      this.#modifier.setUniform(
-        "particleMotion",
-        particleMotionAt(time, this.#motion),
-      );
+      particleMotionAt(time, this.parameters[this.#names.particleMotion]);
+    return true;
   }
 
   dispose() {
     if (this.#disposed) return;
     this.#disposed = true;
-    try {
-      this.#removeModifier?.();
-    } finally {
-      this.#removeModifier = null;
-      this.#hasStreamSplats = undefined;
-      this.#modifier = null;
-      this.#group.removeFromParent();
-      this.#trails.dispose();
-    }
+    this.trails.removeFromParent();
+    this.#trails.dispose();
   }
 }
 

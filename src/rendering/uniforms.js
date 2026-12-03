@@ -70,6 +70,7 @@ export function makeSplatUniforms() {
 }
 export function makeGenerateUniforms() {
   return {
+    modifierParameters: { value: null },
     renderOrigin: { value: new THREE.Vector3() },
     targetLayer: { value: 0 },
     targetBase: { value: 0 },

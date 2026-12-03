@@ -48,8 +48,7 @@ export function selectLodTree(inputs, request) {
     const distance = visibility.measure(
       node,
       cameras,
-      request.lodBehindPenalty,
-      request.lodDistanceShrink,
+      settings.lodBehindPenalty,
     );
     const level = index.ranges[node * 4];
     const key = Math.max(

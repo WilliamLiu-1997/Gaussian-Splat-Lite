@@ -75,16 +75,34 @@ function syncPlayback() {
   }
 }
 
+function applyRevealParameters() {
+  for (const name in reveal.parameters)
+    model.setParameter(name, reveal.parameters[name]);
+}
+
+function clearReveal() {
+  if (!reveal) return;
+  model.setMeshModifiers([]);
+  for (const name in reveal.parameters) model.deleteParameter(name);
+  reveal.dispose();
+  reveal = null;
+}
+
 async function createReveal() {
-  const current = new SplatReveal(model, {
+  const current = new SplatReveal({
     mode: mode.value,
     ...preset.reveal,
   });
   reveal = current;
+  current.trails.layers = model.layers;
+  model.add(current.trails);
+  applyRevealParameters();
+  model.setMeshModifiers(current.modifiers);
   try {
     await current.initialized;
   } catch (error) {
     if (disposed || current !== reveal) return;
+    clearReveal();
     throw error;
   }
   if (disposed || current !== reveal) return;
@@ -105,15 +123,18 @@ function drawFrame(time = performance.now()) {
   }
   const delta = Math.max(0, time - previousTime) / 1000;
   previousTime = time;
-  if (playing) {
-    if (reveal.progress * reveal.duration + delta >= playbackDuration) {
-      reveal.progress = playbackDuration / reveal.duration;
-      playing = false;
-      requestRender();
-    }
-    reveal.update(playing ? delta : 0);
+  if (
+    playing &&
+    reveal.progress * reveal.duration + delta >= playbackDuration
+  ) {
+    reveal.progress = playbackDuration / reveal.duration;
+    playing = false;
+    requestRender();
+  }
+  if (reveal.update(playing ? delta : 0)) {
+    applyRevealParameters();
     syncPlayback();
-  } else reveal.update(0);
+  }
   active.draw();
   stats.update(time, true);
 }
@@ -124,8 +145,7 @@ function render(time) {
 }
 
 function clearModel() {
-  reveal?.dispose();
-  reveal = null;
+  clearReveal();
   setPlaybackDisabled(true);
   model?.removeFromParent();
   model?.dispose();
@@ -155,7 +175,7 @@ async function setBackend(backend) {
 }
 
 function restartMode() {
-  reveal.dispose();
+  clearReveal();
   playing = true;
   void createReveal().catch(shell.showError);
 }

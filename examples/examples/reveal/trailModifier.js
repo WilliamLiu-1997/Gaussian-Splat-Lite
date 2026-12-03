@@ -56,15 +56,13 @@ function trailShader(wgsl) {
   `;
 }
 
-export function createTrailModifier(inverseScale) {
-  return new SplatModifier({
-    glsl: trailShader(false),
-    wgsl: trailShader(true),
-    uniforms: {
-      flight: { type: "float", value: 0 },
-      power: { type: "float", value: 0 },
-      pulse: { type: "float", value: 0 },
-      inverseScale: { type: "float", value: inverseScale },
-    },
-  });
-}
+export const trailModifier = new SplatModifier({
+  glsl: trailShader(false),
+  wgsl: trailShader(true),
+  uniforms: {
+    flight: { type: "float", value: 0 },
+    power: { type: "float", value: 0 },
+    pulse: { type: "float", value: 0 },
+    inverseScale: { type: "float", value: 1 },
+  },
+});

@@ -218,7 +218,17 @@ export function createRadStreamHandlers() {
       let count = 0;
       // Each input's views include its model-to-group transform.
       request.sources.forEach(
-        ({ id, numSh, transform, pageCpuBytes, pageGpuBytes }, source) => {
+        (
+          {
+            id,
+            numSh,
+            transform,
+            lodBehindPenalty,
+            pageCpuBytes,
+            pageGpuBytes,
+          },
+          source,
+        ) => {
           sourceIds[source] = id;
           sourceSh[source] = numSh;
           count += sources.get(id).count;
@@ -227,7 +237,7 @@ export function createRadStreamHandlers() {
             const offset = (source * request.views.length + index) * stride;
             multiplyMatrices(view.viewFromObject, transform, views, offset);
             views[offset + 16] = view.pixelScale;
-            views[offset + 17] = request.lodBehindPenalty;
+            views[offset + 17] = lodBehindPenalty;
           });
         },
       );

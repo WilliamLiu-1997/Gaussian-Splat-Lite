@@ -5,7 +5,6 @@ import type {
   Quaternion,
   Vector3,
 } from "three";
-import type { IndexedSplats } from "../../data/IndexedSplats.js";
 import type { SplatRequestOptions } from "../loadTypes.js";
 export declare const mobileStreamBudgets:
   | {
@@ -28,11 +27,6 @@ export type StreamSplatCallback = (
   color: Color,
   sourceId: number,
 ) => void;
-export type StreamSchedulerEvents = {
-  sourceadded: { sourceId: number };
-  sourceremoved: { sourceId: number };
-  dispose: object;
-};
 export type StreamSchedulerOptions = {
   /** Initial Splat budget. Defaults to 1.5M on mobile and 2.5M on desktop. Update scheduler.splatBudget at runtime. */
   splatBudget?: number;
@@ -87,15 +81,6 @@ export declare function streamSettings(
 };
 /** Format errors are permanent; transient failures retry with capped backoff. */
 export declare function streamRetryAt(error: unknown, failures: number): number;
-export declare function forEachStreamSplat(
-  batches: [number, { source: IndexedSplats }][],
-  callback: StreamSplatCallback,
-  step: number,
-): void;
-export declare function rollbackStreamSource(
-  scheduler: { removeSource(id: number): boolean },
-  id: number,
-): void;
 export declare function notifyStreamChange(
   options: StreamSchedulerOptions,
 ): void;

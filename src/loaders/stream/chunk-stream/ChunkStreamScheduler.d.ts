@@ -1,12 +1,8 @@
 import type * as THREE from "three";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
-import type {
-  StreamSchedulerEvents,
-  StreamSchedulerOptions,
-  StreamSplatCallback,
-  StreamStats,
-} from "../streamOptions.js";
+import type { StreamSchedulerOptions, StreamStats } from "../streamOptions.js";
 import type { ChunkStreamSourceOptions } from "./ChunkStreamLoader.js";
+import type { ChunkStreamSource } from "./ChunkStreamSource.js";
 import type { LodBudgetMode } from "./lodTree.js";
 export type ChunkStreamSchedulerOptions = StreamSchedulerOptions & {
   /** Load SOG v3 Blind data for SplatEditBlind; false skips its decoding and storage with the built-in loader. Defaults to true. */
@@ -17,18 +13,16 @@ export type ChunkStreamSchedulerOptions = StreamSchedulerOptions & {
   lodBaseDistance?: number;
   /** Distance multiplier between LOD levels in both modes; defaults to 2. Must be finite and at least 1. */
   lodMultiplier?: number;
-  /** Shrinks oversized regions toward their median size for LOD distance only; defaults to 0. Must be between 0 and 1. */
-  lodDistanceShrink?: number;
 };
 export type ChunkStreamStats = StreamStats & {
   visibleRegions: number;
 };
-/** An input's settings that can change after creation. */
+/** @deprecated Use ChunkStreamSourceOptions for initial settings and getSource(id) to change them. */
 export type ChunkStreamSourceSettings = StreamSourceEffectSettings &
   Required<Pick<ChunkStreamSourceOptions, "transform" | "environment">> &
   Pick<ChunkStreamSourceOptions, "lodBaseDistance" | "lodMultiplier">;
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
-export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher<StreamSchedulerEvents> {
+export declare abstract class ChunkStreamScheduler {
   private readonly format: "sog" | "lcc2";
   readonly group: THREE.Group;
   private readonly uploads;
@@ -43,7 +37,6 @@ export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher
   private _lodBaseDistance;
   private _lodMultiplier;
   private _lodBehindPenalty;
-  private _lodDistanceShrink;
   private readonly sources;
   private nextSourceId;
   private sourceLodVersion;
@@ -75,22 +68,12 @@ export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher
   constructor(options: ChunkStreamSchedulerOptions, format: "sog" | "lcc2");
   /** Current source IDs in insertion order, including pending additions. */
   get sourceIds(): readonly number[];
-  /** Resolves to a stable source ID when its metadata is ready. Does not wait for rendered data. */
-  addSource(options: ChunkStreamSourceOptions): Promise<number>;
+  /** Returns the stable ID immediately. Await the source’s initialized promise for metadata. */
+  addSource(options: ChunkStreamSourceOptions): number;
   /** Cancel and release this input immediately. Returns false if the ID is absent. */
   removeSource(id: number): boolean;
-  /** A source's current settings; IDs are never renumbered or reused. */
-  getSourceSettings(id: number): ChunkStreamSourceSettings;
-  /** Application-defined JSON from this input's lod-meta.json extras. Throws for unknown IDs. */
-  getSceneExtra(id: number): unknown;
-  /**
-   * Change an input's settings; omitted keys keep their values, and undefined
-   * LOD settings follow the scheduler defaults. Loaded data is kept.
-   */
-  setSourceSettings(
-    id: number,
-    settings: Partial<ChunkStreamSourceSettings>,
-  ): void;
+  /** The live input for this ID, or undefined if absent. */
+  getSource(id: number): ChunkStreamSource | undefined;
   private source;
   private get hasLods();
   /** Visible-point budget, including the environment. Reassign to reselect LODs. */
@@ -110,20 +93,7 @@ export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher
   /** Effective distance multiplier directly behind a camera; 1 disables it. */
   get lodBehindPenalty(): number;
   set lodBehindPenalty(value: number);
-  /** Fraction of excess region size removed when measuring LOD distance. */
-  get lodDistanceShrink(): number;
-  set lodDistanceShrink(value: number);
   get stats(): ChunkStreamStats;
-  /** Visit the Splats loaded for display, in each input's own coordinates. */
-  forEachSplat(
-    callback: StreamSplatCallback,
-    options?: { step?: number; sourceId?: number },
-  ): void;
-  /** Number of Splats forEachSplat() visits with step 1. */
-  getNumSplats(sourceId?: number): number;
-  private shownBatches;
-  /** Group-local bounds of inputs whose addSource() metadata is ready. */
-  getBoundingBox(sourceId?: number): THREE.Box3;
   private initializeSource;
   /** Environment chunks of the inputs that enable theirs. */
   private updateEnvironments;
@@ -164,6 +134,7 @@ export declare abstract class ChunkStreamScheduler extends THREE.EventDispatcher
   private pump;
   private load;
   private releaseChunkData;
+  private activateChunk;
   private pruneChunk;
   private releaseRegion;
   private changed;

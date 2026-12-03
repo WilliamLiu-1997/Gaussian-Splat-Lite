@@ -8,18 +8,17 @@ import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
-  forEachStreamSplat,
   mobileStreamBudgets,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
-  rollbackStreamSource,
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
 import { RadPagePools } from "./RadPagePools.js";
 import { RadStreamBatch } from "./RadStreamBatch.js";
 import { RadStreamLoader } from "./RadStreamLoader.js";
+import { RadStreamSource } from "./RadStreamSource.js";
 import {
   preparationRequestBytes,
   radSelectionResult,
@@ -48,9 +47,8 @@ function budgetTolerance(value) {
   return value;
 }
 /** Camera-driven RAD tree cuts with crossfades, on-demand pages and cooldown. */
-export class RadStreamScheduler extends THREE.EventDispatcher {
+export class RadStreamScheduler {
   constructor(options = {}) {
-    super();
     if (options.sources !== undefined)
       throw new Error("Use addSource() to add RAD inputs after construction");
     this.options = { onChange: options.onChange, onError: options.onError };
@@ -114,8 +112,8 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
   get sourceIds() {
     return [...this.inputs.keys()];
   }
-  /** Resolves to a stable ID once this input's metadata is ready. */
-  addSource({ meshModifiers, edits, ...options }) {
+  /** Add an input and return its stable ID immediately. */
+  addSource({ meshModifiers, edits, lodBehindPenalty, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("RAD detail selection has stopped");
@@ -126,25 +124,17 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
       transform: checkStreamTransform(
         options.transform ?? new THREE.Matrix4(),
       ).clone(),
+      lodBehindPenalty:
+        lodBehindPenalty === undefined
+          ? undefined
+          : checkLodBehindPenalty(lodBehindPenalty),
       bounds: new THREE.Box3(),
       controller: new AbortController(),
       pages: new Map(),
     };
     input.effects = new StreamSourceEffects({ meshModifiers, edits });
     input.resolveView = resolvePageView.bind(null, new WeakRef(input));
-    this.inputs.set(input.id, input);
-    const ready = this.initializeSource(input, options);
-    void ready.catch(() => {});
-    try {
-      this.dispatchEvent({ type: "sourceadded", sourceId: input.id });
-    } catch (error) {
-      // A failed listener must not leave an input the caller has no ID for.
-      if (!input.controller.signal.aborted && this.inputs.size === 1)
-        this.rejectFirst(error);
-      rollbackStreamSource(this, input.id);
-      throw error;
-    }
-    return ready;
+    return RadStreamSource.register(this, this.inputs, input, options);
   }
   /** Cancel and release one input without changing other IDs or displayed cuts. */
   removeSource(id) {
@@ -173,36 +163,10 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
     this.scheduleRetry();
     void this.requestSelection();
     this.changed();
-    this.dispatchEvent({ type: "sourceremoved", sourceId: id });
     return true;
   }
-  /** A source's current settings; IDs are never renumbered or reused. */
-  getSourceSettings(id) {
-    const input = this.input(id);
-    return { transform: input.transform.clone(), ...input.effects.snapshot() };
-  }
-  /** Change an input's transform or effects while keeping its loaded data. */
-  setSourceSettings(id, settings) {
-    const input = this.input(id);
-    const { transform } = settings;
-    const moved =
-      transform !== undefined &&
-      !input.transform.equals(checkStreamTransform(transform));
-    const effectChanges = input.effects.set(settings);
-    if (!moved && !effectChanges) return;
-    if (moved) {
-      input.transform.copy(transform);
-
-      this.revision++;
-    }
-    for (const batch of this.pools.viewsOf(input)) {
-      if (moved) {
-        batch.matrix.copy(input.transform);
-        batch.matrixWorldNeedsUpdate = true;
-      }
-      if (effectChanges) input.effects.applyTo(batch, effectChanges);
-    }
-    this.changed();
+  getSource(id) {
+    return this.inputs.get(id)?.handle;
   }
   input(id) {
     const input = this.inputs.get(id);
@@ -262,6 +226,7 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
    * resolution. Returns whether the camera was newly added.
    */
   setCamera(camera) {
+    if (this.disposed) return false;
     return this.streamCameras.add(camera);
   }
   /** Stop selecting detail for this camera. Returns whether it was registered. */
@@ -348,48 +313,9 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
-  /** Visit the Splats loaded for display, in each input's own coordinates. */
-  forEachSplat(callback, { step = 1, sourceId } = {}) {
-    forEachStreamSplat(this.shownBatches(sourceId), callback, step);
-  }
-  /** Number of Splats forEachSplat() visits with step 1. */
-  getNumSplats(sourceId) {
-    let count = 0;
-    for (const [, batch] of this.shownBatches(sourceId))
-      count += batch.numSplats;
-    return count;
-  }
-  shownBatches(sourceId) {
-    const inputs =
-      sourceId === undefined ? this.inputs.values() : [this.input(sourceId)];
-    const views = [];
-    for (const input of inputs) {
-      for (const batch of this.pools.viewsOf(input))
-        if (batch.numSplats > 0) views.push([input.id, batch]);
-    }
-    return views;
-  }
-  /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
-  getBoundingBox(sourceId) {
-    const input = sourceId === undefined ? undefined : this.input(sourceId);
-    const box = new THREE.Box3();
-    if (this.disposed) return box;
-    for (const { bounds, transform } of input
-      ? [input]
-      : this.inputs.values()) {
-      if (!bounds.isEmpty()) box.union(bounds.clone().applyMatrix4(transform));
-    }
-    // Coarse centers can cluster inside large Gaussians. Include their extent.
-    for (const batch of input
-      ? this.pools.viewsOf(input)
-      : this.pools.views()) {
-      if (!batch.numSplats) continue;
-      box.union(batch.getBoundingBox(false).applyMatrix4(batch.matrix));
-    }
-    return box;
-  }
   async initializeSource(input, options) {
     const { id, controller } = input;
+    controller.signal.throwIfAborted();
     try {
       const metadata = await this.loader.addSource(
         id,
@@ -422,7 +348,7 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
     } catch (error) {
       const failed = !controller.signal.aborted && !this.disposed;
       if (failed && this.inputs.size === 1) this.rejectFirst(error);
-      rollbackStreamSource(this, id);
+      this.removeSource(id);
       if (failed && !this.refinementStopped)
         notifyStreamError(
           this.options,
@@ -665,12 +591,12 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
               id: input.id,
               numSh: input.storageSh,
               transform: input.transform.elements,
+              lodBehindPenalty: input.lodBehindPenalty ?? lodBehindPenalty,
               pageCpuBytes: input.costs.cpu,
               pageGpuBytes: input.costs.gpu,
             })),
           splatBudget,
           splatBudgetTolerance,
-          lodBehindPenalty,
           maxResidentCpuBytes:
             this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
           maxResidentGpuBytes:
@@ -706,7 +632,6 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
       // cancelling preparation changes it and requires a fresh fade decision.
       if (this.selectionBaselineId !== previousId) {
         this.lastRequestedRevision = -1;
-        this.changed();
         return;
       }
       if (
@@ -724,7 +649,6 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
           reselect: false,
         };
       }
-      this.changed();
     } catch (error) {
       if (sourceRevision === this.sourceRevision) this.stopRefinement(error);
     } finally {
@@ -740,14 +664,12 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
           performance.now(),
           accepted || !this.shown,
         );
-        if (released || revision !== this.revision) {
-          this.changed();
-          this.pump();
-        }
+        const reclaimed = released || revision !== this.revision;
+        if (reclaimed) this.pump();
+        // Dispatch the latest view before notifying the application.
+        void this.requestSelection();
+        if (reclaimed || (accepted && !this.refinementStopped)) this.changed();
       }
-      // Updates overwrite views/revision while this task runs. Dispatch their
-      // latest snapshot immediately; ready results never block the next task.
-      void this.requestSelection();
     }
   }
   *selectionPages(chunks) {
@@ -1130,6 +1052,5 @@ export class RadStreamScheduler extends THREE.EventDispatcher {
     this.rootPages.clear();
     this.traversal = undefined;
     this.views = [];
-    this.dispatchEvent({ type: "dispose" });
   }
 }

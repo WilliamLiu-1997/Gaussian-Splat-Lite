@@ -91,7 +91,7 @@ gsl-build-rad scene.ply --rad-chunked
 import { RadStreamScheduler } from "gaussian-splat-lite";
 
 const streaming = new RadStreamScheduler();
-await streaming.addSource({ url: "/models/scene-lod.rad" });
+streaming.addSource({ url: "/models/scene-lod.rad" });
 ```
 
 See [RAD streaming](RadStreamScheduler.md) for loading and display options.

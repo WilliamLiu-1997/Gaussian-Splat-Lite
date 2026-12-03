@@ -4,6 +4,7 @@ import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
 import type { SplatModifier } from "./SplatModifier.js";
 import type { SplatModifierStack } from "./SplatModifierStack.js";
+import type { SplatParameterValue } from "./SplatParameters.js";
 import type { SplatMaterial } from "./backend.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 export interface GaussianSplatRendererOptions {
@@ -303,12 +304,18 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   };
   /** @internal Ordered shader bindings. */
   readonly renderModifierStack: SplatModifierStack | null;
+  /** Set a modifier uniform for this instance. */
+  setParameter(name: string, value: SplatParameterValue): void;
+  /** Read the value set on this target, or undefined. */
+  getParameter(name: string): SplatParameterValue | undefined;
+  /** Remove this target's override for one uniform. */
+  deleteParameter(name: string): void;
   /** A copy of this renderer's modifiers, in the order they run. */
   readonly renderModifiers: SplatModifier[];
   private modifierScene;
   private readonly onMeshModifierChanged;
   private setModifierScene;
-  /** @internal Captures share the modifier's live values and bind their own render origin. */
+  /** @internal Captures share the source renderer's live parameters and bind their own render origin. */
   bindRenderModifier(
     modifier: SplatModifierStack | null,
     owned?: boolean,
@@ -316,12 +323,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private pendingModifierMaterials;
   private disposePendingModifierMaterials;
   private applyPendingModifierMaterials;
-  private setRenderModifierStack;
-  /** Does nothing for a modifier that is already on this renderer. */
-  addRenderModifier(modifier: SplatModifier): void;
-  /** Does nothing for a modifier that is not on this renderer. */
-  removeRenderModifier(modifier: SplatModifier): void;
-  clearRenderModifiers(): void;
+  /** Replace this renderer's ordered modifiers. Pass [] to clear them. */
+  setRenderModifiers(modifiers: readonly SplatModifier[]): void;
   dispose(): void;
   /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
   get synchronousSort(): boolean;

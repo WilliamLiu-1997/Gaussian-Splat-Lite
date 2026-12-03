@@ -6,6 +6,7 @@ import { SortCenterCache } from "./SortCenterCache.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatModifierStack } from "./SplatModifierStack.js";
+import { SplatParameters } from "./SplatParameters.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import {
   assertSupportedRenderer,
@@ -105,6 +106,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.viewportSize = new THREE.Vector4();
     this.renderer = options.renderer;
     this.backend = backend;
+    this.modifierParameters = new SplatParameters();
     this.renderModifierStack = null;
     this.modifierScene = null;
     this.pendingModifierMaterials = null;
@@ -161,27 +163,25 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       };
     }
   }
+  setParameter(name, value) {
+    this.modifierParameters.set(name, value);
+  }
+  getParameter(name) {
+    return this.modifierParameters.get(name);
+  }
+  deleteParameter(name) {
+    this.modifierParameters.delete(name);
+  }
   get renderModifiers() {
     return [...(this.renderModifierStack?.items ?? [])];
   }
-  addRenderModifier(modifier) {
-    this.setRenderModifierStack(
-      SplatModifierStack.add(this.renderModifierStack, modifier, () =>
-        this.setDirty(),
-      ),
+  setRenderModifiers(modifiers) {
+    const next = SplatModifierStack.replace(
+      this.renderModifierStack,
+      modifiers,
+      this.modifierParameters,
+      () => this.setDirty(),
     );
-  }
-  removeRenderModifier(modifier) {
-    this.setRenderModifierStack(
-      SplatModifierStack.remove(this.renderModifierStack, modifier, () =>
-        this.setDirty(),
-      ),
-    );
-  }
-  clearRenderModifiers() {
-    this.setRenderModifierStack(null);
-  }
-  setRenderModifierStack(next) {
     if (next === this.renderModifierStack) return;
     try {
       this.bindRenderModifier(next, true);
@@ -522,6 +522,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.setDirty();
   }
   async update({ scene, camera, excludedObjects }) {
+    // A frame already scheduled during teardown may still call update().
+    if (this.disposed) return;
     assertSupportedCamera(camera, this.renderer);
     this.reportedRenderError = "";
     if (this.backend.kind === "webgpu") {
@@ -537,6 +539,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   }
   /** Updates the scene and compacts work and edit storage while retaining compiled kernels. */
   async shrinkResources({ scene, camera }) {
+    if (this.disposed) return;
     assertSupportedCamera(camera, this.renderer);
     this.reportedRenderError = "";
     await this.updateInternal({
