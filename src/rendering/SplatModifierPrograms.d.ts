@@ -5,10 +5,10 @@ import type { SplatModifierStack } from "./SplatModifierStack.js";
 export declare function modifierItems(
   modifiers: readonly SplatModifier[],
 ): SplatModifier[];
-/** Identifies an ordered combination. */
+/** Identifies an ordered modifier list. */
 export declare function modifierKey(items: readonly SplatModifier[]): string;
 
-/** Shaders one renderer built for an ordered combination, one per variant. */
+/** Shaders one renderer built for an ordered modifier list, one per variant. */
 export interface SplatModifierProgram {
   readonly items: readonly SplatModifier[];
   readonly key: string;
@@ -18,7 +18,7 @@ export interface SplatModifierProgram {
 }
 
 /**
- * The mesh programs cached by one renderer. A combination stays cached from its
+ * The modifier programs cached by one renderer. A list stays cached from its
  * first prepare or use until it is released, and is freed once unused.
  */
 export declare class SplatModifierPrograms {
@@ -30,7 +30,7 @@ export declare class SplatModifierPrograms {
     compile: (program: SplatModifierProgram) => Promise<void>,
   ): Promise<SplatModifierProgram | undefined>;
   getCachedModifiers(): SplatModifier[][];
-  /** Remove a combination from the cache. Users keep it until they switch away. */
+  /** Remove a list from the cache. Users keep it until they switch away. */
   release(modifiers: readonly SplatModifier[]): void;
   /** Bind the stack once its backend resource has been built successfully. */
   acquire<T>(

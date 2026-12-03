@@ -97,7 +97,7 @@ export declare class SplatMesh extends THREE.Object3D {
   /** Remove this target's override for one uniform. */
   deleteParameter(name: string): void;
   /** A copy of this mesh's modifiers, in the order they run. */
-  readonly shaderModifier: SplatModifier[];
+  readonly shaderModifiers: SplatModifier[];
   private shaderModifierChanged;
   private setShaderModifierStack;
   /** @internal Apply the owning streaming input's ordered modifiers. */
@@ -106,7 +106,7 @@ export declare class SplatMesh extends THREE.Object3D {
     parameters: SplatParameters,
   ): void;
   /** Replace this mesh's ordered modifiers. Pass [] to clear them. */
-  setShaderModifier(modifiers: readonly SplatModifier[]): void;
+  setShaderModifiers(modifiers: readonly SplatModifier[]): void;
   dispose(): void;
   /** Copy cached local bounds; false includes scale/rotation and shape at source alpha 0.01. */
   getBoundingBox(centersOnly?: boolean, target?: THREE.Box3): THREE.Box3;

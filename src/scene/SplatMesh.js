@@ -145,10 +145,10 @@ export class SplatMesh extends THREE.Object3D {
   deleteParameter(name) {
     this.modifierParameters.delete(name);
   }
-  get shaderModifier() {
+  get shaderModifiers() {
     return [...(this.shaderModifierStack?.items ?? [])];
   }
-  setShaderModifier(modifiers) {
+  setShaderModifiers(modifiers) {
     this.setShaderModifierStack(
       SplatModifierStack.replace(
         this.shaderModifierStack,

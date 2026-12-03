@@ -100,12 +100,12 @@ function source(binding, language, params, name) {
 }
 
 /** Specialize the classic shader once. Values follow uniforms.modifierParameters. */
-export function glslModifier(shader, binding, uniforms) {
-  if (!binding) return shader;
+export function glslModifiers(shader, program, uniforms) {
+  if (!program) return shader;
   const values = uniforms.modifierParameters;
   const declarations = [];
   const calls = [];
-  for (const [index, item] of binding.items.entries()) {
+  for (const [index, item] of program.items.entries()) {
     const params = Object.entries(
       item.parameters(uniforms.renderOrigin.value, values),
     );
@@ -138,11 +138,11 @@ export function glslModifier(shader, binding, uniforms) {
 }
 
 /** The same field contract is used by TSL and native shader bodies. */
-export function nodeModifier(binding, language, uniforms) {
-  if (!binding) return null;
+export function nodeModifiers(program, language, uniforms) {
+  if (!program) return null;
   const renderOrigin = uniformBinding(uniforms, "renderOrigin", "vec3");
   const values = uniforms.modifierParameters;
-  const steps = binding.items.map((item, index) => {
+  const steps = program.items.map((item, index) => {
     const parameters = item.parameters(uniforms.renderOrigin.value, values);
     const entries = Object.entries(parameters);
     const params = Object.fromEntries(

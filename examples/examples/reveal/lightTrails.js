@@ -135,7 +135,7 @@ export function createTrails(seed, pathBounds, pathToWorld, layered, layout) {
     editable: false,
   });
   mesh.setParameter("inverseScale", 1 / pathToWorld.getMaxScaleOnAxis());
-  mesh.setShaderModifier([trailModifier]);
+  mesh.setShaderModifiers([trailModifier]);
   mesh.matrixAutoUpdate = false;
   mesh.matrixWorldAutoUpdate = false;
   mesh.matrixWorld.copy(pathToWorld);

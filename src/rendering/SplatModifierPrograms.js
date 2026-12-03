@@ -13,7 +13,7 @@ export function modifierItems(modifiers) {
   return items;
 }
 
-/** Identifies an ordered combination. */
+/** Identifies an ordered modifier list. */
 export function modifierKey(items) {
   return items
     .map((item) => {
@@ -27,7 +27,7 @@ export function modifierKey(items) {
     .join(",");
 }
 
-/** Shaders one renderer built for an ordered combination, one per variant. */
+/** Shaders one renderer built for an ordered modifier list, one per variant. */
 class SplatModifierProgram {
   constructor(items, key) {
     this.items = items;
@@ -73,7 +73,7 @@ class SplatModifierProgram {
 }
 
 /**
- * The mesh programs cached by one renderer. A combination stays cached from its
+ * The modifier programs cached by one renderer. A list stays cached from its
  * first prepare or use until it is released, and is freed once unused.
  */
 export class SplatModifierPrograms {
@@ -126,7 +126,7 @@ export class SplatModifierPrograms {
     return lists;
   }
 
-  /** Remove a combination from the cache. Users keep it until they switch away. */
+  /** Remove a list from the cache. Users keep it until they switch away. */
   release(modifiers) {
     const items = modifierItems(modifiers);
     if (!items.length) return;

@@ -159,14 +159,14 @@ export class ProjectedSplats {
       (program) =>
         this.queueCompile(() =>
           program
-            ? this.slots.prepareModifier(renderer, program, 2)
+            ? this.slots.prepareModifierProgram(renderer, program, 2)
             : this.slots.prepareStereo(renderer),
         ),
       () => {
         if (!this.disposed && renderer.xr.isPresenting) this.onViewsChanged?.();
       },
     );
-    this.onSessionStart = () => this.stereo.start(this.slots.modifiers.keys());
+    this.onSessionStart = () => this.stereo.start(this.slots.programs.keys());
     renderer.xr.addEventListener("sessionstart", this.onSessionStart);
     if (renderer.xr.isPresenting) this.onSessionStart();
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
@@ -215,9 +215,9 @@ export class ProjectedSplats {
     return ready;
   }
 
-  compileShaderModifier(modifier) {
+  compileModifierProgram(program) {
     return this.queueCompile(() =>
-      this.slots.prepareModifier(this.renderer, modifier, 1),
+      this.slots.prepareModifierProgram(this.renderer, program, 1),
     );
   }
 

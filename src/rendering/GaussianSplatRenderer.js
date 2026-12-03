@@ -106,7 +106,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.viewportSize = new THREE.Vector4();
     this.renderer = options.renderer;
     this.backend = backend;
-    // Programs of modifier combinations, cached until released.
+    // Programs of modifier lists, cached until released.
     this.modifierPrograms = new SplatModifierPrograms();
     this.modifierScene = null;
     this.onShaderModifierChanged = () => this.setDirty();
@@ -161,10 +161,10 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       };
     }
   }
-  async prepareShaderModifier(modifiers) {
+  async prepareShaderModifiers(modifiers) {
     const program = await this.modifierPrograms.prepare(modifiers, (program) =>
       this.backend.kind === "webgpu"
-        ? this.backend.projection.compileShaderModifier(program)
+        ? this.backend.projection.compileModifierProgram(program)
         : compileModifierMaterials(this.renderer, program),
     );
     if (
@@ -178,7 +178,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   getCachedShaderModifiers() {
     return this.modifierPrograms.getCachedModifiers();
   }
-  releaseShaderModifier(modifiers) {
+  releaseShaderModifiers(modifiers) {
     this.modifierPrograms.release(modifiers);
   }
   setModifierScene(scene) {

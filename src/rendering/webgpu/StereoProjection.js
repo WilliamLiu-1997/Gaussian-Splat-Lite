@@ -1,4 +1,4 @@
-/** Cache stereo preparation per renderer and modifier across XR sessions. */
+/** Cache stereo preparation per renderer and modifier program across XR sessions. */
 export class StereoProjection {
   constructor(compile, onChange) {
     this.compile = compile;

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "../../data/defines.js";
-import { glslModifier } from "../SplatModifier.js";
+import { glslModifiers } from "../SplatModifier.js";
 import { isWebGPURenderer } from "../rendererUtils.js";
 import { makeGenerateUniforms } from "../uniforms.js";
 import { getShaders } from "./shaders.js";
@@ -36,7 +36,7 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   return target;
 }
 /** The generate material for one output format, from a modifier program if given. */
-export function getWebGLGenerateMaterial(needsSeeds, modifier) {
+export function getWebGLGenerateMaterial(needsSeeds, program) {
   const index = Number(needsSeeds);
   const create = () => {
     getShaders();
@@ -45,7 +45,7 @@ export function getWebGLGenerateMaterial(needsSeeds, modifier) {
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: IDENT_VERTEX_SHADER,
-      fragmentShader: glslModifier(splatGenerate, modifier, uniforms),
+      fragmentShader: glslModifiers(splatGenerate, program, uniforms),
       // Built-in values are shared; modifier parameters belong to their binding.
       uniforms,
       defines: {
@@ -55,7 +55,7 @@ export function getWebGLGenerateMaterial(needsSeeds, modifier) {
       depthWrite: false,
     });
   };
-  if (modifier) return modifier.resource(`classic-${index}`, create);
+  if (program) return program.resource(`classic-${index}`, create);
   webGLMaterials[index] ??= create();
   return webGLMaterials[index];
 }

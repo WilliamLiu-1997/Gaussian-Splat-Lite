@@ -1,7 +1,7 @@
 import { SPLAT_TEX_WIDTH, SPLAT_TEX_WIDTH_BITS } from "../../data/defines.js";
 import { EDIT_BLIND } from "../../scene/SplatEdit.js";
 import { BLIND_ACTIVE } from "../../scene/SplatEditBlindField.js";
-import { nodeModifier } from "../SplatModifier.js";
+import { nodeModifiers } from "../SplatModifier.js";
 import { createBlindSelection } from "./BlindSelection.js";
 import { decodeQuatSmallestThree32 } from "./quaternion.js";
 import {
@@ -283,10 +283,10 @@ const evaluateSH4 = N.Fn(([previous, first, second, direction]) => {
 });
 export function createGenerateProgram({
   uniforms,
-  modifier,
+  modifierProgram,
   language = "glsl",
 }) {
-  const modify = nodeModifier(modifier, language, uniforms);
+  const modify = nodeModifiers(modifierProgram, language, uniforms);
   const sampleBlind = createBlindSelection(uniforms);
   const bindUniform = (name, type) => uniformBinding(uniforms, name, type);
   const bindTexture = (name) => textureBinding(uniforms, name, true);

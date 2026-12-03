@@ -53,13 +53,13 @@ export declare class SplatModifier<
   /** Request a refresh after changing an external shader input. */
   invalidate(): void;
 }
-export declare function glslModifier(
+export declare function glslModifiers(
   shader: string,
-  binding: SplatModifierProgram | null,
+  program: SplatModifierProgram | null,
   uniforms: Uniforms,
 ): string;
-export declare function nodeModifier(
-  binding: SplatModifierProgram | null,
+export declare function nodeModifiers(
+  program: SplatModifierProgram | null,
   language: "glsl" | "wgsl",
   uniforms: Uniforms,
 ):

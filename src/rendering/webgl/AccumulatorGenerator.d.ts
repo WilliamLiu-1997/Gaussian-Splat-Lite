@@ -12,7 +12,7 @@ export declare function createWebGLAccumulatorTarget(
 /** The generate material for one output format, from a modifier program if given. */
 export declare function getWebGLGenerateMaterial(
   needsSeeds: boolean,
-  modifier?: SplatModifierProgram | null,
+  program?: SplatModifierProgram | null,
 ): THREE.RawShaderMaterial;
 export declare function generateWebGLAccumulator(
   options: AccumulatorRenderOptions<THREE.WebGLRenderer>,

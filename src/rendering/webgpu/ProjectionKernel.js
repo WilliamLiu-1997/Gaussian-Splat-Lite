@@ -9,7 +9,7 @@ const WORKGROUP_SIZE = 256;
 export function createProjectionKernel({
   uniforms,
   eyeCount,
-  modifier,
+  modifierProgram,
   keys,
   seeds,
   sortValues,
@@ -19,7 +19,7 @@ export function createProjectionKernel({
   const u = (name, type) => uniformBinding(uniforms, name, type);
   const generate = createGenerateProgram({
     uniforms,
-    modifier,
+    modifierProgram,
     language: "wgsl",
   });
   const base = u("targetBase", "uint");

@@ -8,7 +8,7 @@ import type { createProjectionKernel } from "./ProjectionKernel.js";
 type Slot = { uniforms: Uniforms; node: ComputeNode };
 type Bindings = Omit<
   Parameters<typeof createProjectionKernel>[0],
-  "eyeCount" | "modifier"
+  "eyeCount" | "modifierProgram"
 >;
 
 export declare class ProjectionSlots {
@@ -17,12 +17,12 @@ export declare class ProjectionSlots {
     releaseNode: (node: ComputeNode) => void,
   );
   readonly views: Slot[][];
-  readonly modifiers: Map<SplatModifierProgram, Slot[][]>;
+  readonly programs: Map<SplatModifierProgram, Slot[][]>;
   private createPlain;
   prepareStereo(renderer: WebGPURenderer): Promise<void>;
   private modifierSlots;
   private prepareModifierSlots;
-  prepareModifier(
+  prepareModifierProgram(
     renderer: WebGPURenderer,
     program: SplatModifierProgram,
     eyes: number,

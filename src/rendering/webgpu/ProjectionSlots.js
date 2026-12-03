@@ -42,7 +42,7 @@ export class ProjectionSlots {
   constructor(createBindings, releaseNode) {
     this.createBindings = createBindings;
     this.releaseNode = releaseNode;
-    this.modifiers = new Map();
+    this.programs = new Map();
     this.views = [this.createPlain(1), []];
   }
 
@@ -62,14 +62,14 @@ export class ProjectionSlots {
     this.views[1] = slots;
   }
 
-  create(eyeCount, modifier) {
+  create(eyeCount, modifierProgram) {
     const bindings = this.createBindings();
     const uniforms = { ...bindings.uniforms, ...makeGenerateUniforms() };
     const node = createProjectionKernel({
       ...bindings,
       uniforms,
       eyeCount,
-      modifier,
+      modifierProgram,
     });
     return { uniforms, node };
   }
@@ -77,11 +77,11 @@ export class ProjectionSlots {
   modifierSlots(program, eyes) {
     return program.resource("projection", () => {
       const views = [[], []];
-      this.modifiers.set(program, views);
+      this.programs.set(program, views);
       return {
         views,
         dispose: () => {
-          this.modifiers.delete(program);
+          this.programs.delete(program);
           for (const slots of views)
             for (const { node } of slots) this.releaseNode(node);
         },
@@ -89,7 +89,7 @@ export class ProjectionSlots {
     }).views[eyes - 1];
   }
 
-  async prepareModifier(renderer, program, eyes) {
+  async prepareModifierProgram(renderer, program, eyes) {
     if (program.disposed) return;
     const slots = this.modifierSlots(program, eyes);
     // Mono can draw on demand while its first slot compiles.
@@ -163,7 +163,7 @@ export class ProjectionSlots {
   }
 
   compact(refresh, resized, backend) {
-    for (const slot of [this.views, ...this.modifiers.values()].flat(2)) {
+    for (const slot of [this.views, ...this.programs.values()].flat(2)) {
       // Prepared-only slots have no live bindings to refresh.
       if (backend.has(slot.node) && (unbind(slot.uniforms) || resized))
         refresh.add(slot.node);

@@ -3,11 +3,11 @@ import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { Uniforms } from "../uniforms.js";
 export declare function createGenerateProgram({
   uniforms,
-  modifier,
+  modifierProgram,
   language,
 }: {
   uniforms: Uniforms;
-  modifier?: SplatModifierProgram | null;
+  modifierProgram?: SplatModifierProgram | null;
   language?: "glsl" | "wgsl";
 }): (
   index: Node<"uint">,

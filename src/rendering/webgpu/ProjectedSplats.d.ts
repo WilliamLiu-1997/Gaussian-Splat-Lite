@@ -33,7 +33,7 @@ export declare class ProjectedSplats {
   private readonly sorter;
   private readonly slots;
   private initialized;
-  compileShaderModifier(modifier: SplatModifierProgram): Promise<void>;
+  compileModifierProgram(program: SplatModifierProgram): Promise<void>;
   private readonly nodes;
   private kernelWork;
   private shrinkViews;

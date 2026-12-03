@@ -136,7 +136,7 @@ Each `addSource(options)` call accepts:
 | --- | --- | --- |
 | `url` | Required | URL of the scene's `lod-meta.json` |
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
-| `shaderModifier` | `[]` | Ordered shader modifiers for this input, including meshes loaded later |
+| `shaderModifiers` | `[]` | Ordered shader modifiers for this input, including meshes loaded later |
 | `edits` | `[]` | SDF or Blind edit groups for this input |
 | `environment` | `true` | Load the input's environment; set to `false` to skip it |
 | `lodBaseDistance` | Scheduler value | Override the base LOD distance for this input. Must be finite and positive |

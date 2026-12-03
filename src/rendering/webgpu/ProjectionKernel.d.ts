@@ -7,7 +7,7 @@ import type { ProjectionCache } from "./ProjectionCache.js";
 export declare function createProjectionKernel({
   uniforms,
   eyeCount,
-  modifier,
+  modifierProgram,
   keys,
   seeds,
   sortValues,
@@ -16,7 +16,7 @@ export declare function createProjectionKernel({
 }: {
   uniforms: Uniforms;
   eyeCount: number;
-  modifier?: SplatModifierProgram;
+  modifierProgram?: SplatModifierProgram;
   keys: StorageBufferNode<"uint">;
   seeds: StorageBufferNode<"uint">;
   sortValues: StorageBufferNode<"uint">;

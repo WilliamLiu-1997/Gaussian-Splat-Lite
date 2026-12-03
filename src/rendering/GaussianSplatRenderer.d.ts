@@ -305,18 +305,18 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly onShaderModifierChanged;
   private setModifierScene;
   /**
-   * Precompile and cache the programs of one ordered combination for mesh and
-   * streaming-source modifiers drawn by this renderer. A combination given to
-   * a mesh or source without this is built and cached on its first draw.
+   * Precompile and cache the shaders of one ordered modifier list for meshes and
+   * streaming inputs drawn by this renderer. A list given to a mesh or input
+   * without this is built and cached on its first draw.
    */
-  prepareShaderModifier(modifiers: readonly SplatModifier[]): Promise<void>;
+  prepareShaderModifiers(modifiers: readonly SplatModifier[]): Promise<void>;
   /** Return a copy of each ordered modifier list currently cached by this renderer. */
   getCachedShaderModifiers(): SplatModifier[][];
   /**
-   * Remove a mesh combination from the cache. Meshes and sources using it keep
-   * it until they switch to other modifiers; it is then freed.
+   * Remove one ordered modifier list from the cache. Meshes and inputs using it
+   * keep it until they switch to another list; it is then freed.
    */
-  releaseShaderModifier(modifiers: readonly SplatModifier[]): void;
+  releaseShaderModifiers(modifiers: readonly SplatModifier[]): void;
   /** @internal */ readonly modifierPrograms: SplatModifierPrograms;
   dispose(): void;
   /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */

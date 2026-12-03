@@ -11,12 +11,15 @@ export declare class WebGLFallbackAccumulatorGenerator {
   readonly uniforms: Uniforms;
   readonly material: NodeMaterial;
   readonly quad: QuadMesh;
-  constructor(needsSeeds: boolean, modifier?: SplatModifierProgram | null);
+  constructor(
+    needsSeeds: boolean,
+    modifierProgram?: SplatModifierProgram | null,
+  );
   generate(options: AccumulatorRenderOptions<WebGPURenderer>): void;
   dispose(): void;
 }
 /** A modifier program's generator for one output format. */
 export declare function getFallbackModifierGenerator(
   needsSeeds: boolean,
-  modifier: SplatModifierProgram,
+  program: SplatModifierProgram,
 ): WebGLFallbackAccumulatorGenerator;

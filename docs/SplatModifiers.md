@@ -2,9 +2,9 @@
 
 [Back to documentation](../README.md#documentation)
 
-A modifier is a short piece of shader code that runs for each Splat when its mesh data is updated. It can move, resize, rotate, or recolor each Splat, which makes effects such as waves, reveals, and dissolves possible without changing the model's data.
+A modifier is a short piece of shader code that runs for each Splat before it is drawn. It can move, resize, rotate, or recolor each Splat, which makes effects such as waves, reveals, and dissolves possible without changing the model's data.
 
-Give a [SplatMesh](SplatMesh.md) an ordered list with `mesh.setShaderModifier(modifiers)`. For a streaming input, pass `shaderModifier` to `addSource()` or call `setShaderModifier()` on its [StreamSource](StreamSource.md). Pass `[]` to clear the list.
+Give a [SplatMesh](SplatMesh.md) an ordered list with `mesh.setShaderModifiers(modifiers)`. For a streaming input, pass `shaderModifiers` to `addSource()` or call `setShaderModifiers()` on its [StreamSource](StreamSource.md). Pass `[]` to clear the list.
 
 Meshes and streaming inputs can share the same modifier and set their own uniform values.
 
@@ -27,7 +27,7 @@ const wave = new SplatModifier({
     time: { type: "float", value: 0 },
   },
 });
-mesh.setShaderModifier([wave]);
+mesh.setShaderModifiers([wave]);
 
 renderer.setAnimationLoop((time) => {
   mesh.setParameter("time", time * 0.001);
@@ -101,7 +101,7 @@ Parameters hold the uniform values of one mesh or streaming input. Each modifier
 
 You can set a parameter before adding the modifier that uses it. After changing a vector, color, or matrix in place, set it again.
 
-For [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering), setting a parameter requests a redraw when a modifier on that mesh or input uses it. With `autoUpdate = false` on WebGL2, call `splatRenderer.update({ scene, camera })` after changing a shader modifier.
+For [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering), setting a parameter requests a redraw when a modifier on that mesh or input uses it. With `autoUpdate = false` on WebGL2, call `splatRenderer.update({ scene, camera })` after changing a modifier list or parameter.
 
 ## Several modifiers
 
@@ -111,13 +111,13 @@ Each call replaces the whole list. Repeated modifiers run once, at their first p
 const wave = new SplatModifier(waveOptions);
 const tint = new SplatModifier(tintOptions);
 
-mesh.setShaderModifier([wave, tint]); // Tint runs after the wave.
-mesh.shaderModifier;                 // [wave, tint]
-mesh.setShaderModifier([tint]);      // Keep only the tint.
-mesh.setShaderModifier([]);          // Clear this mesh's modifiers.
+mesh.setShaderModifiers([wave, tint]); // Tint runs after the wave.
+mesh.shaderModifiers;                 // [wave, tint]
+mesh.setShaderModifiers([tint]);      // Keep only the tint.
+mesh.setShaderModifiers([]);          // Clear this mesh's modifiers.
 ```
 
-`mesh.shaderModifier` lists its modifiers in the order they run. The array is a new one on each read, so changing it does not add or remove anything.
+`mesh.shaderModifiers` lists its modifiers in the order they run. The array is a new one on each read, so changing it does not add or remove anything.
 
 - **Order.** Modifiers run in array order. Each one receives the Splat as the previous one left it.
 - **Sharing.** Several meshes or streaming inputs can use the same modifier and animate it independently. Setting a parameter does not compile shaders.
@@ -129,28 +129,28 @@ To detach a modifier, pass the modifiers you want to keep to each mesh or stream
 
 ## Preparing and caching
 
-Every ordered list of modifiers needs its own shaders, and `[wave, tint]` and `[tint, wave]` are different lists. The renderer builds the shaders of a list the first time it is used and keeps them until you release them, so going back to a list used before does not build it again.
+Every ordered list of modifiers needs its own shaders, and `[wave, tint]` and `[tint, wave]` are different lists. Preparing `[wave]` and `[tint]` separately does not prepare `[wave, tint]`. The renderer builds the shaders of a list the first time it is used and keeps them until you release them, so going back to a list used before does not build it again.
 
 To compile a list before an effect starts, await preparation on the renderer that draws it.
 
 ```js
-await splatRenderer.prepareShaderModifier([wave, tint]); // For meshes and streaming inputs
+await splatRenderer.prepareShaderModifiers([wave, tint]); // For meshes and streaming inputs
 splatRenderer.getCachedShaderModifiers(); // [[wave, tint]] if this is the only cached list
 
-mesh.setShaderModifier([wave, tint]); // Already built
+mesh.setShaderModifiers([wave, tint]); // Already built
 
 // When the effect is no longer needed:
-splatRenderer.releaseShaderModifier([wave, tint]);
+splatRenderer.releaseShaderModifiers([wave, tint]);
 ```
 
 | Method | Description |
 | --- | --- |
-| `prepareShaderModifier(modifiers)` | Precompile the shaders this renderer needs to draw meshes and streaming inputs with this list |
-| `getCachedShaderModifiers()` | Return a fresh array of cached lists. Each list is a copy containing the original modifier objects |
-| `releaseShaderModifier(modifiers)` | Remove this mesh list from the renderer's cache |
+| `prepareShaderModifiers(modifiers)` | Precompile the shaders this renderer needs to draw meshes and streaming inputs with this list. Returns a promise that resolves when they are ready |
+| `getCachedShaderModifiers()` | Return the lists this renderer has cached, whether prepared or used. Changing the returned arrays does not change the cache |
+| `releaseShaderModifiers(modifiers)` | Remove this list from the renderer's cache. A list that is not cached is ignored |
 
 - **Without preparing.** A list given to a mesh or streaming input is built and cached when the renderer first draws it.
-- **Releasing a list in use.** Meshes and streaming inputs keep using the list. Its shaders are freed once each of them has switched to another list or been disposed. Using the list again before that caches it again.
+- **Releasing a list in use.** The list leaves the cache at once, but meshes and streaming inputs that use it keep drawing with it. Its shaders are freed once each of them has switched to another list, or been disposed or removed. A mesh taken out of the scene but not disposed still holds its list. Preparing the list, or giving it to another mesh or streaming input, before then puts it back in the cache.
 - **Several renderers.** Each renderer keeps its own cache. Prepare and release a list on each renderer that draws it.
 - **Memory.** `shrinkResources()` preserves prepared and previously used modifier lists. Their shaders stay cached until you release the list or dispose the renderer. If your app creates new `SplatModifier` objects for each effect, release their lists when the effect ends. Reuse the same modifier objects in the same order to reuse their cached shaders.
 
@@ -171,7 +171,7 @@ A shader modifier receives each Splat after its view-dependent color, [SDF edits
 
 - **Sorting.** On WebGPU, moved Splats are sorted at their new positions. On WebGL2 they are sorted at their original positions, so large movements can blend in the wrong order, and a Splat whose original center is behind the camera can stay hidden even when a modifier moves it into view.
 - **Picking and bounds.** Raycasting, bounding boxes, and streaming detail use the original positions.
-- **Streamed scenes.** The modifiers in an input's `shaderModifier` list apply to its current and future chunks.
+- **Streamed scenes.** The modifiers in an input's `shaderModifiers` list apply to its current and future chunks.
 - **Cost.** On WebGL2, shader modifiers run when the renderer updates the model data. Remove a modifier when its effect has finished.
 
 [Captures](SplatCapture.md) use the current modifiers and uniform values.

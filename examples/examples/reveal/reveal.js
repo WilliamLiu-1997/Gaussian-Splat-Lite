@@ -82,7 +82,7 @@ function applyRevealParameters() {
 
 function clearReveal() {
   if (!reveal) return;
-  model.setShaderModifier([]);
+  model.setShaderModifiers([]);
   for (const name in reveal.parameters) model.deleteParameter(name);
   reveal.dispose();
   reveal = null;
@@ -97,7 +97,7 @@ async function createReveal() {
   current.trails.layers = model.layers;
   model.add(current.trails);
   applyRevealParameters();
-  model.setShaderModifier(current.modifiers);
+  model.setShaderModifiers(current.modifiers);
   try {
     await current.initialized;
   } catch (error) {
