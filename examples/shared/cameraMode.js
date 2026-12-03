@@ -1,3 +1,4 @@
+const storageKey = "gsl.cameraMode";
 const markup = `
 <div id="camera-mode" class="camera-mode" role="radiogroup" aria-label="Camera mode">
   <label title="Orbit">
@@ -18,10 +19,22 @@ const markup = `
 export function createCameraModeSelector(parent) {
   parent.insertAdjacentHTML("beforeend", markup);
   const selector = parent.querySelector("#camera-mode");
+  try {
+    if (localStorage.getItem(storageKey) === "fly") {
+      selector.querySelector('[value="fly"]').checked = true;
+    }
+  } catch {
+    // Keep Orbit when storage is unavailable.
+  }
 
   return (controls) => {
     selector.onchange = (event) => {
       controls.cameraMode = event.target.value;
+      try {
+        localStorage.setItem(storageKey, controls.cameraMode);
+      } catch {
+        // The selected mode still applies to this page.
+      }
     };
     controls.cameraMode = selector.querySelector(":checked").value;
   };

@@ -4,6 +4,7 @@ import { createToast } from "../../shared/toast.js";
 // applyBackend returns the backend the renderer actually initialized.
 export function bindBackendSelect(applyBackend) {
   const select = document.querySelector("#backend");
+  const modelSelect = document.querySelector("#example-model");
   const reset = document.querySelector("#controls-reset");
   const toast = createToast(document);
   let current;
@@ -14,6 +15,7 @@ export function bindBackendSelect(applyBackend) {
       return;
     }
     select.disabled = reset.disabled = true;
+    if (modelSelect) modelSelect.disabled = true;
     try {
       const backend = await applyBackend(requested);
       if (!backend) return;
@@ -28,6 +30,7 @@ export function bindBackendSelect(applyBackend) {
     } finally {
       if (current) select.value = current;
       select.disabled = reset.disabled = false;
+      if (modelSelect) modelSelect.disabled = false;
     }
   }
 

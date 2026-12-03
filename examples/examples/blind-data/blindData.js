@@ -1,12 +1,12 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import * as THREE from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 import { bindPerformanceMode } from "../shared/performanceMode.js";
 import { createBlindObjectColors } from "./blindObjectColors.js";
 import { createObjectInspection } from "./objectInspection.js";
@@ -18,6 +18,10 @@ const shell = mountExampleShell({
   summary: "Choose a renderer and toggle object colors.",
 });
 const { viewport, toolbar, stats } = shell;
+const selectedModel = bindModelSelect(
+  () => loadModel().catch(shell.showError),
+  "tokyo",
+);
 const selectBackend = bindBackendSelect(setBackend);
 const performanceMode = bindPerformanceMode((enabled) =>
   active.setPerformanceMode(enabled),
@@ -77,22 +81,20 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
-  shell.showLoading(file);
   active.renderer.setAnimationLoop(render);
   await loadModel().catch(shell.showError);
   return active.backend;
 }
 
 function resetView() {
-  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
-  frameBounds(bounds, camera, active.controls, {
-    elevation: 20,
-    maxDistance: 10,
-  });
+  frameExampleModel(model, selectedModel(), camera, active.controls);
   requestRender();
 }
 
 async function loadModel() {
+  const file = selectedModel();
+  clearModel();
+  shell.showLoading(file);
   model = new SplatMesh({
     url: file.url,
     fileName: file.name,
@@ -103,8 +105,7 @@ async function loadModel() {
   await model.initialized;
   if (disposed) return;
 
-  model.rotation.x = file.rotationX;
-  model.updateMatrixWorld(true);
+  placeExampleModel(model, file);
   resetView();
 
   colorEdit = createBlindObjectColors(model.splats.extra.labeling.objects);

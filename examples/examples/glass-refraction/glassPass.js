@@ -12,7 +12,7 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { screenUV, texture } from "three/tsl";
 
-import { bevelRadius } from "./glassInterior.js";
+import { bevelRadius, sphereRadius } from "./glassInterior.js";
 import { createFloorShadow, createStudioEnvironment } from "./glassStudio.js";
 
 export function createGlassPass(renderer, interior, camera, panorama) {
@@ -37,7 +37,7 @@ export function createGlassPass(renderer, interior, camera, panorama) {
 
   const shapes = {
     cube: new RoundedBoxGeometry(2, 2, 2, 4, bevelRadius),
-    sphere: new SphereGeometry(1, 96, 64),
+    sphere: new SphereGeometry(sphereRadius, 96, 64),
   };
   const material = new MeshPhysicalMaterial({
     transmission: 1,
@@ -52,6 +52,8 @@ export function createGlassPass(renderer, interior, camera, panorama) {
     material,
     setShape(shape) {
       glass.geometry = shapes[shape];
+      const halfHeight = shape === "sphere" ? sphereRadius : 1;
+      shadow.position.set(0.22, -halfHeight - 0.05, -0.16);
     },
     render() {
       renderer.getDrawingBufferSize(size);

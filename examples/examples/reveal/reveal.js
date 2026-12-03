@@ -6,17 +6,19 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 import { bindPerformanceMode } from "../shared/performanceMode.js";
 import { SplatReveal } from "./SplatReveal.js";
 import { junkShopReveal as preset } from "./junkShopReveal.js";
 
-const file = preset.model;
 const shell = mountExampleShell({
   title: "Reveal",
-  viewportLabel: "Junk Shop reveal animation",
+  viewportLabel: "Model reveal animation",
   info: "Stardust and Bloom reveal animations for the same scene.",
 });
 const { viewport, toolbar, stats } = shell;
+const selectedModel = bindModelSelect(() => loadModel().catch(shell.showError));
 const selectBackend = bindBackendSelect(setBackend);
 const performanceMode = bindPerformanceMode((enabled) =>
   active.setPerformanceMode(enabled),
@@ -51,10 +53,15 @@ function setPlaybackDisabled(disabled) {
 }
 
 function resetView() {
-  camera.position.copy(preset.view.position);
-  camera.lookAt(preset.view.target);
-  camera.updateMatrixWorld(true);
-  active.controls.setCamera(camera);
+  const file = selectedModel();
+  if (file === preset.model) {
+    camera.position.copy(preset.view.position);
+    camera.lookAt(preset.view.target);
+    camera.updateMatrixWorld(true);
+    active.controls.setCamera(camera);
+  } else {
+    frameExampleModel(model, file, camera, active.controls);
+  }
   requestRender();
 }
 
@@ -89,9 +96,11 @@ function clearReveal() {
 }
 
 async function createReveal() {
+  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
   const current = new SplatReveal({
     mode: mode.value,
-    ...preset.reveal,
+    seed: preset.reveal.seed,
+    bounds: selectedModel() === preset.model ? preset.reveal.bounds : bounds,
   });
   reveal = current;
   current.trails.layers = model.layers;
@@ -106,8 +115,6 @@ async function createReveal() {
     throw error;
   }
   if (disposed || current !== reveal) return;
-  model.updateWorldMatrix(true, false);
-  const bounds = model.getBoundingBox(true).applyMatrix4(model.matrixWorld);
   playbackDuration =
     Math.ceil(current.getDurationForBounds(bounds) * 100) / 100;
   previousTime = performance.now();
@@ -168,7 +175,6 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
-  shell.showLoading(file);
   active.renderer.setAnimationLoop(render);
   await loadModel().catch(shell.showError);
   return active.backend;
@@ -212,6 +218,9 @@ window.addEventListener("pagehide", (event) => {
 });
 
 async function loadModel() {
+  const file = selectedModel();
+  clearModel();
+  shell.showLoading(file);
   playing = true;
   model = new SplatMesh({
     url: file.url,
@@ -222,10 +231,10 @@ async function loadModel() {
   });
   await model.initialized;
   if (disposed) return;
+  placeExampleModel(model, file);
   active.controls.flySpeedMultiplier = flySpeedForBounds(
-    model.getBoundingBox(),
+    model.getBoundingBox().applyMatrix4(model.matrixWorld),
   );
-  model.rotation.x = file.rotationX;
   scene.add(model);
   resetView();
   shell.setLoadingDetail("Preparing reveal…");

@@ -8,24 +8,26 @@ import {
   Scene,
 } from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
+import { flySpeedForRadius } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { littlestTokyo } from "../shared/models.js";
 import { cropToGlass } from "./glassInterior.js";
 import { createGlassPass } from "./glassPass.js";
 
 const shell = mountExampleShell({
   title: "Glass Refraction",
-  viewportLabel: "The Junk Shop inside glass",
-  info: "Orbit the glass to see the shelves shift across its faces. Adjust the refractive index or switch to a sphere in Controls.",
+  viewportLabel: "Model inside glass",
+  info: "Orbit the glass to see the scene shift across its faces. Adjust the refractive index or switch to a sphere in Controls.",
 });
-document.querySelector(".statusbar").append(document.querySelector("#credits"));
 const scene = new Scene();
 const camera = new PerspectiveCamera(45, 1, 0.03, 100);
 const shape = document.querySelector("#shape");
 const ranges = document.querySelectorAll(".range-input");
+const selectedModel = bindModelSelect(loadModel, "tokyo");
 const selectBackend = bindBackendSelect(setBackend);
 let active;
 let model;
@@ -58,6 +60,7 @@ function applyGlass() {
 }
 
 function draw(time = performance.now()) {
+  if (!pass) return;
   const ready = active.canDraw(draw);
   if (ready) active.draw(pass);
   shell.stats.update(time, ready);
@@ -81,6 +84,7 @@ async function setBackend(backend) {
     isDisposed: () => disposed,
     activate(state) {
       active = state;
+      state.controls.flySpeedMultiplier = flySpeedForRadius(Math.sqrt(3));
       state.mount(shell.viewport);
       // Keep lighting and transmission in linear space on every backend.
       ColorManagement.workingColorSpace = LinearSRGBColorSpace;
@@ -88,6 +92,13 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
+  await loadModel();
+  return active.backend;
+}
+
+async function loadModel() {
+  const file = selectedModel();
+  clearModel();
   shell.showLoading(file);
   try {
     model = new SplatMesh({
@@ -103,9 +114,10 @@ async function setBackend(backend) {
       ),
     ]);
     if (disposed) return;
+    const tokyo = file === littlestTokyo;
     model.rotation.x = file.rotationX;
-    model.scale.setScalar(0.22);
-    model.position.y = -0.53;
+    model.scale.setScalar(tokyo ? 0.95 : 0.22);
+    model.position.y = tokyo ? 0 : -0.53;
     scene.add(model);
     model.setShaderModifiers([cropToGlass(active.splats.maxStdDev)]);
     pass = createGlassPass(active.renderer, scene, camera, panorama);
@@ -122,7 +134,6 @@ async function setBackend(backend) {
     clearModel();
     if (!disposed) shell.showError(error);
   }
-  return active.backend;
 }
 
 shape.addEventListener("change", applyGlass);

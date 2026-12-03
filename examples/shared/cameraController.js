@@ -516,6 +516,7 @@ const PIVOT_MIN_VISIBLE_DURATION = 250;
 const VIRTUAL_HIT_DISTANCE = 50;
 const MIN_FLY_ANCHOR_DISTANCE = 5;
 const FLY_ROTATE_SPEED_FACTOR = 1.5;
+const POINTER_LOCK_SENSITIVITY_FACTOR = 2;
 const FLY_MOVE_DISTANCE_PER_FRAME = 10 / 60;
 const FLY_FAST_MOVE_FACTOR = 5;
 const FLY_SLOW_MOVE_FACTOR = 0.5;
@@ -1075,7 +1076,7 @@ class CameraController extends EventDispatcher {
     }
     _pointer
       .copy(this.#pointerLockMovement)
-      .multiplyScalar(-this.#getRotateScale());
+      .multiplyScalar(-this.#getRotateScale() * POINTER_LOCK_SENSITIVITY_FACTOR);
     this.#pointerLockMovement.set(0, 0);
     this.#rotateInertia.add(_pointer);
     return true;

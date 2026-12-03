@@ -4,13 +4,13 @@ import {
   createRenderer,
   getStorageLimits,
 } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { switchViewerRenderer } from "../../shared/viewerBackend.js";
 import { createViewerDenoise } from "../../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../../shared/viewerHalfFloat.js";
 import { createExampleCameraModeSelector } from "../shared/exampleCameraMode.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 import { createExampleUI } from "./exampleUI.js";
 import { renderOptionGroups } from "./renderOptions.js";
 import { createRenderOptionsPanel } from "./renderOptionsPanel.js";
@@ -189,6 +189,7 @@ const optionsPanel = createRenderOptionsPanel({
   groups: renderOptionGroups,
   onChange: applyRenderOption,
 });
+const selectedModel = bindModelSelect(loadScene);
 optionsPanel.setValue("rendererBackend", rendererState.backend);
 // Keep the initialized backend, including any automatic WebGL fallback.
 optionsPanel.reset({ skip: ["rendererBackend"] });
@@ -210,14 +211,11 @@ function cancelLoading() {
 
 function frameSplat(splat) {
   rendererState.denoiser?.reset();
-  const bounds = splat.getBoundingBox().applyMatrix4(splat.matrixWorld);
-  frameBounds(bounds, camera, rendererState.controls, {
-    elevation: 20,
-    maxDistance: 10,
-  });
+  frameExampleModel(splat, selectedModel(), camera, rendererState.controls);
 }
 
 async function loadScene() {
+  const file = selectedModel();
   cancelLoading();
   const currentLoad = loadId;
   clearModel();
@@ -246,8 +244,7 @@ async function loadScene() {
     pendingSplat = null;
     activeSplat = splat;
     scene.add(splat);
-    splat.rotation.x = file.rotationX;
-    splat.updateMatrixWorld(true);
+    placeExampleModel(splat, file);
     frameSplat(splat);
     ui.showModelInfo(file, splat.numSplats);
     requestRender();

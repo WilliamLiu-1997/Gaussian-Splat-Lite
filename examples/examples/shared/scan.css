@@ -4,22 +4,3 @@
   row-gap: 0.2rem;
   text-align: center;
 }
-
-.scan-credits {
-  color: #c4c9d2;
-  font-size: 0.68rem;
-  text-shadow: 0 1px 2px #000;
-}
-
-.scan-credits > span {
-  display: inline-block;
-}
-
-.scan-credits a {
-  color: inherit;
-  pointer-events: auto;
-}
-
-#file-meta[hidden] ~ .scan-credits {
-  display: none;
-}

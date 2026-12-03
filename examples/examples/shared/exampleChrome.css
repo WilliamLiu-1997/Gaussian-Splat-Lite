@@ -30,3 +30,74 @@ body .options-panel {
   right: var(--example-inset);
   max-height: calc(100dvh - var(--options-top) - var(--camera-mode-clearance));
 }
+
+.model-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  margin: 1rem 1.15rem 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.45rem;
+  background: var(--viewer-input);
+}
+
+.model-choices label {
+  position: relative;
+  display: grid;
+  min-height: 2rem;
+  place-items: center;
+  color: #d4d8df;
+  font-size: 0.72rem;
+}
+
+.model-choices label + label {
+  border-left: 1px solid var(--viewer-border);
+}
+
+.model-choices input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.model-choices label:has(:checked) {
+  background: var(--viewer-selected);
+  color: var(--viewer-accent);
+}
+
+.model-choices label:has(:focus-visible) {
+  outline: 2px solid #b9d9ff;
+  outline-offset: -2px;
+}
+
+.model-choices:disabled {
+  opacity: 0.55;
+}
+
+.scene-credits {
+  text-align: center;
+  color: #c4c9d2;
+  font-size: 0.68rem;
+  text-shadow: 0 1px 2px #000;
+}
+
+.scene-credits > span {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.scene-credits a {
+  color: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
+}
+
+#file-meta[hidden] ~ .scene-credits {
+  display: none;
+}

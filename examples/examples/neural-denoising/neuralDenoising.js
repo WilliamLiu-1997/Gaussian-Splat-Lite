@@ -3,9 +3,9 @@ import { PerspectiveCamera, Scene } from "three";
 import { screenUV, uniform } from "three/tsl";
 import { RenderPipeline } from "three/webgpu";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 
 const SETTLE_FRAMES = 128;
 
@@ -14,6 +14,7 @@ const shell = mountExampleShell({
   viewportLabel: "Stochastic rendering with and without neural denoising",
   info: "Stochastic rendering with and without neural denoising, shown side by side.",
 });
+const selectedModel = bindModelSelect(() => loadModel().catch(shell.showError));
 const { viewport, toolbar, stats } = shell;
 const comparison = document.querySelector(".comparison");
 const slider = document.querySelector("#split");
@@ -45,11 +46,7 @@ function updateSplit() {
 }
 
 function resetView() {
-  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
-  frameBounds(bounds, camera, active.controls, {
-    elevation: 20,
-    maxDistance: 10,
-  });
+  frameExampleModel(model, selectedModel(), camera, active.controls);
   denoise?.reset();
   requestRender();
 }
@@ -79,7 +76,7 @@ function render(time) {
 }
 
 function drawFrame(time = performance.now()) {
-  if (disposed || document.hidden) return;
+  if (disposed || document.hidden || comparison.hidden) return;
   if (
     !active.canDraw(drawFrame, !renderOnDemand.checked || remainingFrames > 0)
   ) {
@@ -133,7 +130,7 @@ window.addEventListener("pagehide", (event) => {
 });
 
 async function start() {
-  shell.showLoading(file);
+  shell.showLoading(selectedModel());
   active = await createRenderer("webgpu", scene, camera, requestRender);
   if (disposed) return active.dispose();
   active.mount(viewport, toolbar);
@@ -149,6 +146,15 @@ async function start() {
       "Unavailable on this WebGL2 device.";
   }
   active.splats.stochastic = true;
+  await loadModel();
+}
+
+async function loadModel() {
+  const file = selectedModel();
+  shell.showLoading(file);
+  comparison.hidden = true;
+  model?.removeFromParent();
+  model?.dispose();
   model = new SplatMesh({
     url: file.url,
     fileType: file.fileType,
@@ -157,15 +163,14 @@ async function start() {
   });
   await model.initialized;
   if (disposed) return;
-  model.rotation.x = file.rotationX;
-  model.updateMatrixWorld(true);
+  placeExampleModel(model, file);
   scene.add(model);
   resetView();
   await active.splats.update({ scene, camera });
   if (disposed) return;
   rebuildPipeline();
-  drawFrame();
   comparison.hidden = false;
+  drawFrame();
   shell.showReady(file, model.numSplats);
   active.renderer.setAnimationLoop(render);
 }

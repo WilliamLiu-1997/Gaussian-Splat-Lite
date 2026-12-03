@@ -73,7 +73,6 @@ export function createFloorShadow() {
     }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0.22, -1.05, -0.16);
   shadow.renderOrder = -1;
   shadow.raycast = () => {};
   return shadow;

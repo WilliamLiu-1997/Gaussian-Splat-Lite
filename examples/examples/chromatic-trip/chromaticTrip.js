@@ -1,19 +1,23 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import { PerspectiveCamera, Scene } from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 import { tripModifier } from "./tripModifier.js";
 
 const shell = mountExampleShell({
   title: "Chromatic Trip",
   viewportLabel: "Model with rippling geometry and shifting colors",
-  info: "Waves of color roll through the scan as the shelves sway. Set the intensity to 0% to see the original scene.",
+  info: "Waves of color roll through the scan as the model sways. Set the intensity to 0% to see the original scene.",
 });
+const selectedModel = bindModelSelect(
+  () => loadModel().catch(shell.showError),
+  "tokyo",
+);
 const selectBackend = bindBackendSelect(setBackend);
 const scene = new Scene();
 const camera = new PerspectiveCamera(45);
@@ -25,15 +29,12 @@ let model;
 let disposed = false;
 
 function resetView() {
-  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
-  frameBounds(bounds, camera, active.controls, {
-    elevation: 20,
-    maxDistance: 10,
-  });
+  frameExampleModel(model, selectedModel(), camera, active.controls);
   active.requestFrame();
 }
 
 function drawFrame(time = performance.now()) {
+  if (!model?.isInitialized) return;
   const animated = strength.valueAsNumber > 0;
   const ready = active.canDraw(drawFrame, animated);
   if (ready) {
@@ -65,12 +66,14 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
-  shell.showLoading(file);
   await loadModel().catch(shell.showError);
   return active.backend;
 }
 
 async function loadModel() {
+  const file = selectedModel();
+  clearModel();
+  shell.showLoading(file);
   model = new SplatMesh({
     url: file.url,
     fileType: file.fileType,
@@ -79,8 +82,7 @@ async function loadModel() {
   });
   await model.initialized;
   if (disposed) return;
-  model.rotation.x = file.rotationX;
-  model.updateMatrixWorld(true);
+  placeExampleModel(model, file);
   model.setShaderModifiers([tripModifier]);
   applyStrength();
   scene.add(model);

@@ -5,6 +5,7 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { showModelCredits } from "../shared/modelCredits.js";
 import { junkShop, littlestTokyo } from "../shared/models.js";
 import { SplatMorph } from "./SplatMorph.js";
 
@@ -13,7 +14,7 @@ const shell = mountExampleShell({
   viewportLabel: "Particle transition between The Junk Shop and Littlest Tokyo",
   info: "Watch The Junk Shop dissolve into particles and reassemble as Littlest Tokyo. Drag the slider to explore the transition.",
 });
-document.querySelector(".statusbar").append(document.querySelector("#credits"));
+showModelCredits(junkShop, littlestTokyo);
 const play = document.querySelector("#play");
 const playIcon = play.querySelector("path");
 const timeline = document.querySelector("#timeline");

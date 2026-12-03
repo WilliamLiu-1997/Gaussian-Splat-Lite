@@ -10,22 +10,27 @@ import {
   Scene,
 } from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
-import { junkShop as file } from "../shared/models.js";
+import { bindModelSelect } from "../shared/modelSelect.js";
+import {
+  frameExampleModel,
+  junkShop,
+  littlestTokyo,
+  placeExampleModel,
+} from "../shared/models.js";
 import { createPlanarMirror } from "./planarMirror.js";
 
 const shell = mountExampleShell({
   title: "Mirror",
-  viewportLabel: "The Junk Shop reflected in a standing mirror",
-  info: "Orbit the shop to see its other side in the mirror. Turn the mirror in Controls to change the reflection.",
+  viewportLabel: "Model reflected in a standing mirror",
+  info: "Orbit the model to see its other side in the mirror. Turn the mirror in Controls to change the reflection.",
 });
-document.querySelector(".statusbar").append(document.querySelector("#credits"));
 const angle = document.querySelector("#angle");
 const angleValue = document.querySelector('output[for="angle"]');
+const selectedModel = bindModelSelect(loadModel);
 const selectBackend = bindBackendSelect(setBackend);
 const scene = new Scene();
 const camera = new PerspectiveCamera(45);
@@ -40,22 +45,28 @@ let mirror;
 let disposed = false;
 
 function resetView() {
-  const bounds = model.getBoundingBox().applyMatrix4(model.matrixWorld);
-  frameBounds(bounds, camera, active.controls, {
-    elevation: 20,
-    maxDistance: 10,
-  });
+  const file = selectedModel();
+  frameExampleModel(model, file, camera, active.controls);
+  if (file === junkShop) {
+    const distance = 13.5 / Math.min(1, camera.aspect);
+    camera.position.setFromSphericalCoords(distance, Math.PI / 3, -Math.PI / 4);
+    camera.position.y += 1;
+    camera.lookAt(0, 1, 0);
+    camera.updateMatrixWorld(true);
+  }
   active.requestFrame();
 }
 
 function applyAngle() {
   angleValue.value = `${angle.value}°`;
   if (!mirror) return;
-  mirror.group.rotation.y = MathUtils.degToRad(-125 + angle.valueAsNumber);
+  const baseAngle = selectedModel() === littlestTokyo ? 57 : -125;
+  mirror.group.rotation.y = MathUtils.degToRad(baseAngle + angle.valueAsNumber);
   active.requestFrame();
 }
 
 function draw(time = performance.now()) {
+  if (!mirror) return;
   const ready = active.canDraw(draw);
   if (ready) {
     active.draw();
@@ -95,6 +106,13 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
+  await loadModel();
+  return active.backend;
+}
+
+async function loadModel() {
+  const file = selectedModel();
+  clearModel();
   shell.showLoading(file);
   try {
     model = new SplatMesh({
@@ -105,11 +123,11 @@ async function setBackend(backend) {
     });
     await model.initialized;
     if (disposed) return;
-    model.rotation.x = file.rotationX;
-    model.updateMatrixWorld(true);
+    placeExampleModel(model, file);
     model.layers.enable(1);
     scene.add(model);
     mirror = createPlanarMirror(active, scene);
+    if (file === littlestTokyo) mirror.group.position.set(-7, 2.4, 2.5);
     applyAngle();
     resetView();
     await active.splats.update({ scene, camera });
@@ -126,7 +144,6 @@ async function setBackend(backend) {
     clearModel();
     if (!disposed) shell.showError(error);
   }
-  return active.backend;
 }
 
 angle.addEventListener("input", applyAngle);
