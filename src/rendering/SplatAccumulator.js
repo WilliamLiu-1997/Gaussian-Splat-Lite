@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import { SPLAT_TEX_WIDTH } from "../data/defines.js";
 import { PENDING_UPLOADS } from "../data/pendingUploads.js";
-import { emptySplatTexture, getTextureSize } from "../data/textureLayout.js";
+import {
+  emptySeedTexture,
+  emptySplatTexture,
+  emptySplatTexture2,
+  getTextureSize,
+} from "../data/textureLayout.js";
 import { SplatEdit, SplatEdits } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
 import { SplatMesh } from "../scene/SplatMesh.js";
@@ -12,14 +17,19 @@ import {
   isWebGPURenderer,
   usesNativeWebGPU,
 } from "./rendererUtils.js";
-import { WebGLFallbackAccumulatorGenerator } from "./webgl-fallback/AccumulatorGenerator.js";
+import {
+  WebGLFallbackAccumulatorGenerator,
+  getFallbackModifierGenerator,
+} from "./webgl-fallback/AccumulatorGenerator.js";
 import {
   createWebGLAccumulatorTarget,
   generateWebGLAccumulator,
-  getWebGLGenerateUniforms,
+  getWebGLGenerateMaterial,
 } from "./webgl/AccumulatorGenerator.js";
 export class SplatAccumulator {
-  constructor() {
+  constructor(modifierPrograms) {
+    // The renderer's shader modifier programs.
+    this.modifierPrograms = modifierPrograms;
     this.time = 0;
     this.deltaTime = 0;
     this.viewOrigin = new THREE.Vector3();
@@ -27,7 +37,6 @@ export class SplatAccumulator {
     this.viewDirection = new THREE.Vector3();
     this.maxSplats = 0;
     this.numSplats = 0;
-    this.hasStochasticSeeds = false;
     this.target = null;
     this.mapping = [];
     this.version = -1;
@@ -66,7 +75,6 @@ export class SplatAccumulator {
     nodes.meshCount = nodes.shownCount = nodes.editCount = 0;
     nodes.excludedObjects = undefined;
     this.numSplats = 0;
-    this.hasStochasticSeeds = false;
     this.version = -1;
     this.mappingVersion = -1;
   }
@@ -84,14 +92,16 @@ export class SplatAccumulator {
       : SplatAccumulator.emptyTextures;
   }
   getStochasticSeeds() {
-    return this.target?.textures[2] ?? SplatAccumulator.emptyTexture;
+    return this.target?.textures[2] ?? emptySeedTexture;
+  }
+  get hasStochasticSeeds() {
+    return !!this.target?.textures[2];
   }
   ensureGenerate({
     maxSplats,
     renderer,
     shrinkResources = false,
     stochasticSeeds = false,
-    needsSeeds = stochasticSeeds,
   }) {
     if (renderer && usesNativeWebGPU(renderer)) {
       throw new Error(
@@ -108,12 +118,11 @@ export class SplatAccumulator {
       ? capacity === this.maxSplats
       : capacity <= this.maxSplats;
     const fallback = renderer !== undefined && isWebGPURenderer(renderer);
-    this.hasStochasticSeeds = stochasticSeeds;
     if (
       this.target &&
       reusable &&
       fallback === (this.fallbackGenerator !== null) &&
-      needsSeeds === !!this.target.textures[2]
+      stochasticSeeds === !!this.target.textures[2]
     ) {
       return false;
     }
@@ -125,11 +134,11 @@ export class SplatAccumulator {
       width,
       height,
       depth,
-      needsSeeds,
+      stochasticSeeds,
     );
     if (fallback)
       this.fallbackGenerator = new WebGLFallbackAccumulatorGenerator(
-        needsSeeds,
+        stochasticSeeds,
       );
     return true;
   }
@@ -140,12 +149,11 @@ export class SplatAccumulator {
     }
     source.setTextureUniforms(uniforms);
     uniforms.modifierParameters.value =
-      mesh.meshModifierStack?.parameters.values;
+      mesh.shaderModifierStack?.parameters.values;
     uniforms.renderOrigin.value.copy(this.viewOrigin);
     // A mesh keeps its seed when other meshes enter/leave the packed mapping.
     // Combine it on the GPU with the physical source index, before LOD compaction.
     uniforms.stochasticSeedBase.value = mesh.stochasticSeedBase;
-    uniforms.renderModifiersEnabled.value = mesh.renderModifiersEnabled;
     uniforms.numSh.value = Math.min(mesh.maxSh, source.getNumSh());
     uniforms.objectReflected.value = decomposeSplatTransform(
       matrixWorld,
@@ -196,29 +204,30 @@ export class SplatAccumulator {
       throw new Error("Splat generation range exceeds accumulator capacity");
     }
     if (!this.target) throw new Error("Accumulator target is not initialized");
+    const needsSeeds = !!this.target.textures[2];
+    const stack = mesh.shaderModifierStack;
     if (isWebGPURenderer(renderer)) {
       if (!this.fallbackGenerator)
         throw new Error("WebGL fallback accumulator is not initialized");
-      const needsSeeds = !!this.target.textures[2];
-      const modifier = mesh.meshModifierStack;
-      const generator = modifier
-        ? modifier.resource(
-            `fallback-${Number(needsSeeds)}`,
-            () => new WebGLFallbackAccumulatorGenerator(needsSeeds, modifier),
+      const generator = stack
+        ? this.modifierPrograms.acquire(stack, (program) =>
+            getFallbackModifierGenerator(needsSeeds, program),
           )
         : this.fallbackGenerator;
       this.prepareUniforms(mesh, generator.uniforms);
       generator.generate({ renderer, target: this.target, base, count });
       return;
     }
-    this.prepareUniforms(mesh, getWebGLGenerateUniforms());
-    generateWebGLAccumulator({
-      renderer,
-      modifier: mesh.meshModifierStack,
-      target: this.target,
-      base,
-      count,
-    });
+    const material = stack
+      ? this.modifierPrograms.acquire(stack, (program) =>
+          getWebGLGenerateMaterial(needsSeeds, program),
+        )
+      : getWebGLGenerateMaterial(needsSeeds);
+    this.prepareUniforms(mesh, material.uniforms);
+    generateWebGLAccumulator(
+      { renderer, target: this.target, base, count },
+      material,
+    );
   }
   refreshMeshChanges(renderer) {
     let changed = false;
@@ -398,17 +407,12 @@ export class SplatAccumulator {
         Math.max(1, maxSplats),
         native ? 256 : 1,
       ).maxSplats,
-      generate: (
-        shrinkResources = false,
-        stochasticSeeds = false,
-        needsSeeds = stochasticSeeds,
-      ) => {
+      generate: (shrinkResources = false, stochasticSeeds = false) => {
         this.ensureGenerate({
           maxSplats,
           renderer,
           shrinkResources,
           stochasticSeeds,
-          needsSeeds,
         });
         for (const { node, base, count } of this.mapping) {
           this.generate({ mesh: node, base, count, renderer });
@@ -417,10 +421,7 @@ export class SplatAccumulator {
     };
   }
   static emptyTexture = emptySplatTexture;
-  static emptyTextures = [
-    SplatAccumulator.emptyTexture,
-    SplatAccumulator.emptyTexture,
-  ];
+  static emptyTextures = [SplatAccumulator.emptyTexture, emptySplatTexture2];
 }
 // Each load belongs to one backend; WebGL display and capture share its snapshots.
 function setKeepSortCenters(owner, keep) {

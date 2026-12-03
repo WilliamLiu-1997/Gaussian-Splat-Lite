@@ -72,11 +72,11 @@ export class StreamSource {
     this.lodChanged();
   }
 
-  getMeshModifiers() {
-    return this.readSettings()?.effects.meshModifiers.slice();
+  getShaderModifier() {
+    return this.readSettings()?.effects.shaderModifier.slice();
   }
-  setMeshModifiers(value) {
-    this.updateEffects("meshModifiers", value);
+  setShaderModifier(value) {
+    this.updateEffects("shaderModifier", value);
   }
 
   getEdits() {

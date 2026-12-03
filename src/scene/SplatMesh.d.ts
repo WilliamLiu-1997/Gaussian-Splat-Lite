@@ -30,7 +30,6 @@ export type SplatMeshOptions = {
   splats?: Splats;
   onProgress?: (event: SplatProgressEvent) => void;
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
-  renderModifiersEnabled?: boolean;
   editable?: boolean;
   raycastable?: boolean;
   minRaycastOpacity?: number;
@@ -68,8 +67,6 @@ export declare class SplatMesh extends THREE.Object3D {
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
   get maxSh(): number;
   edits: (SplatEdit | SplatEditBlind)[] | null;
-  /** Apply renderer modifiers to this mesh (default true). */
-  renderModifiersEnabled: boolean;
   editable: boolean;
   raycastable: boolean;
   minRaycastOpacity: number;
@@ -90,7 +87,7 @@ export declare class SplatMesh extends THREE.Object3D {
   constructor(options?: SplatMeshOptions);
   forEachSplat(...args: Parameters<Splats["forEachSplat"]>): void;
   /** @internal Ordered shader bindings. */
-  readonly meshModifierStack: SplatModifierStack | null;
+  readonly shaderModifierStack: SplatModifierStack | null;
   /** @internal Stable seed mixed with the physical source index. */
   readonly stochasticSeedBase: number;
   /** Set a modifier uniform for this instance. */
@@ -100,16 +97,16 @@ export declare class SplatMesh extends THREE.Object3D {
   /** Remove this target's override for one uniform. */
   deleteParameter(name: string): void;
   /** A copy of this mesh's modifiers, in the order they run. */
-  readonly meshModifiers: SplatModifier[];
-  private meshModifierChanged;
-  private setMeshModifierStack;
+  readonly shaderModifier: SplatModifier[];
+  private shaderModifierChanged;
+  private setShaderModifierStack;
   /** @internal Apply the owning streaming input's ordered modifiers. */
   setSourceModifiers(
     modifiers: readonly SplatModifier[],
     parameters: SplatParameters,
   ): void;
   /** Replace this mesh's ordered modifiers. Pass [] to clear them. */
-  setMeshModifiers(modifiers: readonly SplatModifier[]): void;
+  setShaderModifier(modifiers: readonly SplatModifier[]): void;
   dispose(): void;
   /** Copy cached local bounds; false includes scale/rotation and shape at source alpha 0.01. */
   getBoundingBox(centersOnly?: boolean, target?: THREE.Box3): THREE.Box3;

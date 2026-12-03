@@ -282,7 +282,6 @@ function createRevealModifier(layered, prefix) {
       );
       tsl(splat, local, layered);
     },
-    useSeed: layered,
     uniforms: scopedUniforms,
   });
   return Object.freeze({ modifier, parameters });

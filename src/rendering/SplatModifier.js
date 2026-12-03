@@ -19,9 +19,8 @@ export class SplatModifier {
   get isSplatModifier() {
     return true;
   }
-  constructor({ uniforms, useSeed = false, ...options }) {
+  constructor({ uniforms, ...options }) {
     this.options = options;
-    this.useSeed = useSeed;
     this.uniforms = Object.create(null);
     this.stacks = new Set();
     this.version = 0;
@@ -67,11 +66,11 @@ export class SplatModifier {
   }
 }
 
-function source(binding, stage, language, params, name) {
+function source(binding, language, params, name) {
   const body = binding.options[language];
   if (typeof body !== "string")
     throw new Error(
-      `The ${stage} splat modifier needs ${language.toUpperCase()} for this backend`,
+      `The splat shader modifier needs ${language.toUpperCase()} for this backend`,
     );
   const glsl = language === "glsl";
   const v3 = glsl ? "vec3" : "vec3f";
@@ -100,23 +99,17 @@ function source(binding, stage, language, params, name) {
   }`;
 }
 
-/** Specialize the classic shader once. Values retain their per-binding uniform objects. */
-export function glslModifier(shader, binding, stage, uniforms) {
-  if (!binding)
-    return shader.replace(
-      "#define GSL_MODIFIER_HOOK",
-      "#define GSL_RENDER_SEED 0",
-    );
-  const values = uniforms.modifierParameters ?? {
-    value: binding.parameters.values,
-  };
+/** Specialize the classic shader once. Values follow uniforms.modifierParameters. */
+export function glslModifier(shader, binding, uniforms) {
+  if (!binding) return shader;
+  const values = uniforms.modifierParameters;
   const declarations = [];
   const calls = [];
   for (const [index, item] of binding.items.entries()) {
     const params = Object.entries(
       item.parameters(uniforms.renderOrigin.value, values),
     );
-    const fn = `gsl${stage}Modifier${index}`;
+    const fn = `gslShaderModifier${index}`;
     const args = [];
     for (const [name, spec] of params) {
       const key = `gslParam${index}_${name}`;
@@ -124,17 +117,15 @@ export function glslModifier(shader, binding, stage, uniforms) {
       declarations.push(`uniform ${spec.type} ${key};`);
       args.push(key);
     }
-    declarations.push(source(item, stage, "glsl", params, fn));
-    const seed = stage === "Mesh" || item.useSeed ? "id" : "0u";
+    declarations.push(source(item, "glsl", params, fn));
     calls.push(
-      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${[seed, "renderOrigin", ...args].join(", ")});`,
+      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${["id", "renderOrigin", ...args].join(", ")});`,
     );
   }
   return shader.replace(
     "#define GSL_MODIFIER_HOOK",
     () => `
     #define GSL_MODIFIER
-    #define GSL_RENDER_SEED ${Number(stage === "Render" && binding.useSeed)}
     uniform vec3 renderOrigin;
     ${declarations.join("\n")}
     mat4 GSL_APPLY(vec3 c, vec3 s, vec4 r, vec4 col, uint id) {
@@ -147,12 +138,10 @@ export function glslModifier(shader, binding, stage, uniforms) {
 }
 
 /** The same field contract is used by TSL and native shader bodies. */
-export function nodeModifier(binding, stage, language, uniforms) {
+export function nodeModifier(binding, language, uniforms) {
   if (!binding) return null;
   const renderOrigin = uniformBinding(uniforms, "renderOrigin", "vec3");
-  const values = uniforms.modifierParameters ?? {
-    value: binding.parameters.values,
-  };
+  const values = uniforms.modifierParameters;
   const steps = binding.items.map((item, index) => {
     const parameters = item.parameters(uniforms.renderOrigin.value, values);
     const entries = Object.entries(parameters);
@@ -166,12 +155,11 @@ export function nodeModifier(binding, stage, language, uniforms) {
     const fn = tsl
       ? null
       : N[language === "wgsl" ? "wgslFn" : "glslFn"](
-          source(item, stage, language, entries, `gsl${stage}Modifier${index}`),
+          source(item, language, entries, `gslShaderModifier${index}`),
         );
     return (fields, seed) => {
-      const id = stage === "Mesh" || item.useSeed ? seed : N.uint(0);
       if (tsl) {
-        tsl({ ...fields, renderOrigin, seed: id }, params);
+        tsl({ ...fields, renderOrigin, seed }, params);
       } else {
         const { center, scale, rotation, color } = fields;
         const result = fn(
@@ -179,7 +167,7 @@ export function nodeModifier(binding, stage, language, uniforms) {
           scale,
           rotation,
           color,
-          id,
+          seed,
           renderOrigin,
           ...Object.values(params),
         ).toVar();

@@ -15,6 +15,7 @@ export class WebGLFallbackAccumulatorGenerator {
     this.uniforms = makeGenerateUniforms();
     this.material = new NodeMaterial();
     this.quad = new QuadMesh(this.material);
+    this.material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
     const targetBase = uniformBinding(this.uniforms, "targetBase", "uint");
     const targetLayer = uniformBinding(this.uniforms, "targetLayer", "uint");
     const generate = createGenerateProgram({
@@ -47,10 +48,17 @@ export class WebGLFallbackAccumulatorGenerator {
   generate(options) {
     if (options.count <= 0) return;
     renderAccumulatorLayers(options, this.uniforms, () =>
-      this.quad.render(options.renderer),
+      options.renderer.render(this.quad, this.quad.camera),
     );
   }
   dispose() {
     this.material.dispose();
   }
+}
+/** A modifier program's generator for one output format. */
+export function getFallbackModifierGenerator(needsSeeds, modifier) {
+  return modifier.resource(
+    `fallback-${Number(needsSeeds)}`,
+    () => new WebGLFallbackAccumulatorGenerator(needsSeeds, modifier),
+  );
 }

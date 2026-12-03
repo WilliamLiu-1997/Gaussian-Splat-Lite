@@ -46,7 +46,6 @@ For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [Sog
 | `onProgress` | `(event: SplatProgressEvent) => void` | `undefined` | [Loading progress](SplatLoader.md#loading-progress) callback |
 | `onLoad` | `(mesh) => void \| Promise<void>` | `undefined` | Called when loading completes |
 | `onFrame` | `({ mesh, time, deltaTime }) => void` | `undefined` | Called before each update of the model; use it for animation |
-| `renderModifiersEnabled` | `boolean` | `true` | Apply renderer modifiers to this mesh |
 | `editable` | `boolean` | `true` | Allow [SDF edits](SplatEdit.md) to affect this model |
 | `raycastable` | `boolean` | `true` | Include this model in Three.js raycasting |
 | `minRaycastOpacity` | `number` | `0.1` | Ignore more transparent areas when picking; higher values narrow the area that can be hit |
@@ -63,8 +62,7 @@ Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them th
 | `recolor` | `THREE.Color(1, 1, 1)` | Color multiplier for the whole model |
 | `opacity` | `1` | Opacity multiplier for the whole model |
 | `maxSh` | Read-only, default `4` | SH limit chosen at construction; effective rendering is also limited by the data's degree |
-| `renderModifiersEnabled` | `true` | Set to `false` to skip renderer modifiers while keeping mesh modifiers active |
-| `meshModifiers` | Read-only, `SplatModifier[]` | A copy of this mesh's modifiers in execution order |
+| `shaderModifier` | Read-only, `SplatModifier[]` | A copy of this mesh's modifiers in execution order |
 | `edits` | `(SplatEdit \| SplatEditBlind)[] \| null` | Explicit list of [SDF](SplatEdit.md) and [Blind](SplatEditBlind.md) edit groups for this mesh |
 | `splats` | `Splats \| undefined` | The model's [Splats](Splats.md) data |
 | `needsUpdate` | `boolean` setter | Set to `true` to force a refresh |
@@ -77,7 +75,7 @@ Changes to the transform, `recolor`, `opacity`, and edits are picked up automati
 | --- | --- |
 | `getBoundingBox(centersOnly?, target?)` | Box around the Splat centers; pass `false` to also cover each Splat's size and shape. See [Bounding box](#bounding-box) |
 | `forEachSplat(callback, options?)` | Visit each Splat as `(index, center, scales, quaternion, opacity, color)`. Pass `{ step: 10 }` to visit every tenth Splat. `index` is the Splat's [index](Splats.md#indices) in the file |
-| `setMeshModifiers(modifiers)` | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them |
+| `setShaderModifier(modifiers)` | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them |
 | `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this mesh |
 | `getParameter(name)` | Read the value set here, or `undefined` |
 | `deleteParameter(name)` | Remove the override for this uniform |
@@ -85,7 +83,7 @@ Changes to the transform, `recolor`, `opacity`, and edits are picked up automati
 | `updateMappingVersion()` | Refresh after the Splat count changed; rarely needed |
 | `dispose()` | Release the mesh and its `Splats`; see [Disposing](#disposing) |
 
-Mesh modifiers run in array order, before renderer modifiers. Repeated modifiers run once, at their first position.
+Shader modifiers run in array order. Repeated modifiers run once, at their first position.
 
 ### Bounding box
 

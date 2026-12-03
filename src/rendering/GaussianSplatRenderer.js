@@ -5,9 +5,9 @@ import { MaterialState } from "./MaterialState.js";
 import { SortCenterCache } from "./SortCenterCache.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
-import { SplatModifierStack } from "./SplatModifierStack.js";
-import { SplatParameters } from "./SplatParameters.js";
+import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
+import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import {
   assertSupportedRenderer,
   getMeanViewPose,
@@ -106,12 +106,10 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.viewportSize = new THREE.Vector4();
     this.renderer = options.renderer;
     this.backend = backend;
-    this.modifierParameters = new SplatParameters();
-    this.renderModifierStack = null;
+    // Programs of modifier combinations, cached until released.
+    this.modifierPrograms = new SplatModifierPrograms();
     this.modifierScene = null;
-    this.pendingModifierMaterials = null;
-    this.onMeshModifierChanged = () => this.setDirty();
-    this.ownsRenderModifier = false;
+    this.onShaderModifierChanged = () => this.setDirty();
     this.uniforms = uniforms;
     this.sortedBlending = material.blending;
     this._depthTest = options.depthTest ?? true;
@@ -148,10 +146,10 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const { timer, ownsTimer } = resolveTimer(options.timer);
     this.timer = timer;
     this.ownsTimer = ownsTimer;
-    this.display = new SplatAccumulator();
+    this.display = new SplatAccumulator(this.modifierPrograms);
     this.current = this.display;
     if (backend.kind !== "webgpu") {
-      this.accumulators.push(new SplatAccumulator());
+      this.accumulators.push(new SplatAccumulator(this.modifierPrograms));
     }
     if (backend.kind === "webgpu") {
       backend.projection.ready.then(() => {
@@ -163,92 +161,27 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       };
     }
   }
-  setParameter(name, value) {
-    this.modifierParameters.set(name, value);
-  }
-  getParameter(name) {
-    return this.modifierParameters.get(name);
-  }
-  deleteParameter(name) {
-    this.modifierParameters.delete(name);
-  }
-  get renderModifiers() {
-    return [...(this.renderModifierStack?.items ?? [])];
-  }
-  setRenderModifiers(modifiers) {
-    const next = SplatModifierStack.replace(
-      this.renderModifierStack,
-      modifiers,
-      this.modifierParameters,
-      () => this.setDirty(),
+  prepareShaderModifier(modifiers) {
+    return this.modifierPrograms.prepare(modifiers, (program) =>
+      this.backend.kind === "webgpu"
+        ? this.backend.projection.compileShaderModifier(program)
+        : compileModifierMaterials(this.renderer, program),
     );
-    if (next === this.renderModifierStack) return;
-    try {
-      this.bindRenderModifier(next, true);
-    } catch (error) {
-      if (this.renderModifierStack !== next) next?.dispose();
-      throw error;
-    }
+  }
+  releaseShaderModifier(modifiers) {
+    this.modifierPrograms.release(modifiers);
   }
   setModifierScene(scene) {
     if (scene === this.modifierScene) return;
     this.modifierScene?.removeEventListener(
       "splatModifierChanged",
-      this.onMeshModifierChanged,
+      this.onShaderModifierChanged,
     );
     this.modifierScene = scene;
-    scene?.addEventListener("splatModifierChanged", this.onMeshModifierChanged);
-  }
-  bindRenderModifier(next, owned = false) {
-    if (this.renderModifierStack === next) return;
-    const backend = this.backend;
-    if (backend.kind === "webgpu") {
-      if (next?.items.some(({ options }) => !options.tsl && !options.wgsl))
-        throw new Error(
-          "The render splat modifier needs WGSL or TSL for native WebGPU",
-        );
-      backend.projection.setRenderModifier(next);
-    } else {
-      const sorted = backend.createMaterial(false, next);
-      const stochastic = backend.createMaterial(true, next);
-      this.disposePendingModifierMaterials();
-      this.pendingModifierMaterials = { sorted, stochastic };
-    }
-    if (this.ownsRenderModifier) this.renderModifierStack.dispose();
-    this.renderModifierStack = next;
-    this.ownsRenderModifier = owned && next !== null;
-    this.syncDrawState();
-    this.setDirty();
-  }
-  disposePendingModifierMaterials() {
-    this.pendingModifierMaterials?.sorted.dispose();
-    this.pendingModifierMaterials?.stochastic.dispose();
-    this.pendingModifierMaterials = null;
-  }
-  applyPendingModifierMaterials() {
-    const pending = this.pendingModifierMaterials;
-    if (!pending) return false;
-    // A sort in flight can still publish current after this frame.
-    if (
-      this.renderModifierStack?.useSeed &&
-      [this.display, this.current].some(
-        (accumulator) =>
-          accumulator.numSplats > 0 && !accumulator.target?.textures[2],
-      )
-    )
-      return false;
-    const backend = this.backend;
-    const oldSorted = backend.sortedMaterial;
-    const oldStochastic = backend.stochasticMaterial;
-    backend.sortedMaterial = pending.sorted;
-    backend.stochasticMaterial = pending.stochastic;
-    this.pendingModifierMaterials = null;
-    // Three can still draw these materials from the current render list.
-    queueMicrotask(() => {
-      oldSorted.dispose();
-      oldStochastic.dispose();
-    });
-    return true;
+    scene?.addEventListener(
+      "splatModifierChanged",
+      this.onShaderModifierChanged,
+    );
   }
   raycast(_raycaster, _intersects) {}
   static makeUniforms() {
@@ -269,9 +202,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
 
     this.maxSplats = 0;
     this.activeSplats = 0;
-    if (this.ownsRenderModifier) this.renderModifierStack.dispose();
-    this.renderModifierStack = null;
-    this.disposePendingModifierMaterials();
+    // Programs release their nodes before the backend frees shared storage.
+    this.modifierPrograms.dispose();
     this.backend.dispose();
     this.uniforms.stochasticNoise.value.dispose();
     const accumulators = new Set();
@@ -297,7 +229,9 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     }
   }
   takeAccumulator() {
-    return this.accumulators.pop() ?? new SplatAccumulator();
+    return (
+      this.accumulators.pop() ?? new SplatAccumulator(this.modifierPrograms)
+    );
   }
   releaseAccumulator(accumulator) {
     this.accumulators.push(accumulator);
@@ -308,25 +242,20 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     }
   }
   /**
-   * Draw stochastically exactly while the displayed accumulator was generated
-   * for it. A sorted accumulator may also carry seeds for a render modifier.
-   * WebGL backends switch modes
-   * once an update for the new mode is displayed. Native WebGPU switches at
-   * the update boundary too, keeping mode changes outside an active draw.
+   * WebGL switches draw mode when an accumulator for the new mode is displayed.
+   * Native WebGPU switches at the update boundary, outside an active draw.
    */
   syncDrawState() {
-    const replaced = this.applyPendingModifierMaterials();
     const active =
       this.backend.kind === "webgpu" || this.display.numSplats === 0
         ? this._stochastic
         : this.display.hasStochasticSeeds;
-    if (!replaced && active === this.stochasticFrame) return;
+    if (active === this.stochasticFrame) return;
     this.stochasticFrame = active;
     this.geometry = this.geometries[Number(active)];
     const material = this.backend.selectMaterial(active);
     this.applyMaterialState(active, material);
     this.material = material;
-    if (replaced) this.materialState = new MaterialState(material);
     this.setDirty();
   }
   applyMaterialState(stochasticActive, material = this.material) {
@@ -343,6 +272,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       wasOpaque !== isOpaqueMaterial(material)
     ) {
       material.premultipliedAlpha = this._premultipliedAlpha;
+      if (material.isRawShaderMaterial)
+        material.defines.PREMULTIPLIED_ALPHA = this._premultipliedAlpha;
       material.needsUpdate = true;
     }
     this.materialState.record(material);
@@ -432,7 +363,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       // a frame with the matching material, ordering and accumulator.
       const preUpdate =
         this.stochasticFrame === this._stochastic &&
-        !this.pendingModifierMaterials &&
         (this.backend.kind === "webgpu" || renderNested);
       const updateRequest = {
         scene,
@@ -705,9 +635,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const orderingNeedsShrink =
       shrinkResources &&
       this.backend.getOrderingCapacity(requiredMaxSplats) < this.maxSplats;
-    const needsSeeds = stochastic || !!this.renderModifierStack?.useSeed;
     const doUpdate =
-      needsSeeds !== !!this.current.target?.textures[2] ||
+      stochastic !== this.current.hasStochasticSeeds ||
       shrinkResources ||
       modeChanged ||
       center.distanceTo(this.current.viewOrigin) > moveTolerance ||
@@ -733,7 +662,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         this.display.mappingVersion === next.mappingVersion &&
         (!needsSort || showMeshChanges);
       try {
-        generate(shrinkResources, stochastic, needsSeeds);
+        generate(shrinkResources, stochastic);
         // Keep each compatible mesh live even when a different batch needs a new order.
         if (!showNext && this.autoUpdate)
           this.display.refreshMeshChanges(renderer);

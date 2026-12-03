@@ -4,11 +4,11 @@ import { SplatEditBlind } from "../../scene/SplatEditBlind.js";
 
 /** Mesh bindings shared by the batches of one streaming input. */
 export class StreamSourceEffects {
-  constructor({ meshModifiers = [], edits = [] }) {
+  constructor({ shaderModifier = [], edits = [] }) {
     this.parameters = new SplatParameters();
-    this.meshModifiers = [];
+    this.shaderModifier = [];
     this.edits = [];
-    this.set("meshModifiers", meshModifiers);
+    this.set("shaderModifier", shaderModifier);
     this.set("edits", edits);
   }
 
@@ -22,7 +22,7 @@ export class StreamSourceEffects {
     )
       return false;
     for (const item of items) {
-      if (key === "meshModifiers") {
+      if (key === "shaderModifier") {
         if (item?.isSplatModifier !== true)
           throw new TypeError("Expected a SplatModifier");
       } else if (
@@ -37,8 +37,8 @@ export class StreamSourceEffects {
 
   applyTo(mesh, key) {
     if (key !== "edits")
-      mesh.setSourceModifiers(this.meshModifiers, this.parameters);
-    if (key !== "meshModifiers")
+      mesh.setSourceModifiers(this.shaderModifier, this.parameters);
+    if (key !== "shaderModifier")
       mesh.edits = this.edits.length ? [...this.edits] : null;
   }
 }

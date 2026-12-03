@@ -4,7 +4,11 @@ import {
   SPLAT_TEX_HEIGHT_BITS,
   SPLAT_TEX_WIDTH_BITS,
 } from "../data/defines.js";
-import { emptySplatTexture } from "../data/textureLayout.js";
+import {
+  emptySeedTexture,
+  emptySplatTexture,
+  emptySplatTexture2,
+} from "../data/textureLayout.js";
 import { SplatEdits } from "../scene/SplatEdit.js";
 import { createBlueNoiseTexture } from "./blueNoise.js";
 export const ORDERING_TEXTURE_WIDTH = 4096;
@@ -19,7 +23,6 @@ export const emptyOrdering = new THREE.DataTexture(
 emptyOrdering.needsUpdate = true;
 export const DEFAULT_MIN_ALPHA = 0.5 / 255;
 export function makeSplatUniforms() {
-  const emptySplats = emptySplatTexture;
   const uniforms = {
     // Size of render viewport in pixels
     renderSize: { value: new THREE.Vector2() },
@@ -58,9 +61,9 @@ export function makeSplatUniforms() {
     // Sorted splat indices
     ordering: { type: "t", value: emptyOrdering },
     // Gsplat collection to render
-    splats: { type: "t", value: emptySplats },
-    splats2: { type: "t", value: emptySplats },
-    stochasticSeeds: { type: "t", value: emptySplats },
+    splats: { type: "t", value: emptySplatTexture },
+    splats2: { type: "t", value: emptySplatTexture2 },
+    stochasticSeeds: { type: "t", value: emptySeedTexture },
     stochasticNoise: { value: createBlueNoiseTexture() },
     stochasticSample: { value: 0 },
     // Manual stochastic transparency
@@ -77,7 +80,6 @@ export function makeGenerateUniforms() {
     targetCount: { value: 0 },
     // Stable mesh identity, independent of accumulator layout and visibility.
     stochasticSeedBase: { value: 0 },
-    renderModifiersEnabled: { value: true },
     sourceSplats: { value: emptySplatTexture },
     sourceSplats2: { value: emptySplatTexture },
     sourceLayerBits: { value: SPLAT_TEX_WIDTH_BITS + SPLAT_TEX_HEIGHT_BITS },

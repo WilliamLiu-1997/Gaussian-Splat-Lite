@@ -126,14 +126,14 @@ export class ChunkStreamScheduler {
     return [...this.sources.keys()];
   }
   /** Add an input and return its stable ID immediately. */
-  addSource({ meshModifiers, edits, ...options }) {
+  addSource({ shaderModifier, edits, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("Streaming detail selection has stopped");
     if (this.nextSourceId > 0xffffffff)
       throw new Error("Streaming source ID capacity exceeded");
     const settings = sourceSettings(options);
-    settings.effects = new StreamSourceEffects({ meshModifiers, edits });
+    settings.effects = new StreamSourceEffects({ shaderModifier, edits });
     const source = {
       id: this.nextSourceId++,
       url: options.url,

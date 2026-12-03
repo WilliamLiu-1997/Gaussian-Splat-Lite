@@ -66,7 +66,7 @@ Each addition supplies one of `url`, `file`, or `fileBytes`, and its own `resolv
 
 `addSource()` returns a stable ID immediately. Await `streaming.getSource(id).initialized` for that input's metadata. IDs are never renumbered or reused; `sourceIds` lists current IDs in insertion order, including pending additions. `removeSource(id)` immediately removes the input, cancels its pending work and returns whether it existed. Other inputs keep their loaded data and remain visible.
 
-To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, and replaces its [mesh modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
+To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, and replaces its [shader modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
 
 ```js
 streaming.getSource(building).setTransform(
@@ -126,7 +126,7 @@ Each `addSource()` call accepts:
 | --- | --- | --- |
 | `url` / `file` / `fileBytes` | One required | URL, `Blob`/`File`, or complete `Uint8Array`/`ArrayBuffer` |
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
-| `meshModifiers` | `[]` | Ordered mesh shader modifiers for this input, including meshes loaded later |
+| `shaderModifier` | `[]` | Ordered shader modifiers for this input, including meshes loaded later |
 | `edits` | `[]` | SDF edit groups for this input |
 | `lodBehindPenalty` | Scheduler value | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1` |
 | `resolveFile` | Relative URLs | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |

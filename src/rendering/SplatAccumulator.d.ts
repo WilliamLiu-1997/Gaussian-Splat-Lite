@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { SplatMesh } from "../scene/SplatMesh.js";
+import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 export type SplatMapping = {
   node: SplatMesh;
@@ -32,7 +33,9 @@ export declare class SplatAccumulator {
   private fallbackGenerator;
   private readonly sceneNodes;
   private readonly frameContext;
-  constructor();
+  /** The renderer's shader modifier programs. */
+  readonly modifierPrograms: SplatModifierPrograms;
+  constructor(modifierPrograms: SplatModifierPrograms);
   dispose(): void;
   private disposeStorage;
   getTextures(): SplatDataTextures;
@@ -44,13 +47,11 @@ export declare class SplatAccumulator {
     renderer,
     shrinkResources,
     stochasticSeeds,
-    needsSeeds,
   }: {
     maxSplats: number;
     renderer?: GaussianSplatCompatibleRenderer;
     shrinkResources?: boolean;
     stochasticSeeds?: boolean;
-    needsSeeds?: boolean;
   }): boolean;
   prepareUniforms(
     mesh: SplatMesh,
@@ -104,11 +105,7 @@ export declare class SplatAccumulator {
     sortUpdated: boolean;
     compatibleMeshChanges: boolean;
     requiredMaxSplats: number;
-    generate: (
-      shrinkResources?: boolean,
-      stochasticSeeds?: boolean,
-      needsSeeds?: boolean,
-    ) => void;
+    generate: (shrinkResources?: boolean, stochasticSeeds?: boolean) => void;
   };
   static emptyTexture: THREE.DataArrayTexture;
   static emptyTextures: SplatDataTextures;

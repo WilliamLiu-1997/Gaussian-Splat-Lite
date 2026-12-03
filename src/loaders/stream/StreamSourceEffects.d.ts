@@ -5,8 +5,8 @@ import type { SplatEditBlind } from "../../scene/SplatEditBlind.js";
 import type { SplatMesh } from "../../scene/SplatMesh.js";
 
 export type StreamSourceEffectSettings = {
-  /** Ordered mesh modifiers shared by this input's current and future meshes. */
-  meshModifiers: readonly SplatModifier[];
+  /** Ordered shader modifiers shared by this input's current and future meshes. */
+  shaderModifier: readonly SplatModifier[];
   /** SDF and Blind edit groups applied to this input. */
   edits: readonly (SplatEdit | SplatEditBlind)[];
 };
@@ -14,7 +14,7 @@ export type StreamSourceEffectSettings = {
 export declare class StreamSourceEffects {
   constructor(options: Partial<StreamSourceEffectSettings>);
   readonly parameters: SplatParameters;
-  readonly meshModifiers: StreamSourceEffectSettings["meshModifiers"];
+  readonly shaderModifier: StreamSourceEffectSettings["shaderModifier"];
   readonly edits: StreamSourceEffectSettings["edits"];
   set<K extends keyof StreamSourceEffectSettings>(
     key: K,

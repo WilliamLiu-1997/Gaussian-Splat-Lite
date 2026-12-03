@@ -43,16 +43,16 @@ Use a separate [SplatEditBlind](SplatEditBlind.md) group with `SplatEditBlindFie
 
 ## Streaming inputs
 
-Pass `meshModifiers` and `edits` to a streaming input. Every mesh loaded for that input receives the same modifiers and edit groups as its detail changes. To replace either list later without reloading, call `setMeshModifiers(modifiers)` or `setEdits(edits)` on the input's [StreamSource](StreamSource.md). Pass `[]` to clear a list. `getMeshModifiers()` and `getEdits()` return copies. A repeated item is used once.
+Pass `shaderModifier` and `edits` to a streaming input. Every mesh loaded for that input receives the same modifiers and edit groups as its detail changes. To replace either list later without reloading, call `setShaderModifier(modifiers)` or `setEdits(edits)` on the input's [StreamSource](StreamSource.md). Pass `[]` to clear a list. `getShaderModifier()` and `getEdits()` return copies. A repeated item is used once.
 
 ```js
 const id = streaming.addSource({
   url: "/scene/lod-meta.json",
-  meshModifiers: [modifier],
+  shaderModifier: [modifier],
   edits: [edit, blindEdit],
 });
 
-streaming.getSource(id).setMeshModifiers([]);
+streaming.getSource(id).setShaderModifier([]);
 ```
 
 Keep an input's edits out of the scene. An edit anywhere in the scene outside a `SplatMesh`, including under `streaming.group`, applies to every editable mesh. Shapes are placed in world coordinates and do not follow the input's `transform`; move them yourself when you move the input.

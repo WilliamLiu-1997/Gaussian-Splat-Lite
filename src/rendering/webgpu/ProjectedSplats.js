@@ -64,8 +64,6 @@ export class ProjectedSplats {
     });
     this.compiledSlots = 0;
     this.projections = new Map();
-    this.modifierProjections = new Map();
-    this.renderModifierStack = null;
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -173,7 +171,7 @@ export class ProjectedSplats {
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
 
-  createProjection(eyeCount, renderModifierStack) {
+  createProjection(eyeCount) {
     const keys = bindBuffer(this.keys);
     const seeds = bindBuffer(this.seeds);
     // Compact slot of each mapped Splat, read by the first sort pass.
@@ -187,7 +185,6 @@ export class ProjectedSplats {
       uniforms: this.state,
       eyeCount,
       work: this.work,
-      renderModifierStack,
       keys,
       seeds,
       sortValues,
@@ -213,22 +210,20 @@ export class ProjectedSplats {
     const base = this.projections.get(eyes);
     if (!base)
       throw new RangeError("WebGPU Splat projection supports one or two views");
-    if (!this.renderModifierStack) return base;
-    let node = this.modifierProjections.get(eyes);
-    if (!node) {
-      node = this.createProjection(eyes, this.renderModifierStack);
-      this.modifierProjections.set(eyes, node);
-    }
-    return node;
+    return base;
   }
 
-  setRenderModifier(stack) {
-    for (const node of this.modifierProjections.values())
-      void this.kernelWork.then(() => node.dispose());
-    this.modifierProjections.clear();
-    this.renderModifierStack = stack;
-    this.projectedInputs.length = 0;
+  compileShaderModifier(modifier) {
+    const { node } = this.work.modifierSlot(modifier);
+    const compile = this.kernelWork.then(() => {
+      if (this.error) throw this.error;
+      if (this.disposed) throw new Error("Splat renderer is disposed");
+      return this.renderer.compileComputeAsync(node);
+    });
+    this.kernelWork = compile.catch(() => {});
+    return compile;
   }
+
   /** Compact storage and refresh existing bindings without compiling or stopping draws. */
   shrinkResources(getAccumulator) {
     const shrink = this.kernelWork.then(() => this.compact(getAccumulator()));
@@ -250,8 +245,6 @@ export class ProjectedSplats {
     );
     const buffersChanged = resized || seedsResized;
     const refresh = new Set(buffersChanged ? this.nodes : []);
-    if (buffersChanged)
-      for (const node of this.modifierProjections.values()) refresh.add(node);
     this.work.compact(accumulator.mapping, refresh, buffersChanged);
     if (buffersChanged) this.projectedInputs.length = 0;
     // Preparing a compiled node again only refreshes its uniforms and bind
@@ -348,8 +341,7 @@ export class ProjectedSplats {
     const viewCapacity =
       shrink || this.shrinkViews ? views : Math.max(views, this.viewCapacity);
     this.shrinkViews = false;
-    const needsSeeds =
-      this.uniforms.stochastic.value || !!this.renderModifierStack?.useSeed;
+    const needsSeeds = this.uniforms.stochastic.value;
     if (
       capacity === this.capacity &&
       viewCapacity === this.viewCapacity &&
@@ -431,14 +423,11 @@ export class ProjectedSplats {
     inputs[length++] = uniforms.blurAmount.value;
     inputs[length++] = uniforms.clipXY.value;
     inputs[length++] = uniforms.focalAdjustment.value;
-    inputs[length++] = this.renderModifierStack?.version;
     for (const { node } of accumulator.mapping) {
       inputs[length++] = node.layers.mask;
-      if (this.renderModifierStack)
-        inputs[length++] = node.renderModifiersEnabled;
-      inputs[length++] = node.meshModifierStack;
-      if (node.meshModifierStack)
-        inputs[length++] = node.meshModifierStack.version;
+      inputs[length++] = node.shaderModifierStack;
+      if (node.shaderModifierStack)
+        inputs[length++] = node.shaderModifierStack.version;
     }
     for (const view of cameras) {
       for (const value of view.matrixWorld.elements) inputs[length++] = value;
@@ -522,9 +511,7 @@ export class ProjectedSplats {
   }
   disposeResources() {
     for (const node of this.projections.values()) node.dispose();
-    for (const node of this.modifierProjections.values()) node.dispose();
     this.projections.clear();
-    this.modifierProjections.clear();
     this.work.dispose();
     this.resetCount.dispose();
     this.finish.dispose();

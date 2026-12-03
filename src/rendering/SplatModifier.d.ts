@@ -1,6 +1,6 @@
 import type { Color, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from "three";
 import type { Node } from "three/webgpu";
-import type { SplatModifierStack } from "./SplatModifierStack.js";
+import type { SplatModifierProgram } from "./SplatModifierPrograms.js";
 import type { SplatParameterValue } from "./SplatParameters.js";
 import type { Uniforms } from "./uniforms.js";
 
@@ -19,8 +19,6 @@ export interface SplatModifierOptions<
   U extends SplatModifierUniforms = SplatModifierUniforms,
 > {
   uniforms?: U;
-  /** Enable per-Splat seeds in a renderer modifier. Defaults to false. */
-  useSeed?: boolean;
   glsl?: string;
   wgsl?: string;
   tsl?: (
@@ -41,14 +39,13 @@ export interface SplatModifierOptions<
     },
   ) => void;
 }
-/** Reusable shader code and uniform defaults for meshes, sources and renderers. */
+/** Reusable shader code and uniform defaults for meshes and streaming sources. */
 export declare class SplatModifier<
   U extends SplatModifierUniforms = SplatModifierUniforms,
 > {
   constructor(options: SplatModifierOptions<U>);
   readonly isSplatModifier: true;
   readonly version: number;
-  readonly useSeed: boolean;
   /** @internal */ parameters(
     origin: Vector3,
     values: { value: Record<string, SplatParameterValue> | null },
@@ -58,13 +55,11 @@ export declare class SplatModifier<
 }
 export declare function glslModifier(
   shader: string,
-  binding: SplatModifierStack | null,
-  stage: string,
+  binding: SplatModifierProgram | null,
   uniforms: Uniforms,
 ): string;
 export declare function nodeModifier(
-  binding: SplatModifierStack | null,
-  stage: string,
+  binding: SplatModifierProgram | null,
   language: "glsl" | "wgsl",
   uniforms: Uniforms,
 ):

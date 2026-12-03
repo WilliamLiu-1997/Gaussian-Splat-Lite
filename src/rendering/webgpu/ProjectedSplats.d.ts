@@ -5,7 +5,7 @@ import type {
 } from "three/webgpu";
 import type { SplatAccumulator } from "../SplatAccumulator.js";
 import type { SplatGeometry } from "../SplatGeometry.js";
-import type { SplatModifierStack } from "../SplatModifierStack.js";
+import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { ProjectedVertexData } from "../tsl/SplatMaterial.js";
 import type { Uniforms } from "../uniforms.js";
 /** Fixed compute graph. Source mappings and storage may change without rebuilding shaders. */
@@ -32,9 +32,7 @@ export declare class ProjectedSplats {
   private readonly work;
   private compiledSlots;
   private readonly projections;
-  private readonly modifierProjections;
-  private renderModifierStack;
-  setRenderModifier(stack: SplatModifierStack | null): void;
+  compileShaderModifier(modifier: SplatModifierProgram): Promise<void>;
   private readonly nodes;
   private kernelWork;
   private shrinkViews;

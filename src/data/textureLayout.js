@@ -35,16 +35,31 @@ export const emptyUintTexture = /* @__PURE__ */ (() => {
   texture.needsUpdate = true;
   return texture;
 })();
-export const emptySplatTexture = /* @__PURE__ */ (() => {
-  const { width, height, depth, maxSplats } = getTextureSize(1);
+function emptyArrayTexture(format, channels, width = 1, height = 1) {
   const texture = new THREE.DataArrayTexture(
-    new Uint32Array(maxSplats * 4),
+    new Uint32Array(width * height * channels),
     width,
     height,
-    depth,
+    1,
   );
-  texture.format = THREE.RGBAIntegerFormat;
+  texture.format = format;
   texture.type = THREE.UnsignedIntType;
   texture.needsUpdate = true;
   return texture;
-})();
+}
+
+export const emptySplatTexture = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RGBAIntegerFormat,
+  4,
+  SPLAT_TEX_WIDTH,
+  SPLAT_TEX_MIN_HEIGHT,
+);
+// TSL uses the bound texture's channel count when generating shader code.
+export const emptySplatTexture2 = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RGIntegerFormat,
+  2,
+);
+export const emptySeedTexture = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RedIntegerFormat,
+  1,
+);

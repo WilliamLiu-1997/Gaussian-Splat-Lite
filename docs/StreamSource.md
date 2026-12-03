@@ -10,7 +10,7 @@ const source = streaming.getSource(id);
 
 // Changes made now apply before the input's first Splats appear.
 source.setTransform(new THREE.Matrix4().makeTranslation(60, 0, 0));
-source.setMeshModifiers([modifier]);
+source.setShaderModifier([modifier]);
 
 await source.initialized; // Metadata is ready.
 ```
@@ -31,7 +31,7 @@ await source.initialized; // Metadata is ready.
 | --- | --- |
 | `getTransform()` / `setTransform(matrix)` | Read a copy of the input's placement in `streaming.group`, or set it. The matrix must be finite and invertible |
 | `getLodBehindPenalty()` / `setLodBehindPenalty(value)` | Read or change this input's `lodBehindPenalty`. Pass `undefined` to follow the scheduler again |
-| `getMeshModifiers()` / `setMeshModifiers(modifiers)` | Read a copy of the ordered [shader modifiers](SplatModifiers.md), or replace them. Pass `[]` to clear them |
+| `getShaderModifier()` / `setShaderModifier(modifiers)` | Read a copy of the ordered [shader modifiers](SplatModifiers.md), or replace them. Pass `[]` to clear them |
 | `getEdits()` / `setEdits(edits)` | Read a copy of the [edit groups](SplatEdit.md#streaming-inputs), or replace them. Pass `[]` to clear them |
 | `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this input |
 | `getParameter(name)` | Read the value set on this input, or `undefined` if none is set |

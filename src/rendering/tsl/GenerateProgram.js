@@ -2,7 +2,7 @@ import { SPLAT_TEX_WIDTH, SPLAT_TEX_WIDTH_BITS } from "../../data/defines.js";
 import { EDIT_BLIND } from "../../scene/SplatEdit.js";
 import { BLIND_ACTIVE } from "../../scene/SplatEditBlindField.js";
 import { nodeModifier } from "../SplatModifier.js";
-import { MODIFIERS_OFF, packAccumulator } from "./AccumulatorCodec.js";
+import { packAccumulator } from "./AccumulatorCodec.js";
 import { createBlindSelection } from "./BlindSelection.js";
 import { decodeQuatSmallestThree32 } from "./quaternion.js";
 import {
@@ -287,12 +287,11 @@ export function createGenerateProgram({
   modifier,
   language = "glsl",
 }) {
-  const modify = nodeModifier(modifier, "Mesh", language, uniforms);
+  const modify = nodeModifier(modifier, language, uniforms);
   const sampleBlind = createBlindSelection(uniforms);
   const bindUniform = (name, type) => uniformBinding(uniforms, name, type);
   const bindTexture = (name) => textureBinding(uniforms, name, true);
   const targetCount = bindUniform("targetCount", "uint");
-  const renderModifiersEnabled = bindUniform("renderModifiersEnabled", "bool");
   const stochasticSeedBase = bindUniform("stochasticSeedBase", "uint");
   const sourceSplats = bindTexture("sourceSplats");
   const sourceSplats2 = bindTexture("sourceSplats2");
@@ -611,7 +610,7 @@ export function createGenerateProgram({
   };
 
   return (index) => {
-    const accumulatorA = N.uvec4(0, 0, 0, MODIFIERS_OFF).toVar();
+    const accumulatorA = N.uvec4(0).toVar();
     const accumulatorB = N.uvec4(0).toVar();
     const stochasticSeed = N.uint(0).toVar();
 
@@ -740,10 +739,13 @@ export function createGenerateProgram({
             rgba.a.assign(rgba.a.clamp(0, 1));
             quaternion.assign(quaternion.normalize());
           }
-          const { first, second } = packAccumulator(
-            { center, lnScales, quaternion, rgba, shapeAmount },
-            renderModifiersEnabled,
-          );
+          const { first, second } = packAccumulator({
+            center,
+            lnScales,
+            quaternion,
+            rgba,
+            shapeAmount,
+          });
           accumulatorA.assign(first);
           accumulatorB.assign(second);
         });

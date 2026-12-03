@@ -2,21 +2,11 @@
 
 [Back to documentation](../README.md#documentation)
 
-A modifier is a short piece of shader code that runs for every Splat as it is drawn. It can move, resize, rotate, or recolor each Splat, which makes effects such as waves, reveals, and dissolves possible without changing the model's data.
+A modifier is a short piece of shader code that runs for each Splat when its mesh data is updated. It can move, resize, rotate, or recolor each Splat, which makes effects such as waves, reveals, and dissolves possible without changing the model's data.
 
-Create a `SplatModifier`, then give a mesh or the renderer the list of modifiers to run, in order:
+Give a [SplatMesh](SplatMesh.md) an ordered list with `mesh.setShaderModifier(modifiers)`. For a streaming input, pass `shaderModifier` to `addSource()` or call `setShaderModifier()` on its [StreamSource](StreamSource.md). Pass `[]` to clear the list.
 
-| | One [SplatMesh](SplatMesh.md) | Meshes drawn by the [renderer](GaussianSplatRenderer.md), including streamed scenes |
-| --- | --- | --- |
-| Replace | `mesh.setMeshModifiers(modifiers)` | `splatRenderer.setRenderModifiers(modifiers)` |
-| Clear | `mesh.setMeshModifiers([])` | `splatRenderer.setRenderModifiers([])` |
-| List | `mesh.meshModifiers` | `splatRenderer.renderModifiers` |
-
-Set `mesh.renderModifiersEnabled = false` to skip all renderer modifiers on one mesh. Its own mesh modifiers still run.
-
-To apply modifiers to one streaming input, pass `meshModifiers` to `addSource()` or call `setMeshModifiers()` on its [StreamSource](StreamSource.md).
-
-A mesh or renderer can have [several modifiers](#several-modifiers) at once, and one modifier can be on several meshes.
+Meshes and streaming inputs can share the same modifier and set their own uniform values.
 
 To recolor or hide a region without writing shader code, use [SDF edits](SplatEdit.md). To change a model once while it loads, use [postDecode](PostDecode.md).
 
@@ -37,10 +27,10 @@ const wave = new SplatModifier({
     time: { type: "float", value: 0 },
   },
 });
-splatRenderer.setRenderModifiers([wave]);
+mesh.setShaderModifier([wave]);
 
 renderer.setAnimationLoop((time) => {
-  splatRenderer.setParameter("time", time * 0.001);
+  mesh.setParameter("time", time * 0.001);
   renderer.render(scene, camera);
 });
 ```
@@ -57,7 +47,6 @@ The shader code is the body of a function. It reads and assigns the [Splat field
 | `wgsl` | `string` | Shader code for WebGPU |
 | `tsl` | `(splat, uniforms) => void` | Callback for `WebGPURenderer`, on WebGPU and WebGL2 alike |
 | `uniforms` | `{ [name]: { type, value } }` | Uniform types and default values; see [uniforms](#uniforms) |
-| `useSeed` | `boolean`, default `false` | Give a renderer modifier a per-Splat [`seed`](#splat-fields) |
 
 ### Shader languages
 
@@ -80,7 +69,7 @@ const tsl = ({ center }, { anchor, time }) => {
 
 ### Uniforms
 
-Declare each uniform with a `type` and a default `value`. To change it, [set a parameter](#parameters) of the same name on the mesh, streaming input, or renderer that uses the modifier.
+Declare each uniform with a `type` and a default `value`. To change it, [set a parameter](#parameters) of the same name on the mesh or streaming input that uses the modifier.
 
 | Type | Value |
 | --- | --- |
@@ -100,20 +89,20 @@ A `worldPosition` uniform arrives in the shader as a `vec3` measured from the sa
 
 ## Parameters
 
-Parameters hold the uniform values of one mesh, streaming input, or renderer. Each modifier on it reads the parameter named like its uniform, and uses the uniform's declared `value` while none is set. Models that share a modifier can therefore animate it independently.
+Parameters hold the uniform values of one mesh or streaming input. Each modifier on it reads the parameter named like its uniform, and uses the uniform's declared `value` while none is set. Models that share a modifier can therefore animate it independently.
 
 | Method | Description |
 | --- | --- |
 | `mesh.setParameter(name, value)` | Set a uniform for this mesh's modifiers |
 | `source.setParameter(name, value)` | Set a uniform for the modifiers of a [streaming input](StreamSource.md) |
-| `splatRenderer.setParameter(name, value)` | Set a uniform for this renderer's modifiers |
-| `getParameter(name)` | Read the value set on that mesh, input, or renderer, or `undefined` if none is set |
+| `getParameter(name)` | Read the value set on that mesh or input, or `undefined` if none is set |
 | `deleteParameter(name)` | Remove that value. A streamed mesh then uses its input's value, if set; otherwise each modifier uses its default |
 | `modifier.invalidate()` | Request a redraw after changing something a `tsl` callback reads that is not one of its uniforms, such as a texture you created yourself |
 
 You can set a parameter before adding the modifier that uses it. After changing a vector, color, or matrix in place, set it again.
 
-For [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering), setting a parameter requests a redraw when a modifier on that mesh, input, or renderer uses it. With `autoUpdate = false` on WebGL2, call `splatRenderer.update({ scene, camera })` after changing a mesh modifier.
+For [on-demand rendering](GaussianSplatRenderer.md#on-demand-rendering), setting a parameter requests a redraw when a modifier on that mesh or input uses it. With `autoUpdate = false` on WebGL2, call `splatRenderer.update({ scene, camera })` after changing a shader modifier.
+
 ## Several modifiers
 
 Each call replaces the whole list. Repeated modifiers run once, at their first position.
@@ -122,21 +111,46 @@ Each call replaces the whole list. Repeated modifiers run once, at their first p
 const wave = new SplatModifier(waveOptions);
 const tint = new SplatModifier(tintOptions);
 
-mesh.setMeshModifiers([wave, tint]); // Tint runs after the wave.
-mesh.meshModifiers;                 // [wave, tint]
-mesh.setMeshModifiers([tint]);      // Keep only the tint.
-mesh.setMeshModifiers([]);          // Clear this mesh's modifiers.
+mesh.setShaderModifier([wave, tint]); // Tint runs after the wave.
+mesh.shaderModifier;                 // [wave, tint]
+mesh.setShaderModifier([tint]);      // Keep only the tint.
+mesh.setShaderModifier([]);          // Clear this mesh's modifiers.
 ```
 
-`meshModifiers` and `renderModifiers` list the modifiers in the order they run. The array is a new one on each read, so changing it does not add or remove anything.
+`mesh.shaderModifier` lists its modifiers in the order they run. The array is a new one on each read, so changing it does not add or remove anything.
 
-- **Order.** A mesh's modifiers run first, then the renderer's modifiers. Both follow array order. Each one receives the Splat as the previous one left it.
+- **Order.** Modifiers run in array order. Each one receives the Splat as the previous one left it.
 - **Sharing.** Several meshes or streaming inputs can use the same modifier and animate it independently. Setting a parameter does not compile shaders.
-- **Parameter names.** A parameter set on a mesh, input, or renderer applies to every modifier there with a uniform of that name. Give uniforms distinct names to control them separately.
+- **Parameter names.** A parameter set on a mesh or input applies to every modifier there with a uniform of that name. Give uniforms distinct names to control them separately.
 - **Shader code is fixed.** To change a modifier's shader code, pass the new modifier in the desired position.
-- **Adding and removing compiles shaders.** Do it when an effect starts or ends, and animate with parameters in between.
+- **A new list builds shaders.** The first use of an ordered list builds its shaders, and the renderer keeps them for the next time; see [Preparing and caching](#preparing-and-caching). Animate with parameters rather than by changing the list.
 
-To detach a modifier, pass the modifiers you want to keep to each mesh, renderer, or streaming input that uses it. Disposing a mesh or a renderer removes its modifiers.
+To detach a modifier, pass the modifiers you want to keep to each mesh or streaming input that uses it. Disposing a mesh detaches its modifiers.
+
+## Preparing and caching
+
+Every ordered list of modifiers needs its own shaders, and `[wave, tint]` and `[tint, wave]` are different lists. The renderer builds the shaders of a list the first time it is used and keeps them until you release them, so going back to a list used before does not build it again.
+
+To compile a list before an effect starts, await preparation on the renderer that draws it.
+
+```js
+await splatRenderer.prepareShaderModifier([wave, tint]); // For meshes and streaming inputs
+
+mesh.setShaderModifier([wave, tint]); // Already built
+
+// When the effect is no longer needed:
+splatRenderer.releaseShaderModifier([wave, tint]);
+```
+
+| Method | Description |
+| --- | --- |
+| `prepareShaderModifier(modifiers)` | Precompile the shaders this renderer needs to draw meshes and streaming inputs with this list |
+| `releaseShaderModifier(modifiers)` | Remove this mesh list from the renderer's cache |
+
+- **Without preparing.** A list given to a mesh or streaming input is built and cached when the renderer first draws it.
+- **Releasing a list in use.** Meshes and streaming inputs keep using the list. Its shaders are freed once each of them has switched to another list or been disposed. Using the list again before that caches it again.
+- **Several renderers.** Each renderer keeps its own cache. Prepare and release a list on each renderer that draws it.
+- **Memory.** `shrinkResources()` preserves prepared and previously used modifier lists. Their shaders stay cached until you release the list or dispose the renderer. If your app creates new `SplatModifier` objects for each effect, release their lists when the effect ends. Reusing the same modifier objects, as the [Reveal example](#reveal-example) does, keeps the cache small.
 
 ## Reveal example
 
@@ -146,8 +160,8 @@ The [Reveal example](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/tree
 import { getRevealModifier } from "./revealModifier.js";
 
 const { modifier, parameters } = getRevealModifier();
-meshA.setMeshModifiers([modifier]);
-meshB.setMeshModifiers([modifier]);
+meshA.setShaderModifier([modifier]);
+meshB.setShaderModifier([modifier]);
 
 meshA.setParameter(parameters.waveProgress, 0.2);
 meshB.setParameter(parameters.waveProgress, 0.8);
@@ -155,7 +169,7 @@ meshA.deleteParameter(parameters.waveProgress); // meshA uses the default again.
 meshB.getParameter(parameters.waveProgress); // 0.8
 ```
 
-For a streaming input, pass the modifier in `meshModifiers` to `addSource()`, then call `setParameter()` on its [StreamSource](StreamSource.md).
+For a streaming input, pass the modifier in `shaderModifier` to `addSource()`, then call `setParameter()` on its [StreamSource](StreamSource.md).
 
 For the whole animation with light trails, also copy `SplatReveal.js`, `lightTrails.js`, `lightPaths.js`, and `trailModifier.js`. A `SplatReveal` holds the `modifiers` to add and the current uniform values in `parameters`; copy those values to each model it animates after every `update()`:
 
@@ -163,7 +177,7 @@ For the whole animation with light trails, also copy `SplatReveal.js`, `lightTra
 import { SplatReveal } from "./SplatReveal.js";
 
 const reveal = new SplatReveal({ bounds }); // World-space THREE.Box3
-const id = streaming.addSource({ url, meshModifiers: reveal.modifiers });
+const id = streaming.addSource({ url, shaderModifier: reveal.modifiers });
 const source = streaming.getSource(id);
 reveal.trails.layers = streaming.group.layers;
 streaming.group.add(reveal.trails);
@@ -198,15 +212,13 @@ To remove the input, stop calling `updateReveal()`, call `streaming.removeSource
 | `renderOrigin` | `vec3` | Read-only. World position that `center` is measured from. In GIS/ECEF scenes prefer `worldPosition` uniforms to adding it yourself, which loses precision |
 | `seed` | `uint` | Read-only. A number that differs between Splats, for per-Splat variation. It stays the same from frame to frame, but can change when a streamed scene changes detail |
 
-A mesh modifier receives each Splat after its view-dependent color, [SDF edits](SplatEdit.md), the mesh's `recolor` and `opacity`, and streaming fades. A renderer modifier receives the result of the mesh's modifiers.
-
-In a renderer modifier, `seed` is 0 for every Splat unless you set `useSeed: true`. Mesh modifiers always receive it.
+A shader modifier receives each Splat after its view-dependent color, [SDF edits](SplatEdit.md), the mesh's `recolor` and `opacity`, and streaming fades.
 
 ## Limits
 
 - **Sorting.** On WebGPU, moved Splats are sorted at their new positions. On WebGL2 they are sorted at their original positions, so large movements can blend in the wrong order, and a Splat whose original center is behind the camera can stay hidden even when a modifier moves it into view.
 - **Picking and bounds.** Raycasting, bounding boxes, and streaming detail use the original positions.
-- **Streamed scenes.** An input's `meshModifiers` apply to its current and future chunks. A modifier set with `splatRenderer.setRenderModifiers()` also applies to streamed inputs by default.
-- **Cost.** On WebGL2, mesh modifiers run when the renderer updates the model data. Renderer modifiers run on each draw. Remove a modifier when its effect has finished.
+- **Streamed scenes.** The modifiers in an input's `shaderModifier` list apply to its current and future chunks.
+- **Cost.** On WebGL2, shader modifiers run when the renderer updates the model data. Remove a modifier when its effect has finished.
 
 [Captures](SplatCapture.md) use the current modifiers and uniform values.

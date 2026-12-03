@@ -8,10 +8,15 @@ export class WebGLSplatBackend {
     this.uniforms = uniforms;
     this.kind = "webgl";
     this.ordering = new OrderingTexture();
-    this.createMaterial = (stochastic, modifier) =>
-      createWebGLSplatMaterial(uniforms, options, stochastic, modifier);
-    this.sortedMaterial = this.createMaterial(false);
-    this.stochasticMaterial = this.createMaterial(true);
+    const createMaterial = (stochastic) =>
+      createWebGLSplatMaterial(
+        renderer.capabilities,
+        uniforms,
+        options,
+        stochastic,
+      );
+    this.sortedMaterial = createMaterial(false);
+    this.stochasticMaterial = createMaterial(true);
     const extension = renderer
       .getContext()
       .getExtension("WEBGL_provoking_vertex");

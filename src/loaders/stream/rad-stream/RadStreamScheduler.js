@@ -113,7 +113,7 @@ export class RadStreamScheduler {
     return [...this.inputs.keys()];
   }
   /** Add an input and return its stable ID immediately. */
-  addSource({ meshModifiers, edits, lodBehindPenalty, ...options }) {
+  addSource({ shaderModifier, edits, lodBehindPenalty, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("RAD detail selection has stopped");
@@ -132,7 +132,7 @@ export class RadStreamScheduler {
       controller: new AbortController(),
       pages: new Map(),
     };
-    input.effects = new StreamSourceEffects({ meshModifiers, edits });
+    input.effects = new StreamSourceEffects({ shaderModifier, edits });
     input.resolveView = resolvePageView.bind(null, new WeakRef(input));
     return RadStreamSource.register(this, this.inputs, input, options);
   }

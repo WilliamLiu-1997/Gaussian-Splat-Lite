@@ -8,7 +8,6 @@ import { N } from "./shaderUtils.js";
 // 2^-20, and magnitudes up to 2^43.
 const CENTER_EXPONENT_BIAS = 39;
 const CENTER_LIMIT = 2 ** 19;
-export const MODIFIERS_OFF = 0x200000;
 const LN_SCALE_MIN = -20;
 const LN_SCALE_STEPS = 4094 / 40;
 // Below this a scale is zero, which keeps flat Splats flat.
@@ -129,14 +128,13 @@ export const encodeRgb = N.Fn(([rgb]) => {
  * WebGPU work buffer. `first` holds everything culling reads:
  *   x, y  20-bit center axes x, y and z, then the low 4 exponent bits
  *   z     smallest-three quaternion
- *   w     alpha (11), shape (10), renderer modifiers off (1), center exponent
+ *   w     alpha (11), shape (10), reserved (1), center exponent
  *         high (2), ln scale z high (8)
  * `second` holds RGB (3 x 11), the RGB range (3) and ln scales (3 x 12,
  * -20..20).
- * An unused record has zero alpha with renderer modifiers off, so that no
- * modifier can show it.
+ * Unused records have zero alpha.
  */
-export function packAccumulator(generated, renderModifiersEnabled) {
+export function packAccumulator(generated) {
   const center = encodeCenter(generated.center).toVar();
   const alphaShape = N.uvec2(
     N.vec2(generated.rgba.a, generated.shapeAmount)
@@ -157,7 +155,6 @@ export function packAccumulator(generated, renderModifiersEnabled) {
     encodeQuatSmallestThree32(generated.quaternion),
     alphaShape.x
       .bitOr(alphaShape.y.shiftLeft(11))
-      .bitOr(N.select(renderModifiersEnabled, N.uint(0), N.uint(MODIFIERS_OFF)))
       .bitOr(center.w.shiftRight(4).shiftLeft(22))
       .bitOr(lnZ.shiftRight(4).shiftLeft(24)),
   );
@@ -254,6 +251,3 @@ export const decodeAccumulatorRgb = N.Fn(([second]) => {
 
 export const decodeAccumulatorQuaternion = (first) =>
   decodeQuatSmallestThree32(first.z);
-
-export const accumulatorModifiersEnabled = (first) =>
-  first.w.bitAnd(MODIFIERS_OFF).equal(0);

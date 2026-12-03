@@ -1,4 +1,3 @@
-import { nodeModifier } from "../SplatModifier.js";
 import { createProjectionProgram } from "../tsl/ProjectionProgram.js";
 import { readAccumulator } from "../tsl/readAccumulator.js";
 import {
@@ -16,7 +15,6 @@ export function createProjectionKernel({
   uniforms,
   eyeCount,
   work,
-  renderModifierStack,
   keys,
   seeds,
   sortValues,
@@ -29,7 +27,6 @@ export function createProjectionKernel({
     splats2: uintTexture(work.textures[1]),
     seeds: uintTexture(work.seeds),
   };
-  const modify = nodeModifier(renderModifierStack, "Render", "wgsl", uniforms);
   const focalAdjustment = u("focalAdjustment", "float");
   // Eye 0 reads the unsuffixed uniforms; later eyes append their index.
   const eyes = Array.from({ length: eyeCount }, (_, eye) =>
@@ -61,12 +58,7 @@ export function createProjectionKernel({
   return N.Fn(() => {
     const mappingIndex = N.uint(N.instanceIndex);
     const coord = work.coord(mappingIndex);
-    const source = readAccumulator(
-      textures,
-      coord,
-      modify,
-      renderModifierStack?.useSeed,
-    );
+    const source = readAccumulator(textures, coord);
     const projected = eyes.map(({ project }) => {
       const projection = project(source);
       const extent = projection.axis1.abs().add(projection.axis2.abs());

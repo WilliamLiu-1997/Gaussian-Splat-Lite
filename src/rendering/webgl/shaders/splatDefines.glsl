@@ -54,11 +54,9 @@ vec3 decodeSplatCenter(uvec4 splatData) {
 // Camera-relative 24-byte accumulator record. `first` holds everything culling
 // reads: 20-bit center axes x, y and z followed by the low 4 bits of their
 // exponent in x and y, the quaternion in z, and in w alpha (11), shape (10),
-// renderer modifiers off (1), center exponent high (2) and ln scale z high
+// reserved (1), center exponent high (2) and ln scale z high
 // (8). `second` holds RGB (3 x 11), the RGB range (3) and ln scales (3 x 12,
-// -20..20). An unused record has zero alpha with renderer modifiers off, so
-// that no modifier can show it.
-const uint ACCUMULATOR_MODIFIERS_OFF = 0x200000u;
+// -20..20). Unused records have zero alpha.
 
 // Three 20-bit sign-magnitude axes in xyz and their shared 6-bit exponent in
 // w: integers times 2^(exponent - 39), so steps of 2^-39 below 2^-20 and
@@ -109,8 +107,7 @@ uvec4 encodeRgb(vec3 rgb) {
 
 void encodeMeshSplat(
     out uvec4 first, out uvec2 second,
-    vec3 center, vec3 lnScales, vec4 quaternion, vec4 rgba, float shapeAmount,
-    bool renderModifiersEnabled
+    vec3 center, vec3 lnScales, vec4 quaternion, vec4 rgba, float shapeAmount
 ) {
     uvec4 axes = encodeCenter(center);
     uvec2 alphaShape = uvec2(
@@ -125,7 +122,6 @@ void encodeMeshSplat(
         (axes.y >> 12u) | (axes.z << 8u) | (axes.w << 28u),
         encodeQuatSmallestThree32(quaternion),
         alphaShape.x | (alphaShape.y << 11u)
-            | (renderModifiersEnabled ? 0u : ACCUMULATOR_MODIFIERS_OFF)
             | ((axes.w >> 4u) << 22u) | ((lnZ >> 4u) << 24u)
     );
     second = uvec2(

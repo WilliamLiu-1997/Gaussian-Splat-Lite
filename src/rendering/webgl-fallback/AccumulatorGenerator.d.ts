@@ -1,5 +1,5 @@
-import type { WebGPURenderer } from "three/webgpu";
-import type { SplatModifierStack } from "../SplatModifierStack.js";
+import type { NodeMaterial, QuadMesh, WebGPURenderer } from "three/webgpu";
+import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { Uniforms } from "../uniforms.js";
 import type { AccumulatorRenderOptions } from "../webgl/AccumulatorGenerator.js";
 
@@ -9,9 +9,14 @@ import type { AccumulatorRenderOptions } from "../webgl/AccumulatorGenerator.js"
  */
 export declare class WebGLFallbackAccumulatorGenerator {
   readonly uniforms: Uniforms;
-  private readonly material;
-  private readonly quad;
-  constructor(needsSeeds: boolean, modifier?: SplatModifierStack | null);
+  readonly material: NodeMaterial;
+  readonly quad: QuadMesh;
+  constructor(needsSeeds: boolean, modifier?: SplatModifierProgram | null);
   generate(options: AccumulatorRenderOptions<WebGPURenderer>): void;
   dispose(): void;
 }
+/** A modifier program's generator for one output format. */
+export declare function getFallbackModifierGenerator(
+  needsSeeds: boolean,
+  modifier: SplatModifierProgram,
+): WebGLFallbackAccumulatorGenerator;

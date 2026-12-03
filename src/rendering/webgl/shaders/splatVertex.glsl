@@ -1,7 +1,18 @@
 
 precision highp float;
 precision highp int;
+precision highp usampler2D;
 precision highp usampler2DArray;
+
+#define varying out
+uniform mat4 modelMatrix;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat4 viewMatrix;
+uniform mat3 normalMatrix;
+uniform vec3 cameraPosition;
+uniform bool isOrthographic;
+in vec3 position;
 
 #include <splatDefines>
 
@@ -34,9 +45,6 @@ uniform usampler2DArray splats2;
 #if GSL_STOCHASTIC
 uniform uint stochasticSample;
 uniform vec2 viewportOrigin;
-#endif
-#define GSL_MODIFIER_HOOK
-#if GSL_STOCHASTIC || GSL_RENDER_SEED
 uniform usampler2DArray stochasticSeeds;
 #endif
 
@@ -96,34 +104,8 @@ void main() {
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
     vec2 alphaShapeAmount = decodeAccumulatorAlphaShape(splat1);
     float alpha = alphaShapeAmount.x;
-    #ifdef GSL_MODIFIER
-    // A modifier can raise the alpha of the Splats it runs on.
-    bool renderModifiersEnabled = (splat1.w & ACCUMULATOR_MODIFIERS_OFF) == 0u;
-    if (!renderModifiersEnabled && (alpha <= 0.0 || alpha < minAlpha)) return;
-    #else
     if (alpha <= 0.0 || alpha < minAlpha) return;
-    #endif
     vec3 center = decodeAccumulatorCenter(splat1);
-    #ifdef GSL_MODIFIER
-    uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
-    vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
-    vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
-    vec4 rgba = vec4(decodeAccumulatorRgb(splat2), alpha);
-    if (renderModifiersEnabled) {
-        #if GSL_RENDER_SEED
-        uint modifierSeed = texelFetch(stochasticSeeds, texCoord, 0).r;
-        #else
-        uint modifierSeed = 0u;
-        #endif
-        mat4 modified = GSL_APPLY(center, scales, quaternion, rgba, modifierSeed);
-        center = modified[0].xyz;
-        scales = max(modified[1].xyz, vec3(0.0));
-        quaternion = normalize(modified[2]);
-        rgba = modified[3];
-        alpha = clamp(rgba.a, 0.0, 1.0);
-    }
-    if (alpha <= 0.0 || alpha < minAlpha) return;
-    #endif
     // Compute the view space center of the splat
     vec3 viewCenter = renderToViewScale * quatVec(renderToViewQuat, center) + renderToViewPos;
 
@@ -148,12 +130,10 @@ void main() {
 
     // The second record is only needed by splats whose centers survive the
     // view-frustum checks above.
-    #ifndef GSL_MODIFIER
     uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
     vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
     vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
     vec4 rgba = vec4(decodeAccumulatorRgb(splat2), alpha);
-    #endif
     if (all(equal(scales, vec3(0.0)))) {
         return;
     }

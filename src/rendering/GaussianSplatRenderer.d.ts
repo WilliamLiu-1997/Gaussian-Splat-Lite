@@ -3,8 +3,7 @@ import type { SplatWorker } from "../runtime/SplatWorker.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
 import type { SplatModifier } from "./SplatModifier.js";
-import type { SplatModifierStack } from "./SplatModifierStack.js";
-import type { SplatParameterValue } from "./SplatParameters.js";
+import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { SplatMaterial } from "./backend.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 export interface GaussianSplatRendererOptions {
@@ -302,29 +301,21 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
       value: boolean;
     };
   };
-  /** @internal Ordered shader bindings. */
-  readonly renderModifierStack: SplatModifierStack | null;
-  /** Set a modifier uniform for this instance. */
-  setParameter(name: string, value: SplatParameterValue): void;
-  /** Read the value set on this target, or undefined. */
-  getParameter(name: string): SplatParameterValue | undefined;
-  /** Remove this target's override for one uniform. */
-  deleteParameter(name: string): void;
-  /** A copy of this renderer's modifiers, in the order they run. */
-  readonly renderModifiers: SplatModifier[];
   private modifierScene;
-  private readonly onMeshModifierChanged;
+  private readonly onShaderModifierChanged;
   private setModifierScene;
-  /** @internal Captures share the source renderer's live parameters and bind their own render origin. */
-  bindRenderModifier(
-    modifier: SplatModifierStack | null,
-    owned?: boolean,
-  ): void;
-  private pendingModifierMaterials;
-  private disposePendingModifierMaterials;
-  private applyPendingModifierMaterials;
-  /** Replace this renderer's ordered modifiers. Pass [] to clear them. */
-  setRenderModifiers(modifiers: readonly SplatModifier[]): void;
+  /**
+   * Precompile and cache the programs of one ordered combination for mesh and
+   * streaming-source modifiers drawn by this renderer. A combination given to
+   * a mesh or source without this is built and cached on its first draw.
+   */
+  prepareShaderModifier(modifiers: readonly SplatModifier[]): Promise<void>;
+  /**
+   * Remove a mesh combination from the cache. Meshes and sources using it keep
+   * it until they switch to other modifiers; it is then freed.
+   */
+  releaseShaderModifier(modifiers: readonly SplatModifier[]): void;
+  /** @internal */ readonly modifierPrograms: SplatModifierPrograms;
   dispose(): void;
   /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
   get synchronousSort(): boolean;
@@ -333,11 +324,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private releaseAccumulator;
   private disposeOversizedAccumulators;
   /**
-   * Draw stochastically exactly while the displayed accumulator was generated
-   * for it: only stochastic accumulators carry sampling seeds, and only
-   * sorted ones a back-to-front order. WebGL backends therefore switch modes
-   * once an update for the new mode is displayed. Native WebGPU switches at
-   * the update boundary too, keeping mode changes outside an active draw.
+   * WebGL switches draw mode when an accumulator for the new mode is displayed.
+   * Native WebGPU switches at the update boundary, outside an active draw.
    */
   private syncDrawState;
   private applyMaterialState;

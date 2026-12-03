@@ -93,8 +93,7 @@ export class SplatMesh extends THREE.Object3D {
     this.edits = null;
     this.sdfEdits = null;
     this.modifierParameters = new SplatParameters();
-    this.meshModifierStack = null;
-    this._renderModifiersEnabled = options.renderModifiersEnabled ?? true;
+    this.shaderModifierStack = null;
     this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
     this.version = 0;
     this.sortVersion = 0;
@@ -137,14 +136,6 @@ export class SplatMesh extends THREE.Object3D {
     checkForEachSplatArgs(callback, step);
     this.splats?.forEachSplat(callback, { step });
   }
-  get renderModifiersEnabled() {
-    return this._renderModifiersEnabled;
-  }
-  set renderModifiersEnabled(enabled) {
-    if (this._renderModifiersEnabled === enabled) return;
-    this._renderModifiersEnabled = enabled;
-    this.meshModifierChanged();
-  }
   setParameter(name, value) {
     this.modifierParameters.set(name, value);
   }
@@ -154,36 +145,36 @@ export class SplatMesh extends THREE.Object3D {
   deleteParameter(name) {
     this.modifierParameters.delete(name);
   }
-  get meshModifiers() {
-    return [...(this.meshModifierStack?.items ?? [])];
+  get shaderModifier() {
+    return [...(this.shaderModifierStack?.items ?? [])];
   }
-  setMeshModifiers(modifiers) {
-    this.setMeshModifierStack(
+  setShaderModifier(modifiers) {
+    this.setShaderModifierStack(
       SplatModifierStack.replace(
-        this.meshModifierStack,
+        this.shaderModifierStack,
         modifiers,
         this.modifierParameters,
-        () => this.meshModifierChanged(),
+        () => this.shaderModifierChanged(),
       ),
     );
   }
   setSourceModifiers(modifiers, parameters) {
     this.modifierParameters.inherit(parameters);
-    this.setMeshModifierStack(
+    this.setShaderModifierStack(
       modifiers.length
         ? new SplatModifierStack(modifiers, this.modifierParameters, () =>
-            this.meshModifierChanged(),
+            this.shaderModifierChanged(),
           )
         : null,
     );
   }
-  setMeshModifierStack(next) {
-    if (next === this.meshModifierStack) return;
-    this.meshModifierStack?.dispose();
-    this.meshModifierStack = next;
-    this.meshModifierChanged();
+  setShaderModifierStack(next) {
+    if (next === this.shaderModifierStack) return;
+    this.shaderModifierStack?.dispose();
+    this.shaderModifierStack = next;
+    this.shaderModifierChanged();
   }
-  meshModifierChanged() {
+  shaderModifierChanged() {
     this.updateVersion({ sort: false });
     this.traverseAncestors((parent) => {
       if (parent.isScene)
@@ -192,7 +183,7 @@ export class SplatMesh extends THREE.Object3D {
   }
   dispose() {
     this.initializationController.abort(sourceDetachedError());
-    this.setMeshModifierStack(null);
+    this.setShaderModifierStack(null);
     this.edits = null;
     super.dispose();
     this.sdfEdits?.dispose();

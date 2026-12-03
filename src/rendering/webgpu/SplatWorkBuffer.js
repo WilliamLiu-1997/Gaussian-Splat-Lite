@@ -19,7 +19,7 @@ function unbindSources(uniforms) {
   return changed;
 }
 
-/** Camera-relative 24-byte records shared by all eyes and renderer modifiers. */
+/** Camera-relative 24-byte records shared by all eyes. */
 export class SplatWorkBuffer extends SplatStorage {
   constructor(releaseNode) {
     super();
@@ -27,7 +27,7 @@ export class SplatWorkBuffer extends SplatStorage {
     this.seeds = makeStorageTexture(RedIntegerFormat);
     this.writeSeeds = N.uniform(false, "bool");
     this.slots = Array.from({ length: 8 }, () => this.createSlot());
-    this.modifierSlots = new Map();
+    this.slotsToRefresh = new Set(this.slots);
     this.entries = [];
     this.origin = new Vector3();
   }
@@ -55,6 +55,18 @@ export class SplatWorkBuffer extends SplatStorage {
     return { uniforms, node };
   }
 
+  /** The slot of a shader modifier program. */
+  modifierSlot(modifier) {
+    return modifier.resource("work", () => {
+      const slot = this.createSlot(modifier);
+      slot.dispose = () => {
+        this.slotsToRefresh.delete(slot);
+        this.releaseNode(slot.node);
+      };
+      return slot;
+    });
+  }
+
   setSize(size, needsSeeds) {
     const { width, height, depth } = size;
     const resized =
@@ -76,16 +88,24 @@ export class SplatWorkBuffer extends SplatStorage {
       this.origin.copy(accumulator.viewOrigin);
       this.entries.length = 0;
     }
-    const pending = [];
-    const used = new Set();
+    const pending = new Set();
+    const nodes = [];
+    const submit = () => {
+      for (const slot of pending) {
+        // A failed batch can already have created bindings for some nodes.
+        this.slotsToRefresh.add(slot);
+        nodes.push(slot.node);
+      }
+      renderer.compute(nodes);
+      nodes.length = 0;
+      pending.clear();
+    };
     let nextSlot = 0;
     try {
       for (const [i, entry] of accumulator.mapping.entries()) {
         const { node: mesh, base, count, matrixWorld, version } = entry;
         const drawn = views.some((view) => view.layers.test(mesh.layers));
-        const stack = drawn ? mesh.meshModifierStack : null;
-        const key = stack?.items;
-        if (key) used.add(key);
+        const stack = drawn ? mesh.shaderModifierStack : null;
         const last = this.entries[i];
         if (
           last &&
@@ -95,33 +115,24 @@ export class SplatWorkBuffer extends SplatStorage {
           last.version === version &&
           last.drawn === drawn &&
           last.stack === stack &&
-          last.modifierVersion === stack?.version &&
-          last.enabled === mesh.renderModifiersEnabled
+          last.modifierVersion === stack?.version
         )
           continue;
 
-        let slot;
-        if (key) {
-          slot = this.modifierSlots.get(key);
-          if (!slot) {
-            slot = this.createSlot(stack);
-            this.modifierSlots.set(key, slot);
-          }
-        } else {
-          slot = this.slots[nextSlot++ % compiledSlots];
-        }
+        const slot = stack
+          ? accumulator.modifierPrograms.acquire(stack, (program) =>
+              this.modifierSlot(program),
+            )
+          : this.slots[nextSlot++ % compiledSlots];
         // Submit before rebinding a slot shared by multiple source ranges.
-        if (pending.includes(slot.node)) {
-          renderer.compute(pending);
-          pending.length = 0;
-        }
+        if (pending.has(slot)) submit();
         if (drawn)
           accumulator.prepareUniforms(mesh, slot.uniforms, matrixWorld);
         else unbindSources(slot.uniforms);
         slot.uniforms.targetBase.value = base;
         slot.uniforms.targetCount.value = drawn ? count : 0;
         slot.node.count = count;
-        pending.push(slot.node);
+        pending.add(slot);
         this.entries[i] = {
           mesh,
           base,
@@ -130,26 +141,15 @@ export class SplatWorkBuffer extends SplatStorage {
           drawn,
           stack,
           modifierVersion: stack?.version,
-          enabled: mesh.renderModifiersEnabled,
         };
       }
-      if (pending.length) renderer.compute(pending);
+      if (pending.size) submit();
     } catch (error) {
       // A partially written batch must be regenerated on retry.
       this.entries.length = 0;
       throw error;
     }
     this.entries.length = accumulator.mapping.length;
-    this.prune(used);
-  }
-
-  prune(keep) {
-    for (const [key, slot] of this.modifierSlots) {
-      if (!keep.has(key)) {
-        this.modifierSlots.delete(key);
-        this.releaseNode(slot.node);
-      }
-    }
   }
 
   compact(mapping, refresh, resized) {
@@ -158,18 +158,13 @@ export class SplatWorkBuffer extends SplatStorage {
       if (this.entries[i]?.mesh !== mapping[i].node)
         this.entries[i] = undefined;
     }
-    this.prune(
-      new Set(mapping.map(({ node }) => node.meshModifierStack?.items)),
-    );
-    for (const slot of [...this.slots, ...this.modifierSlots.values()]) {
+    for (const slot of this.slotsToRefresh) {
       if (unbindSources(slot.uniforms) || resized) refresh.add(slot.node);
     }
   }
 
   dispose() {
-    for (const slot of [...this.slots, ...this.modifierSlots.values()])
-      slot.node.dispose();
-    this.modifierSlots.clear();
+    for (const slot of this.slots) slot.node.dispose();
     this.entries.length = 0;
     this.seeds.dispose();
     super.dispose();

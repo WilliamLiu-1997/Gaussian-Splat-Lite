@@ -10,10 +10,8 @@ import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
 // Default generate programs, keyed by their output attachments.
 const webGLMaterials = [];
 let webGLUniforms = null;
-const fullScreenQuad = new FullScreenQuad(
-  new THREE.RawShaderMaterial({ visible: false }),
-);
-/** Stochastic draws and seed-reading modifiers share a single R32UI attachment. */
+const fullScreenQuad = new FullScreenQuad(null);
+/** Stochastic rendering stores per-Splat seeds in a third, R32UI attachment. */
 export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
     depthBuffer: false,
@@ -37,15 +35,17 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   }
   return target;
 }
-function getMaterial(target, modifier) {
-  const index = Number(target.textures.length > 2);
+/** The generate material for one output format, from a modifier program if given. */
+export function getWebGLGenerateMaterial(needsSeeds, modifier) {
+  const index = Number(needsSeeds);
   const create = () => {
     getShaders();
-    const uniforms = { ...getWebGLGenerateUniforms() };
+    webGLUniforms ??= makeGenerateUniforms();
+    const uniforms = { ...webGLUniforms };
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: IDENT_VERTEX_SHADER,
-      fragmentShader: glslModifier(splatGenerate, modifier, "Mesh", uniforms),
+      fragmentShader: glslModifier(splatGenerate, modifier, uniforms),
       // Built-in values are shared; modifier parameters belong to their binding.
       uniforms,
       defines: {
@@ -59,16 +59,16 @@ function getMaterial(target, modifier) {
   webGLMaterials[index] ??= create();
   return webGLMaterials[index];
 }
-export function getWebGLGenerateUniforms() {
-  webGLUniforms ??= makeGenerateUniforms();
-  return webGLUniforms;
-}
-export function generateWebGLAccumulator(options) {
-  const material = getMaterial(options.target, options.modifier);
+export function generateWebGLAccumulator(options, material) {
+  const previous = fullScreenQuad.material;
   fullScreenQuad.material = material;
-  renderAccumulatorLayers(options, material.uniforms, () =>
-    fullScreenQuad.render(options.renderer),
-  );
+  try {
+    renderAccumulatorLayers(options, material.uniforms, () =>
+      fullScreenQuad.render(options.renderer),
+    );
+  } finally {
+    fullScreenQuad.material = previous;
+  }
 }
 /** Draw row-aligned ranges into array layers with either WebGL renderer API. */
 export function renderAccumulatorLayers(

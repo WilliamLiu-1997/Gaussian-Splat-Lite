@@ -67,7 +67,6 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 
 | Property | Type / default | Description |
 | --- | --- | --- |
-| `renderModifiers` | Read-only, `SplatModifier[]` | The renderer's modifiers, in the order they run |
 | `stochasticActive` | Read-only, `boolean` | Whether stochastic rendering is currently being drawn; it changes shortly after you set `stochastic` |
 | `stochasticSample` | `0` | Noise pattern index. Set `autoAdvanceStochasticSample = false` to control it yourself |
 | `synchronousSort` | Read-only, `boolean` | `true` when Splats are always sorted before they are drawn, as on native WebGPU |
@@ -78,10 +77,8 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | --- | --- |
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
-| `setRenderModifiers(modifiers)` | Replace the ordered [shader modifiers](SplatModifiers.md) for meshes with `renderModifiersEnabled` enabled (default). Pass `[]` to clear them |
-| `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this renderer |
-| `getParameter(name)` | Read the value set here, or `undefined` |
-| `deleteParameter(name)` | Remove the override for this uniform |
+| `prepareShaderModifier(modifiers)` | Precompile and cache the shaders for meshes and streaming inputs that use this ordered list; see [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
+| `releaseShaderModifier(modifiers)` | Remove a mesh list from the cache. Its shaders are freed once nothing uses it |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
 

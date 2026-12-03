@@ -26,8 +26,8 @@ export declare abstract class StreamSource {
   getLodBehindPenalty(): number | undefined;
   /** Pass undefined to follow the scheduler's value. Must be finite and at least 1. */
   setLodBehindPenalty(value: number | undefined): void;
-  getMeshModifiers(): SplatModifier[] | undefined;
-  setMeshModifiers(value: readonly SplatModifier[]): void;
+  getShaderModifier(): SplatModifier[] | undefined;
+  setShaderModifier(value: readonly SplatModifier[]): void;
   getEdits(): (SplatEdit | SplatEditBlind)[] | undefined;
   setEdits(value: readonly (SplatEdit | SplatEditBlind)[]): void;
   setParameter(name: string, value: SplatParameterValue): void;

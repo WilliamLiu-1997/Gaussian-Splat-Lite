@@ -131,12 +131,11 @@ export function createTrails(seed, pathBounds, pathToWorld, layered, layout) {
   let revealStart = layered ? 0 : findRevealStart(tracks);
   const mesh = new SplatMesh({
     splats: trailSource(tracks, seed),
-    renderModifiersEnabled: false,
     raycastable: false,
     editable: false,
   });
   mesh.setParameter("inverseScale", 1 / pathToWorld.getMaxScaleOnAxis());
-  mesh.setMeshModifiers([trailModifier]);
+  mesh.setShaderModifier([trailModifier]);
   mesh.matrixAutoUpdate = false;
   mesh.matrixWorldAutoUpdate = false;
   mesh.matrixWorld.copy(pathToWorld);

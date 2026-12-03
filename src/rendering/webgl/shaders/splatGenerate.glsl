@@ -9,7 +9,6 @@ uniform uint targetLayer;
 uniform int targetBase;
 uniform int targetCount;
 uniform uint stochasticSeedBase;
-uniform bool renderModifiersEnabled;
 
 uniform usampler2DArray sourceSplats;
 uniform usampler2DArray sourceSplats2;
@@ -580,8 +579,7 @@ void produceSplat(int index) {
         lnScales,
         quaternion,
         rgba,
-        shapeAmount,
-        renderModifiersEnabled
+        shapeAmount
     );
 }
 
@@ -591,8 +589,7 @@ void main() {
         + int(gl_FragCoord.x);
     int index = targetIndex - targetBase;
 
-    // An unused record: zero alpha that no renderer modifier can raise.
-    target = uvec4(0u, 0u, 0u, ACCUMULATOR_MODIFIERS_OFF);
+    target = uvec4(0u);
     target2 = uvec2(0u);
     #if GSL_STOCHASTIC_SEEDS
     targetSeed = 0u;

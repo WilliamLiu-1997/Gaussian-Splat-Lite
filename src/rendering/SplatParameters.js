@@ -10,7 +10,7 @@ export function checkUniformName(name) {
     throw new TypeError(`Invalid splat modifier uniform name: ${String(name)}`);
 }
 
-// A mesh, renderer or streaming source owns the values it passes to shaders.
+// A mesh or streaming source owns the values it passes to shaders.
 export class SplatParameters {
   constructor() {
     this.values = Object.create(null);

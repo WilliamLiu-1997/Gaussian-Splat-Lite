@@ -83,7 +83,7 @@ Each `addSource()` call supplies its own `url`, `loadChunk`, `manager`, `request
 
 Each input has a stable numeric ID, assigned in addition order starting at `0`. Read the current IDs through `sourceIds`; deleting an input never renumbers other IDs, and IDs are never reused within a scheduler.
 
-To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, changes its detail settings, and replaces its [mesh modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
+To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, changes its detail settings, and replaces its [shader modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
 
 ```js
 const landscape = streaming.getSource(landscapeId);
@@ -140,7 +140,7 @@ Each `addSource(options)` call accepts:
 | --- | --- | --- |
 | `url` | Required | URL of the scene's `.lcc2` index |
 | `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
-| `meshModifiers` | `[]` | Ordered mesh shader modifiers for this input, including meshes loaded later |
+| `shaderModifier` | `[]` | Ordered shader modifiers for this input, including meshes loaded later |
 | `edits` | `[]` | SDF or Blind edit groups for this input |
 | `environment` | `true` | Load the input's environment; set to `false` to skip it |
 | `lodBaseDistance` | Scheduler value | Override the base LOD distance for this input. Must be finite and positive |

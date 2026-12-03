@@ -2,6 +2,11 @@
 precision highp float;
 precision highp int;
 
+#define varying in
+uniform mat4 viewMatrix;
+uniform vec3 cameraPosition;
+uniform bool isOrthographic;
+
 uniform float minAlpha;
 uniform vec2 edgeFade;
 #if GSL_STOCHASTIC
