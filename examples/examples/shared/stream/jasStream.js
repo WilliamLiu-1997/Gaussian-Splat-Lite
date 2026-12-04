@@ -20,7 +20,7 @@ export function mountJasStream(title, Scheduler, path) {
   const shell = mountExampleShell({
     title,
     viewportLabel: "Jastrzębia Góra scan",
-    info: `This example streams the Jastrzębia Góra scan in ${title === "Streaming SOG" ? "SOG" : title} format.`,
+    info: `This example streams the Jastrzębia Góra scan in ${title === "Streamed SOG" ? "SOG" : title} format.`,
   });
   showScanCredits(originalSplats);
   const output = document.querySelector("#file-stats");

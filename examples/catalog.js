@@ -77,7 +77,7 @@ export const examples = [
   },
   {
     id: "streaming-sog",
-    title: "Streaming SOG",
+    title: "Streamed SOG",
     thumbnail: new URL(
       "./examples/streaming-sog/thumbnail.webp",
       import.meta.url,
