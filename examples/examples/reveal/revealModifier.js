@@ -17,8 +17,10 @@ const particleChromaLimit = 0.25;
 const layeredExtent =
   pointPassExtent + waveExtent + grainDelay + surfaceFeather;
 export const surfaceStart = pointPassExtent / layeredExtent;
-// Place the coherent rim on the leading side of the second wave’s surface transition.
-const rimCenter = pointPassExtent + grainDelay * 0.5 + surfaceFeather * 0.25;
+// Place each rim on the leading side of its transition.
+const pointRimCenter = pointDelay * 0.5 + pointFeather * 0.25;
+const surfaceRimCenter =
+  pointPassExtent + grainDelay * 0.5 + surfaceFeather * 0.25;
 const rimWidth = 0.065;
 const rimCoreWidth = rimWidth * 0.21;
 
@@ -65,7 +67,8 @@ const glsl = (layered) => `
   float grain = float(h & 65535u) / 65535.;
   float lit = smoothstep(0., ${pointFeather}, rippleFront - ${pointDelay} * variation);
   float dust = lit * smoothstep(.69, .88, grain);
-  float visible = max(lamp, dust);
+  float pointRim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${pointRimCenter}));
+  float visible = max(pointRim, max(lamp, dust));
   float tint = dust * (1. - lamp);
   vec3 dustColor = mix(color.rgb * .72, vec3(.94, .95, .96), .12 + .62 * pow(variation, 4.));
   pointColor = mix(pointColor, dustColor, tint);
@@ -97,8 +100,8 @@ const glsl = (layered) => `
   color.a *= rippleFront > 0. ? 1. : lamp;
   vec3 revealed = color.rgb;`
   }
-  float rim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${layered ? rimCenter : rimWidth}));
-  revealed = mix(revealed, vec3(1.), .87 * rim);
+  float rim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${layered ? surfaceRimCenter : rimWidth}));
+  revealed = mix(revealed, vec3(1.), .87 * ${layered ? "max(pointRim, rim)" : "rim"});
   color.rgb = revealed + lampColor;
 `;
 
@@ -171,6 +174,13 @@ function tsl({ center, scale, rotation, color, seed }, u, layered) {
     .toVar();
   const lampColor = color.rgb.mul(0.9).add(0.18).mul(lamp).toVar();
   let revealed;
+  const rimAt = (offset) =>
+    N.smoothstep(
+      rimCoreWidth,
+      rimWidth,
+      rippleFront.sub(offset).abs(),
+    ).oneMinus();
+  let rim = rimAt(layered ? surfaceRimCenter : rimWidth);
   if (layered) {
     let pointColor = color.rgb
       .mul(variation.mul(0.55).add(0.78))
@@ -181,7 +191,9 @@ function tsl({ center, scale, rotation, color, seed }, u, layered) {
       rippleFront.sub(variation.mul(pointDelay)),
     );
     const dust = lit.mul(N.smoothstep(0.69, 0.88, grain)).toVar();
-    const visible = N.max(lamp, dust);
+    const pointRim = rimAt(pointRimCenter).toVar();
+    const visible = N.max(pointRim, N.max(lamp, dust));
+    rim = N.max(pointRim, rim);
     const tint = dust.mul(lamp.oneMinus()).toVar();
     const dustColor = N.mix(
       color.rgb.mul(0.72),
@@ -237,11 +249,6 @@ function tsl({ center, scale, rotation, color, seed }, u, layered) {
     color.a.mulAssign(N.select(rippleFront.greaterThan(0), 1, lamp));
     revealed = color.rgb;
   }
-  const rim = N.smoothstep(
-    rimCoreWidth,
-    rimWidth,
-    rippleFront.sub(layered ? rimCenter : rimWidth).abs(),
-  ).oneMinus();
   color.rgb.assign(N.mix(revealed, N.vec3(1), rim.mul(0.87)).add(lampColor));
 }
 
