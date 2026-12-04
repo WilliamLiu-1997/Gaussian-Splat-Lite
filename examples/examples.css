@@ -25,6 +25,8 @@
 }
 
 .sidebar {
+  --inset: 8px;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 260px;
@@ -35,7 +37,7 @@
   display: flex;
   min-height: 44px;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
   padding: 0 6px 0 14px;
   border-bottom: 1px solid var(--viewer-border);
 }
@@ -72,10 +74,10 @@ h1 {
 }
 
 #example-search {
+  flex-shrink: 0;
   appearance: none;
-  flex: 1;
-  min-width: 0;
   height: 26px;
+  margin: var(--inset);
   padding: 0 8px;
   border: 1px solid rgb(255 255 255 / 9%);
   border-radius: 5px;
@@ -99,13 +101,29 @@ h1 {
 #example-list {
   display: grid;
   flex: 1;
+  grid-template-columns: min(100%, calc(100cqi - 2 * var(--inset)));
   grid-auto-rows: max-content;
   align-content: start;
   gap: 12px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #4f5662 transparent;
-  padding: 8px;
+  margin-right: 1px;
+  padding: 0 0 var(--inset) var(--inset);
+}
+
+#example-list::-webkit-scrollbar {
+  width: 3px;
+}
+
+#example-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: #4f5662;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  #example-list {
+    scrollbar-width: thin;
+    scrollbar-color: #4f5662 transparent;
+  }
 }
 
 #example-list a {
@@ -170,6 +188,7 @@ h1 {
 }
 
 .collapsed #example-list {
+  grid-template-columns: 1fr;
   gap: 0;
   padding: 0 2px 3px;
 }
