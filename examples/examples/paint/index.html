@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Paint · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../shared/exampleLayout.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+    <style>
+      .brush-heading,
+      #clear-paint {
+        display: flex;
+        align-items: center;
+      }
+
+      .brush-heading {
+        justify-content: space-between;
+      }
+
+      #clear-paint {
+        gap: 0.3rem;
+        min-height: 1.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">splat file</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Preparing decoder…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Rendering</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="backend">Renderer</label></div>
+          <div class="option-control">
+            <select class="select-input" id="backend" disabled>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <div class="brush-heading">
+            <h3>Brush</h3>
+            <button class="text-button" id="clear-paint" type="button">
+              <svg class="button-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="m3 11 8-8 6 6-8 8H7l-4-4zM7 7l6 6M9 17h8" />
+              </svg>
+              Clear paint
+            </button>
+          </div>
+          <p>Double-click either mouse button, then drag while holding the second press to paint. Left-drag to orbit, right-drag to pan.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="paint-color">Color</label></div>
+          <input id="paint-color" type="color" value="#ff3859" />
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="radius">Radius</label></div>
+          <div class="option-control">
+            <output class="range-value" id="radius-value" for="radius"></output>
+            <input class="range-input" id="radius" type="range" min="0.1" max="1" step="0.05" value="0.2" />
+          </div>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="strength">Strength</label></div>
+          <div class="option-control">
+            <output class="range-value" id="strength-value" for="strength"></output>
+            <input class="range-input" id="strength" type="range" min="1" max="100" value="50" />
+          </div>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./paint.js"></script>
+  </body>
+</html>

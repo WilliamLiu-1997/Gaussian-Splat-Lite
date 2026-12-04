@@ -15,6 +15,11 @@ export const examples = [
       .href,
   },
   {
+    id: "paint",
+    title: "Paint",
+    thumbnail: new URL("./examples/paint/thumbnail.webp", import.meta.url).href,
+  },
+  {
     id: "particle-morph",
     title: "Particle Morph",
     thumbnail: new URL(
