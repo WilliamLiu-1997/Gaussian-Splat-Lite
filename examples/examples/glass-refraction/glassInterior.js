@@ -2,7 +2,7 @@ import { SplatModifier } from "gaussian-splat-lite";
 import { Vector3 } from "three";
 
 export const bevelRadius = 0.065;
-export const sphereRadius = 1.5;
+export const sphereRadius = 1.35;
 
 function cropShader(wgsl) {
   const vector = wgsl ? "let" : "vec3";
