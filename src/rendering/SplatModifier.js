@@ -77,7 +77,7 @@ function source(binding, language, params, name) {
   const v4 = glsl ? "vec4" : "vec4f";
   const m4 = glsl ? "mat4" : "mat4x4f";
   const inputs = [
-    ["gslRelative", "vec3"],
+    ["gslCenterShape", "vec4"],
     ["gslScale", "vec3"],
     ["gslRotation", "vec4"],
     ["gslColor", "vec4"],
@@ -91,12 +91,13 @@ function source(binding, language, params, name) {
     .join(", ");
   const mut = glsl ? v3 : "var";
   return `${glsl ? `mat4 ${name}(${args})` : `fn ${name}(${args}) -> ${m4}`} {
-    ${mut} center = gslRelative;
+    ${mut} center = gslCenterShape.xyz;
+    ${glsl ? "float" : "var"} shapeAmount = gslCenterShape.w;
     ${mut} scale = gslScale;
     ${glsl ? v4 : "var"} rotation = gslRotation;
     ${glsl ? v4 : "var"} color = gslColor;
     ${body}
-    return ${m4}(${v4}(center, 0.0), ${v4}(scale, 0.0), rotation, color);
+    return ${m4}(${v4}(center, shapeAmount), ${v4}(scale, 0.0), rotation, color);
   }`;
 }
 
@@ -120,7 +121,7 @@ export function glslModifiers(shader, program, uniforms) {
     }
     declarations.push(source(item, "glsl", params, fn));
     calls.push(
-      `splat = ${fn}(splat[0].xyz, splat[1].xyz, splat[2], splat[3], ${["seed", "storageIndex", "renderOrigin", ...args].join(", ")});`,
+      `splat = ${fn}(splat[0], splat[1].xyz, splat[2], splat[3], ${["seed", "storageIndex", "renderOrigin", ...args].join(", ")});`,
     );
   }
   return shader.replace(
@@ -129,8 +130,8 @@ export function glslModifiers(shader, program, uniforms) {
     #define GSL_MODIFIER
     uniform vec3 renderOrigin;
     ${declarations.join("\n")}
-    mat4 GSL_APPLY(vec3 c, vec3 s, vec4 r, vec4 col, uint seed, uint storageIndex) {
-      mat4 splat = mat4(vec4(c, 0.0), vec4(s, 0.0), r, col);
+    mat4 GSL_APPLY(vec4 centerShape, vec3 s, vec4 r, vec4 col, uint seed, uint storageIndex) {
+      mat4 splat = mat4(centerShape, vec4(s, 0.0), r, col);
       ${calls.join("\n")}
       return splat;
     }
@@ -164,7 +165,7 @@ export function nodeModifiers(program, language, uniforms) {
       } else {
         const { center, scale, rotation, color, seed, storageIndex } = fields;
         const result = fn(
-          center,
+          N.vec4(center, fields.shapeAmount),
           scale,
           rotation,
           color,
@@ -174,6 +175,7 @@ export function nodeModifiers(program, language, uniforms) {
           ...Object.values(params),
         ).toVar();
         center.assign(result.element(0).xyz);
+        fields.shapeAmount.assign(result.element(0).w);
         scale.assign(result.element(1).xyz);
         rotation.assign(result.element(2));
         color.assign(result.element(3));
@@ -184,6 +186,7 @@ export function nodeModifiers(program, language, uniforms) {
     const scale = record.lnScales.exp().toVar();
     const fields = {
       center: record.center,
+      shapeAmount: record.shapeAmount,
       scale,
       rotation: record.quaternion,
       color: record.rgba,

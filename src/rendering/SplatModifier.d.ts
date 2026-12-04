@@ -28,6 +28,8 @@ export interface SplatModifierOptions<
       scale: Node<"vec3">;
       rotation: Node<"vec4">;
       color: Node<"vec4">;
+      /** Kernel shape from 0 (Gaussian) to 1 (widest). */
+      shapeAmount: Node<"float">;
       seed: Node<"uint">;
       /** Matches the storageIndex supplied by forEachSplat() for this Splat. */
       storageIndex: Node<"uint">;
@@ -71,6 +73,7 @@ export declare function nodeModifiers(
         lnScales: Node<"vec3">;
         quaternion: Node<"vec4">;
         rgba: Node<"vec4">;
+        shapeAmount: Node<"float">;
       },
       seed: Node<"uint">,
       storageIndex: Node<"uint">,

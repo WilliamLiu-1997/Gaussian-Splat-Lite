@@ -139,7 +139,7 @@ void main() {
 
     // Decode the shape amount independently from mesh/SDF opacity, which
     // remains in the main splat's alpha.
-    float kernelShape = 1.0 + 4.0 * min(alphaShapeAmount.y, 1.0);
+    float kernelShape = 1.0 + 4.0 * alphaShapeAmount.y;
     // Zero marks the ordinary Gaussian path; wider kernels reuse this power
     // for every covered fragment.
     float kernelPower = 0.0;

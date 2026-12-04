@@ -162,11 +162,14 @@ splatRenderer.releaseShaderModifiers([wave, tint]);
 | `scale` | `vec3` | Size along each of the Splat's own axes, in world units. An axis of 0 or less is flat |
 | `rotation` | `vec4` | World-space quaternion, in XYZW order. It may have any nonzero length |
 | `color` | `vec4` | RGB and opacity. Opacity is kept within 0–1 |
+| `shapeAmount` | `float` | Kernel shape, independent of `color.a`. Use 0 for a standard Gaussian or increase it toward 1 for a wider, flatter center. The final value is clamped to 0–1 |
 | `renderOrigin` | `vec3` | Read-only. World position that `center` is measured from. In GIS/ECEF scenes prefer `worldPosition` uniforms to adding it yourself, which loses precision |
 | `storageIndex` | `uint` | Read-only. Matches `storageIndex` on the `forEachSplat()` callback object. Use it to look up per-Splat data prepared on the CPU. Streamed meshes can reuse indices as detail changes |
 | `seed` | `uint` | Read-only. A number that differs between Splats, for per-Splat variation. It stays the same from frame to frame, but can change when a streamed scene changes detail |
 
 A shader modifier receives each Splat after its view-dependent color, [SDF edits](SplatEdit.md), the mesh's `recolor` and `opacity`, and streaming fades.
+
+The Splat's opacity at this point determines the initial `shapeAmount`. For opacity up to 1, `shapeAmount` is 0. Above 1, `color.a` is 1 and `shapeAmount = min(1, (sqrt(1 + e × ln(opacity)) - 1) / 4)`. For example, an opacity of 3.5 gives a `shapeAmount` of about 0.275. A modifier can then change `shapeAmount` to widen or narrow the kernel, or change `color.a` to fade it at its current shape.
 
 ## Limits
 

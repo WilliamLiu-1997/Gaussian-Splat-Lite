@@ -4,6 +4,7 @@ const fields = [
   "scale",
   "rotation",
   "color",
+  "shapeAmount",
   "seed",
   "storageIndex",
 ];

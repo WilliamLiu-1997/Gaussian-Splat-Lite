@@ -733,7 +733,7 @@ export function createGenerateProgram({
           });
           if (modify) {
             modify(
-              { center, lnScales, quaternion, rgba },
+              { center, lnScales, quaternion, rgba, shapeAmount },
               stochasticSeed,
               sourceIndex,
             );
