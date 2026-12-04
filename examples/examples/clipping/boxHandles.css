@@ -1,0 +1,29 @@
+.box-handles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.box-handle {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.box-handle.face {
+  width: 44px;
+  height: 44px;
+}
+
+.box-handle:active {
+  cursor: grabbing;
+}

@@ -15,9 +15,18 @@ export const examples = [
       .href,
   },
   {
-    id: "paint",
-    title: "Paint",
-    thumbnail: new URL("./examples/paint/thumbnail.webp", import.meta.url).href,
+    id: "neural-denoising",
+    title: "Neural Denoising for Stochastic Rendering",
+    thumbnail: new URL(
+      "./examples/neural-denoising/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "blind-data",
+    title: "Blind Data",
+    thumbnail: new URL("./examples/blind-data/thumbnail.webp", import.meta.url)
+      .href,
   },
   {
     id: "particle-morph",
@@ -42,17 +51,14 @@ export const examples = [
       .href,
   },
   {
-    id: "neural-denoising",
-    title: "Neural Denoising for Stochastic Rendering",
-    thumbnail: new URL(
-      "./examples/neural-denoising/thumbnail.webp",
-      import.meta.url,
-    ).href,
+    id: "paint",
+    title: "Paint",
+    thumbnail: new URL("./examples/paint/thumbnail.webp", import.meta.url).href,
   },
   {
-    id: "blind-data",
-    title: "Blind Data",
-    thumbnail: new URL("./examples/blind-data/thumbnail.webp", import.meta.url)
+    id: "clipping",
+    title: "Clipping",
+    thumbnail: new URL("./examples/clipping/thumbnail.webp", import.meta.url)
       .href,
   },
   {
