@@ -32,8 +32,17 @@ export function walkerBody(eyeHeight) {
  * and ceilings; samples below it hold the feet on the ground, so curbs and stairs are climbed
  * without a bump and the camera eases over the height change. The camera rides on a head
  * (head.js) that turns towards `input.look`.
+ *
+ * `events` hears the body, all optional: `step(speed, foot)` on each heel strike, `jump()`
+ * at take-off and `land(impact)` on touching down; speeds in m/s.
  */
-export function createWalker(camera, initialCollision, input, initialSpawn) {
+export function createWalker(
+  camera,
+  initialCollision,
+  input,
+  initialSpawn,
+  events = {},
+) {
   let collision = initialCollision;
   let spawn = initialSpawn;
   let body = walkerBody(spawn.eyeHeight);
@@ -56,6 +65,7 @@ export function createWalker(camera, initialCollision, input, initialSpawn) {
     metre: body.metre,
     walkSpeed: baseWalkSpeed,
     eyeHeight: baseEyeHeight,
+    onStep: events.step,
   });
   let grounded = true;
   let airTime = 0;
@@ -188,6 +198,7 @@ export function createWalker(camera, initialCollision, input, initialSpawn) {
     } else {
       if (velocity.y > 0 || feet.y > support) return;
       const impact = -velocity.y;
+      events.land?.(impact / body.metre);
       kneeSpeed -= Math.min(impact * kneeGive, 12 * body.metre);
       velocity.y = 0;
       grounded = true;
@@ -254,6 +265,7 @@ export function createWalker(camera, initialCollision, input, initialSpawn) {
     grounded = false;
     airTime = coyoteTime;
     leaping = true;
+    events.jump?.();
   }
 
   function update(elapsed) {

@@ -5,6 +5,9 @@ import {
 } from "../../shared/exampleRenderer.js";
 import { formatStreamStats } from "../../shared/fileMeta.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { createAudioOutput } from "./audio/audioOutput.js";
+import { createBubbleSounds } from "./audio/bubbleSounds.js";
+import { createWalkSounds } from "./audio/walkSounds.js";
 import { syncLodCamera } from "./maps/lodCamera.js";
 import { openMap, previewBudget } from "./maps/openMap.js";
 import { createPortalControls } from "./portalControls.js";
@@ -13,7 +16,7 @@ import { bindWalkInput } from "./walk/walkInput.js";
 import { createWalker } from "./walk/walker.js";
 
 const shell = mountExampleShell({
-  title: "Portals",
+  title: "Bubble Portals",
   viewportLabel: "First-person scene preview",
   info: "Walk through a portal and back through the other side to return. A new pair opens nearby every ten seconds.",
   cameraModes: false,
@@ -27,6 +30,9 @@ const fileStats = document.querySelector("#file-stats");
 const credits = document.createElement("div");
 credits.className = "scene-credits";
 fileMeta.after(credits);
+const audio = createAudioOutput();
+const walkSounds = createWalkSounds(audio);
+const bubbleSounds = createBubbleSounds(audio);
 
 let active;
 let input;
@@ -38,12 +44,15 @@ let shadersReady = false;
 let disposed = false;
 const maps = new Map();
 
-const controls = createPortalControls(shell.controlsReset, (value) => {
-  budget = value;
-  for (const map of maps.values())
-    map.stream.splatBudget =
-      map === currentMap ? budget : Math.min(budget, previewBudget);
-  active?.requestFrame();
+const controls = createPortalControls(shell.controlsReset, {
+  splatBudget(value) {
+    budget = value;
+    for (const map of maps.values())
+      map.stream.splatBudget =
+        map === currentMap ? budget : Math.min(budget, previewBudget);
+    active?.requestFrame();
+  },
+  sound: (on) => audio.setEnabled(on),
 });
 
 function getMap(id, foreground) {
@@ -112,7 +121,7 @@ async function loadScene() {
     shadersReady = true;
     await map.ready;
     if (disposed) return;
-    walker = createWalker(camera, map.collision, input, map.scan);
+    walker = createWalker(camera, map.collision, input, map.scan, walkSounds);
     showMapInfo(map);
   } catch (error) {
     if (!disposed) {
@@ -124,6 +133,7 @@ async function loadScene() {
 
 function enter(travel) {
   walker.travel(travel);
+  bubbleSounds.cross();
   if (travel.to !== currentMap) {
     showMap(travel.to);
     showMapInfo(travel.to);
@@ -178,9 +188,11 @@ async function start() {
         input.look.yaw,
       );
       if (entered) enter(entered);
+      bubbleSounds.update(timer.getElapsed(), portals.pairs, currentMap);
       active.requestFrame();
     }
     camera.updateMatrixWorld();
+    audio.follow(camera);
     if (currentMap) syncLodCamera(currentMap.viewer, camera, currentMap.metre);
     for (const map of maps.values()) map.stream.update();
     drawFrame(time);
@@ -198,6 +210,8 @@ window.addEventListener("pagehide", (event) => {
   disposed = true;
   timer.dispose();
   portals?.dispose();
+  bubbleSounds.dispose();
+  audio.dispose();
   for (const map of maps.values()) map.dispose();
   maps.clear();
   input?.dispose();

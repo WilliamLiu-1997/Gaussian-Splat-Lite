@@ -199,6 +199,8 @@ export function createBubblePortals(renderer, camera) {
   }
 
   return {
+    /** Open and bursting pairs: { ends, motion, born, popAt }. Read only. */
+    pairs,
     prepare(mainSplats) {
       return Promise.all([
         preparePortalModifiers(mainSplats),

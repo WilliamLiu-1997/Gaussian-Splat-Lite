@@ -78,12 +78,13 @@ function createNoise(seed) {
 
 /**
  * Places the camera on a walking body: gait bob, sway and twist, breathing while standing,
- * and a head that turns towards `look` (radians) through a spring.
+ * and a head that turns towards `look` (radians) through a spring. `onStep(speed, foot)`
+ * hears each heel strike with the stride's speed in m/s and which foot (0 or 1) it is.
  */
 export function createHead(
   camera,
   look,
-  { metre: initialMetre, walkSpeed, eyeHeight },
+  { metre: initialMetre, walkSpeed, eyeHeight, onStep },
 ) {
   let metre = initialMetre;
   const noise = Array.from({ length: 10 }, (_, i) => createNoise(679 + i));
@@ -99,6 +100,7 @@ export function createHead(
   let nextFidget = 0;
   let pace = 0;
   let stepRate = cadence(0);
+  let strideSpeed = 0;
   const omega = 2.6 / turnTime;
   // Degrees: the head and its spring speed.
   let headYaw = 0;
@@ -124,13 +126,18 @@ export function createHead(
   function step(dt, speed, grounded, knee) {
     time += dt;
     if (grounded) {
+      const before = phase;
       if (speed > 0.05) {
         stepRate = cadence(speed) * (1 + 0.03 * noise[8](time * 0.45));
+        strideSpeed = speed;
         phase += stepRate * dt;
       } else {
         // Finish the last step at the pace it was taken.
         phase += Math.min(Math.ceil(phase) - phase, stepRate * dt);
       }
+      // Integer phases are heel strikes.
+      if (Math.floor(phase) > Math.floor(before))
+        onStep?.(strideSpeed, Math.floor(phase) & 1);
     }
     const target = (speed / walkSpeed) ** 0.5;
     pace +=
