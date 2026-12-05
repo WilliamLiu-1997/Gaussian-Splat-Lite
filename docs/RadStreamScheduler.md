@@ -98,8 +98,9 @@ renderer.xr.addEventListener("sessionend", () => {
   streaming.setResolutionFromRenderer(camera, renderer);
 });
 
+scene.onBeforeRender = () => streaming.update();
+
 renderer.setAnimationLoop(() => {
-  streaming.update();
   renderer.render(scene, camera);
 });
 ```
