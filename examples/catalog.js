@@ -57,6 +57,14 @@ export const examples = [
       .href,
   },
   {
+    id: "interactive-deform",
+    title: "Interactive Deform",
+    thumbnail: new URL(
+      "./examples/interactive-deform/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
     id: "paint",
     title: "Paint",
     thumbnail: new URL("./examples/paint/thumbnail.webp", import.meta.url).href,

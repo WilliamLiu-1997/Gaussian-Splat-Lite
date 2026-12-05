@@ -1,22 +1,13 @@
 import { Raycaster, Vector2 } from "three";
+import { bindEditPress } from "../shared/editPress.js";
 
 export function bindBrush(canvas, camera, getMesh, stamp) {
   const pointer = new Vector2();
   const raycaster = new Raycaster();
   const previous = new Vector2();
-  let firstPress;
   let activePointer;
   let paintButton;
   let dragging = false;
-
-  function nearFirstPress(event) {
-    return (
-      Math.hypot(
-        event.clientX - firstPress.clientX,
-        event.clientY - firstPress.clientY,
-      ) <= 5
-    );
-  }
 
   function paint(x, y, rect) {
     pointer.set(
@@ -31,41 +22,16 @@ export function bindBrush(canvas, camera, getMesh, stamp) {
     if (hit) stamp(hit.point);
   }
 
-  canvas.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) {
-        firstPress = undefined;
-        return;
-      }
-      if (
-        !firstPress ||
-        event.button !== firstPress.button ||
-        event.pointerType !== firstPress.pointerType ||
-        event.timeStamp - firstPress.timeStamp > 500 ||
-        !nearFirstPress(event)
-      ) {
-        firstPress = event;
-        return;
-      }
-      firstPress = undefined;
-      event.stopImmediatePropagation();
-      canvas.setPointerCapture(event.pointerId);
-      activePointer = event.pointerId;
-      paintButton = event.buttons;
-      dragging = false;
-      previous.set(event.clientX, event.clientY);
-    },
-    true,
-  );
+  bindEditPress(canvas, (event) => {
+    event.stopImmediatePropagation();
+    canvas.setPointerCapture(event.pointerId);
+    activePointer = event.pointerId;
+    paintButton = event.buttons;
+    dragging = false;
+    previous.set(event.clientX, event.clientY);
+  });
 
   canvas.addEventListener("pointermove", (event) => {
-    if (
-      firstPress &&
-      event.buttons & firstPress.buttons &&
-      !nearFirstPress(event)
-    )
-      firstPress = undefined;
     if (event.pointerId !== activePointer || !(event.buttons & paintButton))
       return;
     const dx = event.clientX - previous.x;
@@ -84,9 +50,6 @@ export function bindBrush(canvas, camera, getMesh, stamp) {
     previous.set(event.clientX, event.clientY);
   });
 
-  canvas.addEventListener("pointercancel", () => {
-    firstPress = undefined;
-  });
   canvas.addEventListener("lostpointercapture", (event) => {
     if (event.pointerId === activePointer) activePointer = undefined;
   });

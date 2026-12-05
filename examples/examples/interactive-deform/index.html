@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interactive Deform · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../shared/exampleLayout.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">splat file</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Preparing decoder…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Rendering</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="backend">Renderer</label></div>
+          <div class="option-control">
+            <select class="select-input" id="backend" disabled>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+              <option value="webgl">WebGLRenderer</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Deformation</h3>
+          <p>Hold Ctrl and drag with either mouse button to stretch the model, or double-click and drag on the second press. Release to let it bounce back.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="strength">Deformation strength</label></div>
+          <div class="option-control">
+            <output class="range-value" for="strength">5</output>
+            <input class="range-input" id="strength" type="range" min="0" max="10" step="0.1" value="5" />
+          </div>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="radius">Drag radius</label></div>
+          <div class="option-control">
+            <output class="range-value" for="radius">50%</output>
+            <input class="range-input" id="radius" type="range" min="2" max="50" step="1" value="50" />
+          </div>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="bounce">Bounce strength</label></div>
+          <div class="option-control">
+            <output class="range-value" for="bounce">0.5</output>
+            <input class="range-input" id="bounce" type="range" min="0" max="1" step="0.1" value="0.5" />
+          </div>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="speed">Bounce speed</label></div>
+          <div class="option-control">
+            <output class="range-value" for="speed">0.5</output>
+            <input class="range-input" id="speed" type="range" min="0" max="1" step="0.01" value="0.5" />
+          </div>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./interactiveDeform.js"></script>
+  </body>
+</html>

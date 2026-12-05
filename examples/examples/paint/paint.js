@@ -13,7 +13,7 @@ import { createPaintLayer } from "./paintLayer.js";
 const shell = mountExampleShell({
   title: "Paint",
   viewportLabel: "Paint on the selected model",
-  info: "Double-click either mouse button and hold the second press while dragging to paint. Brush over the same spot to build up color.",
+  info: "Hold Ctrl and drag with either mouse button to paint, or double-click and drag on the second press. Brush over the same spot to build up color.",
 });
 const selectedModel = bindModelSelect(() => loadModel().catch(shell.showError));
 const layers = new Map();
