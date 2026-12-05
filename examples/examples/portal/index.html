@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portals · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../shared/scan.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+    <link rel="stylesheet" href="./portal.css" />
+  </head>
+  <body>
+    <div id="stick" aria-label="Movement joystick"><span></span></div>
+    <button type="button" id="jump">Jump</button>
+    <div id="loading-backdrop" class="loading-backdrop"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header"><div class="loading-copy">
+        <span>Loading</span><strong id="loading-name">Hotel Old Mill</strong>
+      </div></div>
+      <div id="loading-progress" class="progress-track is-indeterminate" role="progressbar" aria-label="Model loading progress">
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Preparing scene…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-controls"></template>
+    <template id="example-camera-help">
+      <section aria-labelledby="camera-controls-title">
+        <h2 id="camera-controls-title">Walk</h2>
+        <dl class="mouse-help">
+          <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
+          <div><dt>Run</dt><dd><kbd>Shift</kbd></dd></div>
+          <div><dt>Jump</dt><dd><kbd>Space</kbd></dd></div>
+          <div><dt>Look around</dt><dd>Click and move mouse</dd></div>
+          <div><dt>Release mouse</dt><dd><kbd>Esc</kbd></dd></div>
+        </dl>
+        <dl class="touch-help">
+          <div><dt>Move</dt><dd>Left stick</dd></div>
+          <div><dt>Run</dt><dd>Drag past the ring</dd></div>
+          <div><dt>Look around</dt><dd>Drag on scene</dd></div>
+          <div><dt>Jump</dt><dd>Tap Jump</dd></div>
+        </dl>
+      </section>
+    </template>
+    <script type="module" src="./portal.js"></script>
+  </body>
+</html>

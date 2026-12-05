@@ -29,7 +29,14 @@ export async function createRenderer(
   scene,
   camera,
   onDirty,
-  { alpha, requiredLimits, beforeDraw, onResize, maxPixelRatio = 2 } = {},
+  {
+    alpha,
+    requiredLimits,
+    beforeDraw,
+    onResize,
+    maxPixelRatio = 2,
+    cameraControls = true,
+  } = {},
 ) {
   const options = {
     alpha,
@@ -61,11 +68,13 @@ export async function createRenderer(
   try {
     splats = new GaussianSplatRenderer({ renderer, onDirty });
 
-    controls = new CameraController(renderer, scene, camera, {
-      worldUp: camera.up,
-      damping: 0.1,
-    });
-    overlay.add(controls.indicator);
+    if (cameraControls) {
+      controls = new CameraController(renderer, scene, camera, {
+        worldUp: camera.up,
+        damping: 0.1,
+      });
+      overlay.add(controls.indicator);
+    }
     frameGate = createFrameGate(renderer, onDirty);
   } catch (error) {
     controls?.dispose();
@@ -107,7 +116,7 @@ export async function createRenderer(
       if (renderer.domElement.parentNode !== viewport) {
         viewport.append(renderer.domElement);
       }
-      controls.addEventListener("update", onDirty);
+      controls?.addEventListener("update", onDirty);
       scene.add(splats);
       if (toolbar) attachInspector(toolbar);
       viewportSize.mount(viewport);
@@ -139,7 +148,7 @@ export async function createRenderer(
       beforeDraw?.();
       if (postProcess) postProcess.render();
       else renderer.render(scene, camera);
-      if (controls.indicator.visible) {
+      if (controls?.indicator.visible) {
         const autoClear = renderer.autoClear;
         renderer.autoClear = false;
         try {
@@ -168,8 +177,8 @@ export async function createRenderer(
       renderer.setAnimationLoop(null);
       viewportSize.dispose();
       frameGate.dispose();
-      controls.removeEventListener("update", onDirty);
-      controls.dispose();
+      controls?.removeEventListener("update", onDirty);
+      controls?.dispose();
       performanceDenoiser?.dispose();
       splats.dispose();
       return renderer.dispose();

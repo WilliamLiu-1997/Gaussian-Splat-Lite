@@ -1,5 +1,5 @@
 import { RadStreamScheduler } from "gaussian-splat-lite";
-import { LoadingManager, PerspectiveCamera, Scene } from "three";
+import { PerspectiveCamera, Scene } from "three";
 import {
   createRenderer,
   getStorageLimits,
@@ -11,6 +11,7 @@ import { bindBackendSelect } from "../backendSelect.js";
 import { mountExampleShell } from "../exampleShell.js";
 import { bindPerformanceMode } from "../performanceMode.js";
 import { showScanCredits } from "../scanCredits.js";
+import { blobManager } from "./blobManager.js";
 import { createStreamControls } from "./streamControls.js";
 
 const originalSplats = 106_447_647;
@@ -51,15 +52,6 @@ export function mountJasStream(title, Scheduler, path) {
     active.setPerformanceMode(enabled),
   );
 
-  // A redirected manifest resolves relative assets against the private Blob origin.
-  const manager = new LoadingManager();
-  manager.setURLModifier((value) => {
-    const url = new URL(value, document.baseURI);
-    return url.hostname.endsWith(".private.blob.vercel-storage.com")
-      ? `/api/blob${url.pathname}`
-      : url.href;
-  });
-
   function requestFrame() {
     active?.requestFrame();
   }
@@ -97,7 +89,7 @@ export function mountJasStream(title, Scheduler, path) {
     try {
       const id = next.addSource({
         url: new URL(`/api/blob/${path}`, document.baseURI).href,
-        manager,
+        manager: blobManager,
       });
       await next.getSource(id).initialized;
       await next.firstRenderable;

@@ -1,10 +1,12 @@
 import { createCameraModeSelector } from "../../shared/cameraMode.js";
 
-export function createExampleCameraModeSelector(parent) {
+export function createExampleCameraModeSelector(parent, cameraModes = true) {
   const row = document.createElement("div");
   row.className = "example-corner-controls";
   parent.append(row);
-  const bindCameraMode = createCameraModeSelector(row);
+  const bindCameraMode = cameraModes
+    ? createCameraModeSelector(row)
+    : undefined;
   const directory = new URL(".", location.href).pathname.split("/").at(-2);
   row.insertAdjacentHTML(
     "beforeend",

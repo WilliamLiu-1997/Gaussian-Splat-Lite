@@ -5,6 +5,8 @@ const minute = 60_000;
 const stores = {
   GS_TILES_READ_WRITE_TOKEN: ["JastrebiaGora/"],
   GS_DATA_READ_WRITE_TOKEN: [
+    "Hotel-Old-Mill-SOG/",
+    "Trogir-SOG/",
     "JastrebiaGora-SOG/",
     "JastrebiaGora-LCC2/",
     "JastrebiaGora-RAD.rad",

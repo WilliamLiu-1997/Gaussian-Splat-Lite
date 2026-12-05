@@ -1,0 +1,69 @@
+#stick,
+#jump {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  #stick {
+    position: fixed;
+    bottom: max(4rem, env(safe-area-inset-bottom));
+    left: max(1.2rem, env(safe-area-inset-left));
+    display: grid;
+    width: 5.5rem;
+    height: 5.5rem;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 45%);
+    border-radius: 50%;
+    background: rgb(12 18 29 / 45%);
+    touch-action: none;
+    user-select: none;
+  }
+
+  #stick.running {
+    border-color: rgb(255 255 255 / 90%);
+    background: rgb(12 18 29 / 65%);
+  }
+
+  #jump {
+    position: fixed;
+    right: max(1.2rem, env(safe-area-inset-right));
+    bottom: max(4.65rem, env(safe-area-inset-bottom));
+    display: grid;
+    width: 4.2rem;
+    height: 4.2rem;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 45%);
+    border-radius: 50%;
+    background: rgb(12 18 29 / 45%);
+    color: white;
+    font: inherit;
+    touch-action: none;
+    user-select: none;
+  }
+
+  #jump:active {
+    background: rgb(12 18 29 / 70%);
+  }
+
+  #stick span {
+    width: 40%;
+    height: 40%;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 65%);
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .statusbar {
+    padding: 0 var(--camera-mode-clearance);
+  }
+
+  #stick {
+    bottom: max(6rem, env(safe-area-inset-bottom));
+  }
+
+  #jump {
+    bottom: max(6.65rem, env(safe-area-inset-bottom));
+  }
+}

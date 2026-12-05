@@ -99,7 +99,14 @@ const markup = `
  * <template id="example-controls">; `summary` is an optional line under the
  * panel title.
  */
-export function mountExampleShell({ title, viewportLabel, info, summary }) {
+export function mountExampleShell({
+  title,
+  viewportLabel,
+  info,
+  summary,
+  cameraModes = true,
+  onRetry = () => location.reload(),
+}) {
   const groups = document.querySelector("#example-controls");
   document.body.insertAdjacentHTML("afterbegin", markup);
   const find = (selector) => document.querySelector(selector);
@@ -107,6 +114,13 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
   const viewport = find("#viewport");
   viewport.setAttribute("aria-label", viewportLabel);
   const help = createCameraHelp(find(".statusbar"), { title, info });
+  const cameraHelp = document.querySelector("#example-camera-help");
+  if (cameraHelp) {
+    help.panel
+      .querySelector("section[aria-labelledby=camera-controls-title]")
+      .replaceWith(cameraHelp.content);
+    cameraHelp.remove();
+  }
   if (summary) {
     const line = document.createElement("p");
     line.textContent = summary;
@@ -121,11 +135,14 @@ export function mountExampleShell({ title, viewportLabel, info, summary }) {
   const retry = find("#retry");
   const controlsPanel = find("#controls-panel");
   bindControlsPopover(controlsPanel, help.panel);
-  retry.addEventListener("click", () => location.reload());
+  retry.addEventListener("click", onRetry);
 
   return {
     viewport,
-    bindCameraMode: createExampleCameraModeSelector(find(".example-header")),
+    bindCameraMode: createExampleCameraModeSelector(
+      find(".example-header"),
+      cameraModes,
+    ),
     toolbar: find(".toolbar-actions"),
     controlsReset: find("#controls-reset"),
     resetViewButton: find("#reset-view"),

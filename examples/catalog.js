@@ -45,6 +45,12 @@ export const examples = [
     ).href,
   },
   {
+    id: "portal",
+    title: "Portals",
+    thumbnail: new URL("./examples/portal/thumbnail.webp", import.meta.url)
+      .href,
+  },
+  {
     id: "mirror",
     title: "Mirror",
     thumbnail: new URL("./examples/mirror/thumbnail.webp", import.meta.url)
