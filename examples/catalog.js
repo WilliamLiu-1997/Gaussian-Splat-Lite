@@ -37,18 +37,18 @@ export const examples = [
     ).href,
   },
   {
+    id: "portal",
+    title: "Portals",
+    thumbnail: new URL("./examples/portal/thumbnail.webp", import.meta.url)
+      .href,
+  },
+  {
     id: "glass-refraction",
     title: "Glass Refraction",
     thumbnail: new URL(
       "./examples/glass-refraction/thumbnail.webp",
       import.meta.url,
     ).href,
-  },
-  {
-    id: "portal",
-    title: "Portals",
-    thumbnail: new URL("./examples/portal/thumbnail.webp", import.meta.url)
-      .href,
   },
   {
     id: "mirror",
