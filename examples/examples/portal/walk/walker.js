@@ -1,4 +1,4 @@
-import { Vector2, Vector3 } from "three";
+import { MathUtils, Vector2, Vector3 } from "three";
 import { Capsule } from "three/addons/math/Capsule.js";
 import { createHead } from "./head.js";
 
@@ -7,11 +7,24 @@ const bodyWidthScale = 0.5;
 const baseWalkSpeed = 2.5;
 const backwardScale = 0.65;
 const sidewaysScale = 0.85;
-// A jump pressed this soon after walking off an edge still crouches, but only kicks at air.
+// A jump pressed this soon after walking off an edge still bends the knees, but only kicks at air.
 const coyoteTime = 0.1;
 const jumpBufferTime = 0.15;
 // Duration of the knee bend before take-off.
-const crouchTime = 0.1;
+const windupTime = 0.1;
+const gravity = 18;
+const jumpHeight = 0.65;
+// Holding Ctrl crouches: the eyes and the top of the body drop, walking slows and a jump from the
+// crouch goes higher.
+const crouchDrop = 0.55;
+const crouchWalkScale = 0.5;
+const crouchJumpHeight = 1;
+// Leg springs while crouching or standing up, and while straightening in the push-off.
+const crouchStiffness = 12;
+const pushStiffness = 30;
+// Standing up needs free space above the head across this share of the body's width, narrower
+// than the body so a wall it leans on does not hold it down.
+const headroomWidth = 0.7;
 const kneeStiffness = 18;
 const kneeGive = 0.6;
 const stepSmoothing = 14;
@@ -32,6 +45,9 @@ export function walkerBody(eyeHeight) {
  * and ceilings; samples below it hold the feet on the ground, so curbs and stairs are climbed
  * without a bump and the camera eases over the height change. The camera rides on a head
  * (head.js) that turns towards `input.look`.
+ *
+ * Holding `input.crouching` crouches, lowering the capsule top so the walker fits under low
+ * ceilings; it stands up only where there is room, and crouches again on landing a jump.
  *
  * `events` hears the body, all optional: `step(speed, foot)` on each heel strike, `jump()`
  * at take-off and `land(impact)` on touching down; speeds in m/s.
@@ -70,9 +86,13 @@ export function createWalker(
   let grounded = true;
   let airTime = 0;
   let jumpBuffer = 0;
-  // Seconds into the crouch before a jump, or -1 when not crouching.
-  let crouch = -1;
-  // From the crouch to the landing the knees belong to the jump, which the head does not nod to.
+  // Seconds into the knee bend before a jump, or -1 when not jumping.
+  let windup = -1;
+  // How far the walker crouches, 0 standing to 1 fully down.
+  let crouch = 0;
+  let crouchSpeed = 0;
+  let crouchHeld = false;
+  // From the knee bend to the landing the knees belong to the jump, which the head does not nod to.
   let leaping = false;
   let stepOffset = 0;
   let knee = 0;
@@ -92,7 +112,8 @@ export function createWalker(
     velocity.set(0, 0, 0);
     grounded = true;
     airTime = jumpBuffer = stepOffset = knee = kneeSpeed = 0;
-    crouch = -1;
+    crouch = crouchSpeed = 0;
+    windup = -1;
     leaping = false;
     head.reset();
     head.update(0, feet, 0, true, 0, 0);
@@ -119,7 +140,10 @@ export function createWalker(
   function readWish() {
     input.readMove(axis);
     const forward = -axis.y;
-    const speed = (input.running ? 5 : baseWalkSpeed) * body.metre;
+    const speed =
+      (input.running ? 5 : baseWalkSpeed) *
+      MathUtils.lerp(1, crouchWalkScale, MathUtils.clamp(crouch, 0, 1)) *
+      body.metre;
     const ahead = forward * speed * (forward > 0 ? 1 : backwardScale);
     const side = axis.x * speed * sidewaysScale;
     const sin = Math.sin(input.look.yaw);
@@ -150,10 +174,25 @@ export function createWalker(
     velocity.z += (wish.z / wishSpeed) * gain;
   }
 
+  function heightAt(level) {
+    return body.bodyHeight - crouchDrop * level * body.metre;
+  }
+
+  function hasHeadroom(level) {
+    return collision.hasClearance(
+      feet.x,
+      feet.z,
+      feet.y + heightAt(crouch),
+      feet.y + heightAt(level),
+      body.radius * headroomWidth,
+    );
+  }
+
   function collide() {
+    const top = heightAt(crouch) - body.radius;
     for (let i = 0; i < 3; i++) {
       capsule.start.set(feet.x, feet.y + body.stepHeight + body.radius, feet.z);
-      capsule.end.set(feet.x, feet.y + body.bodyHeight - body.radius, feet.z);
+      capsule.end.set(feet.x, feet.y + top, feet.z);
       const hit = collision.capsuleIntersect(capsule);
       if (!hit) return;
       normal.copy(hit.normal);
@@ -214,25 +253,25 @@ export function createWalker(
     accelerate(dt);
     if (
       jumpBuffer > 0 &&
-      crouch < 0 &&
+      windup < 0 &&
       airTime < coyoteTime &&
       velocity.y <= 0
     ) {
       jumpBuffer = 0;
       leaping = true;
-      crouch = 0;
+      windup = 0;
     }
-    if (crouch >= 0) {
-      crouch = Math.min(crouch + dt, crouchTime);
-      if (crouch === crouchTime) {
-        crouch = -1;
+    if (windup >= 0) {
+      windup = Math.min(windup + dt, windupTime);
+      if (windup === windupTime) {
+        windup = -1;
         // Off the edge by now, the feet have nothing to push from.
         if (grounded) takeOff();
       }
     }
     if (!grounded)
       velocity.y = Math.max(
-        velocity.y - 18 * body.metre * dt,
+        velocity.y - gravity * body.metre * dt,
         -20 * body.metre,
       );
     const still = grounded && velocity.lengthSq() === 0;
@@ -246,12 +285,23 @@ export function createWalker(
     if (feet.y < collision.minY - body.bodyHeight) return reset();
 
     stepOffset *= Math.exp(-stepSmoothing * dt);
-    if (crouch >= 0) {
+    // The legs straighten for the flight of a jump; otherwise the walker crouches while it is held.
+    const flying = leaping && !grounded;
+    const stiffness = flying ? pushStiffness : crouchStiffness;
+    crouchSpeed +=
+      (stiffness * stiffness * ((crouchHeld && !flying ? 1 : 0) - crouch) -
+        2 * stiffness * crouchSpeed) *
+      dt;
+    const level = crouch + crouchSpeed * dt;
+    // Under something low the walker stays down until it moves out from beneath it.
+    if (level < crouch && !hasHeadroom(level)) crouchSpeed = 0;
+    else crouch = level;
+    if (windup >= 0) {
       // Ease down and arrive at rest, so the spring straightens the knees smoothly after take-off.
-      const x = crouch / crouchTime;
-      const crouchDepth = 0.08 * body.metre;
-      knee = -crouchDepth * x * x * (3 - 2 * x);
-      kneeSpeed = (-crouchDepth * 6 * x * (1 - x)) / crouchTime;
+      const x = windup / windupTime;
+      const windupDepth = 0.08 * body.metre;
+      knee = -windupDepth * x * x * (3 - 2 * x);
+      kneeSpeed = (-windupDepth * 6 * x * (1 - x)) / windupTime;
       return;
     }
     kneeSpeed -=
@@ -261,7 +311,12 @@ export function createWalker(
   }
 
   function takeOff() {
-    velocity.y = Math.sqrt(2 * 18 * 0.65) * body.metre;
+    const height = MathUtils.lerp(
+      jumpHeight,
+      crouchJumpHeight,
+      MathUtils.clamp(crouch, 0, 1),
+    );
+    velocity.y = Math.sqrt(2 * gravity * height) * body.metre;
     grounded = false;
     airTime = coyoteTime;
     leaping = true;
@@ -273,19 +328,22 @@ export function createWalker(
     // Keep collision steps well under the body radius even after a slow frame.
     const duration = Math.min(elapsed, 0.1);
     if (input.takeJump()) jumpBuffer = jumpBufferTime;
+    crouchHeld = input.crouching;
     readWish();
     const count = Math.ceil(duration * substepRate);
     for (let i = 0; i < count; i++) substep(duration / count);
     if (Math.abs(stepOffset) < 1e-5 * metre) stepOffset = 0;
     if (Math.abs(knee) < 1e-5 * metre && Math.abs(kneeSpeed) < 1e-4 * metre)
       knee = kneeSpeed = 0;
+    if (Math.abs(crouch) < 1e-4 && Math.abs(crouchSpeed) < 1e-3)
+      crouch = crouchSpeed = 0;
     const speed = Math.hypot(velocity.x, velocity.z) / metre;
     head.update(
       duration,
       feet,
       speed,
       grounded,
-      stepOffset + (leaping ? knee : 0),
+      stepOffset + (leaping ? knee : 0) - crouchDrop * crouch * metre,
       leaping ? 0 : knee,
     );
   }

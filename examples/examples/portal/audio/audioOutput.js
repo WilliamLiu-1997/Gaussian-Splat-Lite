@@ -77,7 +77,7 @@ export function createAudioOutput() {
   return {
     context,
     noise: createNoise(context, 2),
-    near: createBus(0.08, 0.5),
+    near: createBus(0.08, 0.25),
     placed: createBus(0.2),
     magic: createBus(0.5),
     /** Scheduling is skipped while suspended, or the sounds would pile up for the resume. */

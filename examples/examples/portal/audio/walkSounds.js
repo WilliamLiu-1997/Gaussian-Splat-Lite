@@ -69,10 +69,9 @@ export function createWalkSounds(out) {
     },
     land(impact) {
       if (!out.running || impact < 0.8) return;
-      const time = out.context.currentTime;
       const level = 0.1 + 0.45 * Math.min(1.3, (impact - 0.5) / 4);
-      footfall(time, level, -0.15, 0.8, 0.6);
-      footfall(time + 0.025 * vary(0.3), level * 0.8, 0.15, 0.82, 0.6);
+      // Both feet strike together: one heavier thump, since two even 20 ms apart sound twice.
+      footfall(out.context.currentTime, 1.5 * level, 0, 0.8, 0.6);
     },
   };
 }

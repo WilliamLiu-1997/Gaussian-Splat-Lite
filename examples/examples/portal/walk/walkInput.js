@@ -11,6 +11,8 @@ const heldKeys = new Set([
   "ArrowRight",
   "ShiftLeft",
   "ShiftRight",
+  "ControlLeft",
+  "ControlRight",
 ]);
 // Dragging the thumb this far past its travel, roughly beyond the ring, runs.
 const stickRunReach = 1.5;
@@ -149,6 +151,10 @@ export function bindWalkInput(canvas, stick, jumpButton, requestFrame) {
     },
     get running() {
       return stickRun || pressed("ShiftLeft", "ShiftRight") === 1;
+    },
+    /** True while Ctrl is held. */
+    get crouching() {
+      return pressed("ControlLeft", "ControlRight") === 1;
     },
     /** True once per press of Space or the jump button. */
     takeJump() {

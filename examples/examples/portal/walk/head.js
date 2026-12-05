@@ -183,7 +183,7 @@ export function createHead(
    * @param {Vector3} feet - world position of the feet
    * @param {number} speed - horizontal speed in m/s
    * @param {boolean} grounded - whether the feet are on the ground
-   * @param {number} lift - extra eye height in world units: easing over a step, crouching to jump
+   * @param {number} lift - extra eye height in world units: easing over a step, crouching
    * @param {number} knee - how far the knees have bent on landing, in world units (negative)
    */
   function update(dt, feet, speed, grounded, lift, knee) {

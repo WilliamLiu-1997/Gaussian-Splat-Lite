@@ -69,7 +69,7 @@ export function createBubbleSounds(out) {
     });
   }
 
-  function scatterBells(destination, time) {
+  function scatterBells(destination, time, spacing = 1) {
     let delay = 0.025 + 0.035 * Math.random();
     while (delay < 1) {
       const side = new StereoPannerNode(out.context, {
@@ -81,7 +81,7 @@ export function createBubbleSounds(out) {
         peak: (0.02 + 0.014 * Math.random()) * Math.exp(-2 * delay),
         decay: 0.55 + 0.4 * Math.random(),
       });
-      delay += 0.12 + 0.22 * Math.random() + 0.15 * delay;
+      delay += spacing * (0.12 + 0.22 * Math.random() + 0.15 * delay);
     }
   }
 
@@ -160,8 +160,8 @@ export function createBubbleSounds(out) {
       });
   }
 
-  function glitter(destination, time, age, dt) {
-    const rate = 45 * Math.exp(-age / 0.3);
+  function glitter(destination, time, age, dt, initialRate = 45) {
+    const rate = initialRate * Math.exp(-age / 0.3);
     for (let i = poisson(rate * dt); i > 0; i--) {
       const frequency = root * pick(sparkleRatios);
       tone(out, destination, time + Math.random() * dt, {
@@ -235,12 +235,12 @@ export function createBubbleSounds(out) {
       }
       if (now >= voice.nextParticle) {
         voice.glitterStart = now;
-        voice.nextParticle = now + 0.75 + 0.5 * Math.random();
+        voice.nextParticle = now + 1.15 + 0.6 * Math.random();
         const level = 0.85 * Math.sqrt(Math.min(radius, 1));
         voice.particles.gain.setValueAtTime(level, now);
-        scatterBells(voice.particles, now);
+        scatterBells(voice.particles, now, 1.18);
       }
-      glitter(voice.particles, now, now - voice.glitterStart, dt);
+      glitter(voice.particles, now, now - voice.glitterStart, dt, 36);
     }
   }
 
