@@ -132,7 +132,7 @@ function createPortalPlacement({ collision: grid, walkable, scan }) {
         : randFloat(min[2], max[2]);
       if (
         sameMap &&
-        Math.hypot(x - entry.floor.x, z - entry.floor.z) < 8 * metre
+        Math.hypot(x - entry.floor.x, z - entry.floor.z) < 16 * metre
       )
         continue;
       const y = grid.randomFloor(x, z, bodyHeight);

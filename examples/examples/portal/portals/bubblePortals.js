@@ -1,10 +1,4 @@
-import {
-  ColorManagement,
-  HalfFloatType,
-  RenderTarget,
-  Vector2,
-  Vector3,
-} from "three";
+import { Vector2, Vector3 } from "three";
 import { createBubbleAssets } from "../bubble/bubbleAssets.js";
 import { createBubbleFilm } from "../bubble/bubbleFilm.js";
 import { createBubbleMotion } from "../bubble/bubbleMotion.js";
@@ -12,18 +6,11 @@ import { scaleSide } from "../bubble/bubbleSqueeze.js";
 import { cross } from "./crossing.js";
 import { preparePortalModifiers } from "./portalModifiers.js";
 import { findOpenings } from "./portalPlacement.js";
+import { createTarget } from "./portalPreview.js";
 import { createPortalView } from "./portalView.js";
 
 const interval = 10;
 const burstDuration = 1.1;
-
-function createTarget() {
-  return new RenderTarget(1, 1, {
-    type: HalfFloatType,
-    depthBuffer: false,
-    colorSpace: ColorManagement.workingColorSpace,
-  });
-}
 
 function createEnd(map, opening, phase, pool, target) {
   const film = createBubbleFilm(
