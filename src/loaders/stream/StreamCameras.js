@@ -1,37 +1,29 @@
 import * as THREE from "three";
 const size = new THREE.Vector2();
 const identity = new THREE.Matrix4();
-/**
- * Bring a registered camera's world matrices up to date and report whether it
- * can select detail. WebXR uses the eye matrices supplied by Three, preserving
- * their rig transforms. Wait until the eyes have a projection and viewport.
- */
-function prepareStreamCamera(camera) {
-  if (camera.isArrayCamera) {
-    return (
-      camera.cameras.length > 0 &&
-      camera.cameras.every(
-        (eye) =>
-          (eye.viewport?.z ?? 0) > 0 &&
-          (eye.viewport?.w ?? 0) > 0 &&
-          !eye.projectionMatrix.equals(identity) &&
-          !(eye.matrixWorld.equals(identity) && !eye.matrix.equals(identity)),
-      )
-    );
-  }
-  camera.updateWorldMatrix(true, false);
-  return true;
-}
-/** Capture actual eye poses; the ArrayCamera rig can be unset on its first frame. */
+
+/** Capture ready XR eyes independently; mono emulation gives one eye a zero-width viewport. */
 export function streamViews(cameras) {
   const views = [];
   for (const camera of cameras) {
-    if (!prepareStreamCamera(camera)) continue;
-    if (camera.isArrayCamera) views.push(...camera.cameras);
-    else views.push(camera);
+    if (camera.isArrayCamera) {
+      for (const eye of camera.cameras) {
+        if (
+          (eye.viewport?.z ?? 0) > 0 &&
+          (eye.viewport?.w ?? 0) > 0 &&
+          !eye.projectionMatrix.equals(identity) &&
+          !(eye.matrixWorld.equals(identity) && !eye.matrix.equals(identity))
+        )
+          views.push(eye);
+      }
+    } else {
+      camera.updateWorldMatrix(true, false);
+      views.push(camera);
+    }
   }
   return views;
 }
+
 /** Cameras that select a streamed model's detail, with their resolutions. */
 export class StreamCameras {
   constructor() {
