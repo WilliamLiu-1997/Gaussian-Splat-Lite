@@ -12,7 +12,7 @@ import { bindDrag, deformModifier } from "./dragDeform.js";
 const shell = mountExampleShell({
   title: "Interactive Deform",
   viewportLabel: "Selected model with elastic drag deformation",
-  info: "Hold Ctrl and drag with either mouse button to stretch the model, or double-click and drag on the second press. Release to let it spring back.",
+  info: "Drag with the middle mouse button to stretch the model. You can also Ctrl-drag or double-click and drag with the left or right button. Release to let it spring back.",
 });
 const selectedModel = bindModelSelect(() => loadModel().catch(shell.showError));
 const camera = new PerspectiveCamera(45);

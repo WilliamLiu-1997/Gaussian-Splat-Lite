@@ -13,17 +13,18 @@ export function bindEditPress(canvas, onPress, signal) {
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) {
+      if (!event.isPrimary || event.button < 0 || event.button > 2) {
         firstPress = undefined;
         return;
       }
+      if (event.button === 1) event.preventDefault();
       const doublePress =
         firstPress &&
         event.button === firstPress.button &&
         event.pointerType === firstPress.pointerType &&
         event.timeStamp - firstPress.timeStamp <= 500 &&
         nearFirstPress(event);
-      if (event.ctrlKey || doublePress) {
+      if (event.button === 1 || event.ctrlKey || doublePress) {
         firstPress = undefined;
         onPress(event);
       } else {
