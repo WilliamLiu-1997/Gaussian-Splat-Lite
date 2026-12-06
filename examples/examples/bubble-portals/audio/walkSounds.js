@@ -17,22 +17,22 @@ export function createWalkSounds(out) {
       frequency: 105 * weight * vary(0.08),
       to: 52 * weight,
       glide: 0.06,
-      peak: 0.55 * level,
+      peak: 0.46 * level,
       attack: 0.003,
       decay: 0.14 - 0.05 * run,
     });
     // Sole on stone: a short gritty scuff, brighter when running.
     noise(out, side, time, {
-      frequency: (1300 + 900 * run) * vary(0.2),
+      frequency: (1850 + 1050 * run) * vary(0.2),
       Q: 0.8,
-      peak: 0.32 * level,
+      peak: 0.4 * level,
       decay: 0.045 + 0.02 * run,
     });
     noise(out, side, time + 0.004, {
       filter: "highpass",
       frequency: 4200,
       Q: 0.7,
-      peak: 0.09 * level,
+      peak: 0.12 * level,
       decay: 0.025,
     });
     // Rolling onto the toes.

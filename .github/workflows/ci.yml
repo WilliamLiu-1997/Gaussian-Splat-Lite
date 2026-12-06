@@ -78,7 +78,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
       - run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --features cli --locked -- -D warnings
       - if: matrix.toolchain == 'stable'

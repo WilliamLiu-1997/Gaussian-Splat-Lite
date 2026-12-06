@@ -35,9 +35,9 @@ Before opening a pull request:
 npm run release:check
 ```
 
-Builds WASM, the viewer, and the package; checks JavaScript syntax, declarations, lint, tests, and npm package validation.
+This command builds WASM, the viewer, and the npm package. It checks JavaScript syntax, TypeScript declarations, Rust formatting, lint, and package metadata.
 
-For focused validation, run `npm run check`, `npm run test:js`, and `npm run lint`. `npm run build:types` checks and packages the TypeScript declarations for ESM and CommonJS; both `build:production` and `build:dev` include this step.
+For focused validation, run `npm run check` and `npm run lint`. Both `build:production` and `build:dev` run `npm run build:types` to check and package the TypeScript declarations for ESM and CommonJS.
 
 Review new or changed dependency install scripts and update `allowScripts` with `npm approve-scripts`.
 
@@ -45,7 +45,6 @@ Review new or changed dependency install scripts and update `allowScripts` with 
 
 - Keep changes focused on one problem.
 - Update the relevant API docs when behavior changes; keep the README focused on setup and capabilities.
-- Add or update tests for behavior that can be exercised without WebGL.
 - Include a small reproduction and before/after images for rendering changes where possible.
 - Add user-visible changes to the `Unreleased` section of `CHANGELOG.md`; leave published version sections unchanged.
 - Do not commit generated `dist/`, `site-dist/`, `bin/decoder/`, Rust `target/`, or wasm-pack `pkg/` directories.

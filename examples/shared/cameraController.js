@@ -1076,7 +1076,9 @@ class CameraController extends EventDispatcher {
     }
     _pointer
       .copy(this.#pointerLockMovement)
-      .multiplyScalar(-this.#getRotateScale() * POINTER_LOCK_SENSITIVITY_FACTOR);
+      .multiplyScalar(
+        -this.#getRotateScale() * POINTER_LOCK_SENSITIVITY_FACTOR,
+      );
     this.#pointerLockMovement.set(0, 0);
     this.#rotateInertia.add(_pointer);
     return true;

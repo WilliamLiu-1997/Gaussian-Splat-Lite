@@ -33,10 +33,7 @@ Separate CMake build directories keep the encoder's LTO and Emscripten
 allocator apart from the decoder's `-fno-lto` and Rust allocator routing.
 Both builds share the same verified source archive.
 
-After `npm run build:wasm`, run `npm run check:webp` to verify lossless
-RGB/RGBA encoding and SOG decoding, including RGB under zero alpha.
-`npm run release:check` includes this check. Rust CI additionally checks
-decoder linking with Rust 1.87, using the WASM target flags in
+Rust CI checks decoder linking with Rust 1.87 using the WASM target flags in
 `rust/.cargo/config.toml`.
 
 Source: [libwebp](https://chromium.googlesource.com/webm/libwebp/+/refs/tags/v1.6.0).

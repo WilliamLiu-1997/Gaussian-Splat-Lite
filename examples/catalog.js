@@ -37,10 +37,12 @@ export const examples = [
     ).href,
   },
   {
-    id: "portal",
+    id: "bubble-portals",
     title: "Bubble Portals",
-    thumbnail: new URL("./examples/portal/thumbnail.webp", import.meta.url)
-      .href,
+    thumbnail: new URL(
+      "./examples/bubble-portals/thumbnail.webp",
+      import.meta.url,
+    ).href,
   },
   {
     id: "glass-refraction",

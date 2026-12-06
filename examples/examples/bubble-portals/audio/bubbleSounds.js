@@ -6,6 +6,30 @@ const openingRatios = [2, 3, 4, 6, 8];
 const sparkleRatios = [4, 4.5, 5, 6, 6.75, 8, 9, 10, 12, 13.5, 16, 18, 20];
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
+function createPopBuffer(context) {
+  const rate = context.sampleRate;
+  const attack = 0.024;
+  const buffer = context.createBuffer(1, Math.ceil(rate * 0.09), rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    // A narrow pressure pulse followed by a broader rebound as the film retracts.
+    const front = (t - attack) / 0.0045;
+    const back = (t - attack - 0.006) / 0.006;
+    const pulse =
+      0.16 * Math.exp(-front * front) - 0.07 * Math.exp(-back * back);
+    const phase = 2 * Math.PI * t;
+    const ring = Math.sin(1250 * phase);
+    const snap = Math.sin(3800 * phase) + 0.55 * Math.sin(5700 * phase);
+    const envelope =
+      t < attack
+        ? 0.5 - 0.5 * Math.cos((Math.PI * t) / attack)
+        : Math.exp(-(((t - attack) / 0.015) ** 2));
+    data[i] = pulse + envelope * (0.045 * ring + 0.082 * snap);
+  }
+  return buffer;
+}
+
 function createVoice(out, pair, time) {
   const { context } = out;
   const mix = new GainNode(context);
@@ -57,6 +81,7 @@ function createVoice(out, pair, time) {
  */
 export function createBubbleSounds(out) {
   const voices = new Map();
+  const popBuffer = createPopBuffer(out.context);
 
   function bloop(voice, time, frequency, peak) {
     tone(out, voice.mix, time, {
@@ -115,30 +140,10 @@ export function createBubbleSounds(out) {
   }
 
   function pop(destination, time) {
-    // The film snaps: a sharp click with a little ring in it.
-    noise(out, destination, time, {
-      filter: "highpass",
-      frequency: 1400,
-      Q: 0.7,
-      peak: 0.55,
-      attack: 0.0008,
-      decay: 0.035,
-    });
-    noise(out, destination, time, {
-      frequency: 2600,
-      Q: 4,
-      peak: 0.25,
-      attack: 0.001,
-      decay: 0.07,
-    });
-    tone(out, destination, time, {
-      frequency: 1700,
-      to: 650,
-      glide: 0.06,
-      peak: 0.16,
-      attack: 0.001,
-      decay: 0.08,
-    });
+    const burst = new AudioBufferSourceNode(out.context, { buffer: popBuffer });
+    burst.connect(destination);
+    burst.start(time);
+
     // Droplets scatter, most of them early.
     const drops = 10 + Math.floor(7 * Math.random());
     for (let i = 0; i < drops; i++) {

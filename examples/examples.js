@@ -61,8 +61,9 @@ for (const { id, title, thumbnail } of examples) {
 }
 
 function showExample() {
-  const example =
-    examples.find(({ id }) => id === location.hash.slice(1)) ?? examples[0];
+  const requestedId =
+    location.hash === "#portal" ? "bubble-portals" : location.hash.slice(1);
+  const example = examples.find(({ id }) => id === requestedId) ?? examples[0];
   const hash = `#${example.id}`;
   if (location.hash !== hash) {
     history.replaceState(null, "", hash);
