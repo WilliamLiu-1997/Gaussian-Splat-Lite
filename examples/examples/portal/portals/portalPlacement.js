@@ -6,7 +6,7 @@ const { randFloat } = MathUtils;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
 // Fit circular horizontal sections to the nearest occupied voxel at each height.
-function availableWidth(grid, floor, radius, bottom, corners) {
+function* availableWidth(grid, floor, radius, bottom, corners) {
   const { solid, cellSize: size } = grid;
   const [ox, oy, oz] = grid.gridBounds.min;
   const reach = 1.35 * radius;
@@ -27,31 +27,45 @@ function availableWidth(grid, floor, radius, bottom, corners) {
     sections.push((reach * reach * (1 - capSq)) / (1 - corners * capSq));
   }
   let width = 1;
-  for (let iz = z0; iz <= z1; iz++) {
-    const dz = Math.max(
-      0,
-      Math.abs(oz + (iz + 0.5) * size - floor.z) - size / 2,
-    );
-    for (let ix = x0; ix <= x1; ix++) {
-      const dx = Math.max(
+  let visited = 0;
+  const centerX = Math.floor((floor.x - ox) / size);
+  const centerZ = Math.floor((floor.z - oz) / size);
+  for (const block of grid.occupiedBlocks(x0, x1, y0, y1, z0, z1)) {
+    if (++visited % 64 === 0) yield;
+    // In a solid block the nearest column limits every horizontal section.
+    if (block.full) {
+      block.x0 = block.x1 = MathUtils.clamp(centerX, block.x0, block.x1);
+      block.z0 = block.z1 = MathUtils.clamp(centerZ, block.z0, block.z1);
+    }
+    for (let iz = block.z0; iz <= block.z1; iz++) {
+      const dz = Math.max(
         0,
-        Math.abs(ox + (ix + 0.5) * size - floor.x) - size / 2,
+        Math.abs(oz + (iz + 0.5) * size - floor.z) - size / 2,
       );
-      const distanceSq = dx * dx + dz * dz;
-      if (distanceSq >= (reach * width) ** 2) continue;
-      for (let iy = y0; iy <= y1; iy++) {
-        const sectionSq = sections[iy - y0];
-        if (distanceSq >= width * width * sectionSq || !solid(ix, iy, iz))
-          continue;
-        width = Math.sqrt(distanceSq / sectionSq);
-        if (width === 0) return 0;
+      for (let ix = block.x0; ix <= block.x1; ix++) {
+        const dx = Math.max(
+          0,
+          Math.abs(ox + (ix + 0.5) * size - floor.x) - size / 2,
+        );
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq >= (reach * width) ** 2) continue;
+        for (let iy = block.y0; iy <= block.y1; iy++) {
+          const sectionSq = sections[iy - y0];
+          if (
+            distanceSq >= width * width * sectionSq ||
+            (!block.full && !solid(ix, iy, iz))
+          )
+            continue;
+          width = Math.sqrt(distanceSq / sectionSq);
+          if (width === 0) return 0;
+        }
       }
     }
   }
   return width;
 }
 
-function opening(
+function* opening(
   { collision: grid, walkable, body },
   floor,
   size,
@@ -65,11 +79,17 @@ function opening(
   const landingReach = size * 1.13 + radius;
   let width = 1;
   if (fitWidth) {
-    width = availableWidth(grid, floor, size, bottom, 0);
+    width = yield* availableWidth(grid, floor, size, bottom, 0);
     const minWidth = radius / size;
     if (width < 1 && width >= minWidth) {
       // The narrowest passable profile bounds every candidate's filled corners.
-      width = availableWidth(grid, floor, size, bottom, cornerFill(minWidth));
+      width = yield* availableWidth(
+        grid,
+        floor,
+        size,
+        bottom,
+        cornerFill(minWidth),
+      );
     }
     if (
       width * size < radius ||
@@ -79,7 +99,13 @@ function opening(
       return;
   } else if (
     !grid.hasClearance(floor.x, floor.z, bottom, top, reach) ||
-    !grid.supportsDisk(floor.x, floor.y, floor.z, landingReach, stepHeight)
+    !(yield* grid.supportsDisk(
+      floor.x,
+      floor.y,
+      floor.z,
+      landingReach,
+      stepHeight,
+    ))
   )
     return;
 
@@ -112,7 +138,7 @@ function* nearby(map, feet, yaw, fitWidth) {
     const floor = walkable.walk(origin, angle, distance);
     if (!floor) continue;
     const size = bodyHeight * (narrow && !fitWidth ? 0.66 : 0.78);
-    const end = opening(map, floor, size, angle, fitWidth);
+    const end = yield* opening(map, floor, size, angle, fitWidth);
     if (!end) continue;
     if (end.squeeze === 1) return end;
     if (!best || end.squeeze > best.squeeze) best = end;
@@ -128,7 +154,7 @@ function* destination(map, angle, size) {
     if (done) return;
     if (!floor) continue;
     // Try round exits first, then accept an opening that fits the passage.
-    const end = opening(map, floor, size, angle, i >= 24);
+    const end = yield* opening(map, floor, size, angle, i >= 24);
     if (end) return end;
   }
 }

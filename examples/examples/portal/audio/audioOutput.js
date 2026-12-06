@@ -37,6 +37,8 @@ function createNoise(context, seconds) {
  * `magic` (with a long tail, for the crossing).
  */
 export function createAudioOutput() {
+  // Use media volume for effects on iOS, including when the ringer is muted.
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
   const context = new AudioContext({ latencyHint: "interactive" });
   const master = context.createGain();
   const limiter = new DynamicsCompressorNode(context, {

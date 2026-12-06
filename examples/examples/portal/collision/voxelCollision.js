@@ -89,6 +89,53 @@ function createVoxelCollision(metadata, buffer) {
     );
   }
 
+  // Clip occupied octree blocks to the requested box. Mixed leaves are 4³.
+  function* occupiedBlocks(minX, maxX, minY, maxY, minZ, maxZ) {
+    const x0 = Math.max(0, minX);
+    const x1 = Math.min(nx - 1, maxX);
+    const y0 = Math.max(0, minY);
+    const y1 = Math.min(ny - 1, maxY);
+    const z0 = Math.max(0, minZ);
+    const z1 = Math.min(nz - 1, maxZ);
+    if (x0 > x1 || y0 > y1 || z0 > z1) return;
+
+    function* visit(node, x, y, z, side) {
+      if (node === fullNode || side === 4 || !(node >>> 24)) {
+        yield {
+          x0: Math.max(x, x0),
+          x1: Math.min(x + side - 1, x1),
+          y0: Math.max(y, y0),
+          y1: Math.min(y + side - 1, y1),
+          z0: Math.max(z, z0),
+          z1: Math.min(z + side - 1, z1),
+          full: node === fullNode,
+        };
+        return;
+      }
+      const half = side / 2;
+      const mask = node >>> 24;
+      let index = node & 0xffffff;
+      for (let i = 0; i < 8; i++) {
+        if (!(mask & (1 << i))) continue;
+        const child = words[index++];
+        const cx = x + (i & 1 ? half : 0);
+        const cy = y + (i & 2 ? half : 0);
+        const cz = z + (i & 4 ? half : 0);
+        if (
+          cx <= x1 &&
+          cx + half > x0 &&
+          cy <= y1 &&
+          cy + half > y0 &&
+          cz <= z1 &&
+          cz + half > z0
+        )
+          yield* visit(child, cx, cy, cz, half);
+      }
+    }
+
+    yield* visit(words[0], 0, 0, 0, 2 ** (treeDepth + 2));
+  }
+
   function groundHeight(x, top, z, bottom) {
     const ix = Math.floor((x - ox) / size);
     const iz = Math.floor((z - oz) / size);
@@ -138,20 +185,30 @@ function createVoxelCollision(metadata, buffer) {
     const y0 = Math.max(0, Math.floor((bottom - oy) / size));
     const y1 = Math.min(ny - 1, Math.floor((top - oy) / size));
     for (let iz = z0; iz <= z1; iz++)
-      for (let ix = x0; ix <= x1; ix++)
+      for (let ix = x0; ix <= x1; ix++) {
+        // Empty blocks covering the column also clear their shared extent along X.
+        let clearTo = x1;
         for (let iy = y0; iy <= y1; iy++) {
           if (solid(ix, iy, iz)) return false;
-          if (blockNode === emptyNode) iy = ((blockY + 1) << blockShift) - 1;
+          if (blockNode === emptyNode) {
+            iy = ((blockY + 1) << blockShift) - 1;
+            clearTo = Math.min(clearTo, ((blockX + 1) << blockShift) - 1);
+          } else {
+            clearTo = ix;
+          }
         }
+        ix = clearTo;
+      }
     return true;
   }
 
-  function supportsDisk(x, y, z, reach, step) {
+  function* supportsDisk(x, y, z, reach, step) {
     const x0 = Math.floor((x - reach - ox) / size);
     const x1 = Math.floor((x + reach - ox) / size);
     const z0 = Math.floor((z - reach - oz) / size);
     const z1 = Math.floor((z + reach - oz) / size);
     for (let iz = z0; iz <= z1; iz++) {
+      yield;
       const cz = oz + (iz + 0.5) * size;
       for (let ix = x0; ix <= x1; ix++) {
         const cx = ox + (ix + 0.5) * size;
@@ -168,6 +225,7 @@ function createVoxelCollision(metadata, buffer) {
     gridBounds,
     cellSize: size,
     solid,
+    occupiedBlocks,
     groundHeight,
     hasClearance,
     supportsDisk,
