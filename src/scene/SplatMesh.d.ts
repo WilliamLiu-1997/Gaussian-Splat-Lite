@@ -12,7 +12,7 @@ import type {
   SplatParameterValue,
   SplatParameters,
 } from "../rendering/SplatParameters.js";
-import type { SplatEdit, SplatEdits } from "./SplatEdit.js";
+import type { SplatEdit, SplatEditTexture } from "./SplatEdit.js";
 import type { SplatEditBlind } from "./SplatEditBlind.js";
 export type SplatMeshOptions = {
   url?: string;
@@ -70,7 +70,8 @@ export declare class SplatMesh extends THREE.Object3D {
   editable: boolean;
   raycastable: boolean;
   minRaycastOpacity: number;
-  sdfEdits: SplatEdits | null;
+  /** @internal Encoded edits for the renderer. */
+  editTexture: SplatEditTexture | null;
   onFrame?: SplatMeshOptions["onFrame"];
   version: number;
   sortVersion: number;

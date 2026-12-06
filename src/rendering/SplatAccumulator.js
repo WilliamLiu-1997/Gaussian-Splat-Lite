@@ -7,7 +7,7 @@ import {
   emptySplatTexture2,
   getTextureSize,
 } from "../data/textureLayout.js";
-import { SplatEdit, SplatEdits } from "../scene/SplatEdit.js";
+import { SplatEdit, SplatEditTexture } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
 import { SplatMesh } from "../scene/SplatMesh.js";
 import { threeRevision } from "../utils/three.js";
@@ -182,17 +182,17 @@ export class SplatAccumulator {
       mesh.recolor.b,
       THREE.MathUtils.clamp(mesh.opacity, 0, 1),
     );
-    const edits = mesh.sdfEdits;
+    const editTexture = mesh.editTexture;
     const blind =
-      (edits?.hasBlind && source.getBlindTexture()) || emptySplatTexture;
+      (editTexture?.hasBlind && source.getBlindTexture()) || emptySplatTexture;
     uniforms.blindTexture.value = blind;
     uniforms.blindStride.value = source.maxSplats;
     const blindBits = 11 + Math.ceil(Math.log2(blind.image.height));
     uniforms.blindLayerBits.value = blindBits;
     uniforms.blindLayerMask.value = 2 ** blindBits - 1;
-    uniforms.numEdits.value = edits?.numEdits ?? 0;
-    uniforms.sdfTexture.value = edits?.sdfTexture ?? SplatEdits.emptyTexture;
-    uniforms.editTexture.value = edits?.editTexture ?? SplatEdits.emptyTexture;
+    uniforms.numEdits.value = editTexture?.numEdits ?? 0;
+    uniforms.editTexture.value =
+      editTexture?.texture ?? SplatEditTexture.emptyTexture;
   }
   generate({ mesh, base, count, renderer }) {
     if (usesNativeWebGPU(renderer)) {

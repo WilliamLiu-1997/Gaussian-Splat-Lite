@@ -40,7 +40,7 @@ export declare const BLIND_HAS_LOWER: number;
 export declare const BLIND_HAS_UPPER: number;
 /** @internal */
 export declare const BLIND_EMPTY_RANGE: number;
-/** @internal Encode one SplatEdits record; the returned array is reused. */
+/** @internal Encode one SplatEditTexture record; the returned array is reused. */
 export declare function encodeBlindSelection(
   selection: SplatEditBlindField,
   fields: SplatBlindField[][],

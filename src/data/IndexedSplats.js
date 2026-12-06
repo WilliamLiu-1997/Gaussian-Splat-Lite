@@ -513,11 +513,8 @@ export class IndexedSplats extends Splats {
       this.sourceTextures[6] ?? Splats.emptyTexture;
     uniforms.shBlock5Texture.value =
       this.sourceTextures[7] ?? Splats.emptyTexture;
-    uniforms.shLabelsTexture.value = this.indexedSh
-      ? this.sourceTextures[2]
-      : Splats.emptyTexture;
     uniforms.shPaletteStride.value = 0;
-    this.palette?.bind(uniforms);
+    this.palette?.bind(uniforms, this.sourceTextures[2]);
     uniforms.sourceLayerBits.value = Math.log2(this.layerSize);
     uniforms.sourceLayerMask.value = this.layerSize - 1;
     uniforms.sourceBlockBits.value = this.blockBits;

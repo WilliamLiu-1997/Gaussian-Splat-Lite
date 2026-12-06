@@ -28,6 +28,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **Breaking:** `SplatMesh.initialized` rejects with `AbortError` when the mesh is disposed, also while it is loading. It resolved before.
 - **Breaking:** The `stochasticSort` option has been removed. Stochastic rendering always draws Splats from front to back; remove the option if you set it.
 - **Breaking:** A loaded model works with one kind of renderer: native WebGPU, or WebGL2, which includes `WebGLRenderer` and the WebGL2 fallback of `WebGPURenderer`. To show it with the other kind, load it again.
+- **Breaking:** Removed the `SplatMesh.sdfEdits` property and the `SplatEdits` and `SplatEditGroup` exports. Add edits with `SplatEdit` and `SplatEditBlind` as before.
 - **Breaking:** Splat indices now follow the order in the file. `getSplat(index)`, the `forEachSplat()` and `forEachCenter()` callbacks, and raycast `hit.index` all use that index; they used the order after loading before. A RAD model with levels of detail keeps the indices of the whole file, so its indices can have gaps.
 - **Breaking:** In streamed scenes, a hit keeps the same index when the detail changes. `getSplat(index)` returns `undefined` once that Splat is no longer shown, where it could return a different Splat before.
 - **Breaking:** `getSplat(index)` returns `undefined` for an index it cannot read, where it threw before. Its TypeScript return type now includes `undefined`.

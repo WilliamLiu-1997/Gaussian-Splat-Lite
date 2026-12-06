@@ -24,7 +24,6 @@ uniform usampler2DArray sourceIndices;
 uniform int numSh;
 uniform uint shPaletteStride;
 uniform uvec4 shPaletteLayout;
-uniform usampler2DArray shLabelsTexture;
 uniform usampler2DArray shBlock0Texture;
 uniform usampler2DArray shBlock1Texture;
 uniform usampler2DArray shBlock2Texture;
@@ -45,7 +44,6 @@ uniform uint blindLayerBits;
 uniform uint blindLayerMask;
 
 uniform int numEdits;
-uniform usampler2D sdfTexture;
 uniform usampler2D editTexture;
 
 layout(location = 0) out uvec4 target;
@@ -60,6 +58,8 @@ const float SDF_DISTANCE_LIMIT = 1e20;
 
 // Edit group flags; see SplatEdit.js.
 const uint EDIT_BLIND = 0x200u;
+// Texels 0-5 of each editTexture row hold a selection, texel 6 an edit; see SplatEdit.js.
+const int EDIT_TEXEL = 6;
 
 // Blind selection record flags; see SplatEditBlindField.js.
 const uint BLIND_ACTIVE = 0x200u;
@@ -257,25 +257,25 @@ vec4 sdfRgbaMask(uint flags) {
 }
 
 bool sampleBlindSelection(int index, uint sourceIndex, out float distance, out uint flags) {
-    uvec4 data0 = texelFetch(sdfTexture, ivec2(0, index), 0);
+    uvec4 data0 = texelFetch(editTexture, ivec2(0, index), 0);
     flags = data0.w;
     if ((flags & BLIND_ACTIVE) == 0u) return false;
-    uvec4 bounds = texelFetch(sdfTexture, ivec2(2, index), 0);
+    uvec4 bounds = texelFetch(editTexture, ivec2(2, index), 0);
     if (!sampleBlindDistance(sourceIndex, data0.xyz, flags, bounds, distance)) return false;
     if ((flags & 0x100u) != 0u) distance = -distance;
     return true;
 }
 
 bool sampleSdfDistance(int index, vec3 position, out float distance, out uint flags) {
-    uvec4 data0 = texelFetch(sdfTexture, ivec2(0, index), 0);
+    uvec4 data0 = texelFetch(editTexture, ivec2(0, index), 0);
     flags = data0.w;
     uint type = flags & 0xffu;
-    uvec4 data5 = texelFetch(sdfTexture, ivec2(5, index), 0);
+    uvec4 data5 = texelFetch(editTexture, ivec2(5, index), 0);
     float distanceScale = uintBitsToFloat(data5.w);
     if (distanceScale == 0.0) return false;
-    vec4 sizes = uintBitsToFloat(texelFetch(sdfTexture, ivec2(3, index), 0));
-    uvec4 data1 = texelFetch(sdfTexture, ivec2(1, index), 0);
-    uvec4 data2 = texelFetch(sdfTexture, ivec2(2, index), 0);
+    vec4 sizes = uintBitsToFloat(texelFetch(editTexture, ivec2(3, index), 0));
+    uvec4 data1 = texelFetch(editTexture, ivec2(1, index), 0);
+    uvec4 data2 = texelFetch(editTexture, ivec2(2, index), 0);
     mat3 basis = mat3(uintBitsToFloat(data1.xyz), uintBitsToFloat(data2.xyz), uintBitsToFloat(data5.xyz));
     vec3 center = uintBitsToFloat(data0.xyz);
     distance = sdfDistance(type, basis * position + center, sizes) * distanceScale;
@@ -307,7 +307,7 @@ float evaluateBlind(
         if (!sampleBlindSelection(fieldFirst, sourceIndex, distance, flags)) return 0.0;
         float amount = sdfEditAmount(invert ? -distance : distance, invSoftEdge);
         if (amount > 0.0) {
-            resultRgba = uintBitsToFloat(texelFetch(sdfTexture, ivec2(4, fieldFirst), 0));
+            resultRgba = uintBitsToFloat(texelFetch(editTexture, ivec2(4, fieldFirst), 0));
             resultRgbaMask = sdfRgbaMask(flags);
         }
         return amount;
@@ -323,7 +323,7 @@ float evaluateBlind(
         distance = min(distance, valueDistance);
         float weight = invert ? 1.0 : sdfEditAmount(valueDistance, invSoftEdge);
         if (weight > 0.0) {
-            resultRgba += weight * uintBitsToFloat(texelFetch(sdfTexture, ivec2(4, index), 0));
+            resultRgba += weight * uintBitsToFloat(texelFetch(editTexture, ivec2(4, index), 0));
             resultRgbaMask += weight * sdfRgbaMask(flags);
             weightSum += weight;
         }
@@ -352,7 +352,7 @@ float evaluateSdfs(
         if (!sampleSdfDistance(sdfFirst, position, distance, flags)) return 0.0;
         float amount = sdfEditAmount(invert ? -distance : distance, invSoftEdge);
         if (amount > 0.0) {
-            resultRgba = uintBitsToFloat(texelFetch(sdfTexture, ivec2(4, sdfFirst), 0));
+            resultRgba = uintBitsToFloat(texelFetch(editTexture, ivec2(4, sdfFirst), 0));
             resultRgbaMask = sdfRgbaMask(flags);
         }
         return amount;
@@ -370,7 +370,7 @@ float evaluateSdfs(
             // Parent inversion uses the edge of the combined region below.
             float weight = invert ? 1.0 : sdfEditAmount(valueDistance, invSoftEdge);
             if (weight > 0.0) {
-                resultRgba += weight * uintBitsToFloat(texelFetch(sdfTexture, ivec2(4, index), 0));
+                resultRgba += weight * uintBitsToFloat(texelFetch(editTexture, ivec2(4, index), 0));
                 resultRgbaMask += weight * sdfRgbaMask(flags);
                 weightSum += weight;
             }
@@ -387,7 +387,7 @@ float evaluateSdfs(
             float rescale = dominant ? relativeWeight : 1.0;
             float weight = dominant ? 1.0 : relativeWeight;
             if (weight != 0.0) {
-                vec4 value = uintBitsToFloat(texelFetch(sdfTexture, ivec2(4, index), 0));
+                vec4 value = uintBitsToFloat(texelFetch(editTexture, ivec2(4, index), 0));
                 vec4 valueMask = sdfRgbaMask(flags);
                 maxExponent = dominant ? exponent : maxExponent;
                 weightSum = weightSum * rescale + weight;
@@ -410,7 +410,7 @@ bool applySdfEdits(
 ) {
     bool semanticOpacityDecoded = false;
     for (int editIndex = 0; editIndex < numEdits; ++editIndex) {
-        uvec4 edit = texelFetch(editTexture, ivec2(0, editIndex), 0);
+        uvec4 edit = texelFetch(editTexture, ivec2(EDIT_TEXEL, editIndex), 0);
         uint blendMode = edit.x & 0xffu;
         bool invert = (edit.x & 0x100u) != 0u;
         int selectionFirst = int(edit.y & 0xffffu);
@@ -515,7 +515,8 @@ void produceSplat(int index) {
         if (objectReflected) sourceViewDirection.x = -sourceViewDirection.x;
         ivec3 shCoord = coord;
         if (shPaletteStride > 0u) {
-            uint label = texelFetch(shLabelsTexture, coord, 0).r;
+            // Palette models bind labels to block 1, which they do not use.
+            uint label = texelFetch(shBlock1Texture, coord, 0).r;
             shCoord = ivec3(
                 (label & shPaletteLayout.x) << 2u,
                 ((label & shPaletteLayout.z) >> shPaletteLayout.y) * shPaletteStride,

@@ -412,9 +412,8 @@ export class Splats {
     uniforms.shBlock3Texture.value = sh.shBlock3 ?? Splats.emptyTexture;
     uniforms.shBlock4Texture.value = sh.shBlock4 ?? Splats.emptyTexture;
     uniforms.shBlock5Texture.value = sh.shBlock5 ?? Splats.emptyTexture;
-    uniforms.shLabelsTexture.value = sh.shLabels ?? Splats.emptyTexture;
     uniforms.shPaletteStride.value = 0;
-    this.palette?.bind(uniforms);
+    this.palette?.bind(uniforms, sh.shLabels);
     this.needsUpdate = false;
   }
   getSplatTextures() {

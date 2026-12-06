@@ -16,7 +16,6 @@ export {
   SplatEditRgbaBlendMode,
   SplatEditSdf,
   SplatEditSdfType,
-  SplatEdits,
 } from "./scene/SplatEdit.js";
 export { SplatMesh } from "./scene/SplatMesh.js";
 export { fromHalf, toHalf } from "./utils/index.js";

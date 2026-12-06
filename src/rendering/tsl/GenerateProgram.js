@@ -1,5 +1,5 @@
 import { SPLAT_TEX_WIDTH, SPLAT_TEX_WIDTH_BITS } from "../../data/defines.js";
-import { EDIT_BLIND } from "../../scene/SplatEdit.js";
+import { EDIT_BLIND, EDIT_TEXEL } from "../../scene/SplatEdit.js";
 import { BLIND_ACTIVE } from "../../scene/SplatEditBlindField.js";
 import { nodeModifiers } from "../SplatModifier.js";
 import { createBlindSelection } from "./BlindSelection.js";
@@ -305,7 +305,6 @@ export function createGenerateProgram({
   const numSh = bindUniform("numSh", "int");
   const shPaletteStride = bindUniform("shPaletteStride", "uint");
   const shPaletteLayout = bindUniform("shPaletteLayout", "uvec4");
-  const shLabelsTexture = bindTexture("shLabelsTexture");
   const shBlock0Texture = bindTexture("shBlock0Texture");
   const shBlock1Texture = bindTexture("shBlock1Texture");
   const shBlock2Texture = bindTexture("shBlock2Texture");
@@ -319,17 +318,16 @@ export function createGenerateProgram({
   const objectReflected = bindUniform("objectReflected", "bool");
   const recolor = bindUniform("recolor", "vec4");
   const numEdits = bindUniform("numEdits", "int");
-  const sdfTexture = bindTexture("sdfTexture");
   const editTexture = bindTexture("editTexture");
-  const loadSdf = (column, index) =>
-    load2D(sdfTexture, N.ivec2(N.int(column), index));
+  const loadEdit = (column, index) =>
+    load2D(editTexture, N.ivec2(N.int(column), index));
   const sampleBlindField = (index, sourceIndex) => {
-    const data0 = loadSdf(0, index).toVar();
+    const data0 = loadEdit(0, index).toVar();
     const flags = data0.w;
     const distance = N.float(0).toVar();
     const active = flags.bitAnd(BLIND_ACTIVE).notEqual(N.uint(0)).toVar();
     N.If(active, () => {
-      const bounds = loadSdf(2, index).toVar();
+      const bounds = loadEdit(2, index).toVar();
       const selection = sampleBlind(sourceIndex, data0.xyz, flags, bounds);
       active.assign(selection.active);
       distance.assign(selection.distance);
@@ -340,17 +338,17 @@ export function createGenerateProgram({
     return { flags, distance, active };
   };
   const sampleSdf = (index, position) => {
-    const data0 = loadSdf(0, index).toVar();
+    const data0 = loadEdit(0, index).toVar();
     const flags = data0.w;
     const sdfType = flags.bitAnd(0xff).toVar();
-    const data5 = loadSdf(5, index).toVar();
+    const data5 = loadEdit(5, index).toVar();
     const distanceScale = N.uintBitsToFloat(data5.w).toVar();
     const active = distanceScale.notEqual(0).toVar();
     const distance = N.float(0).toVar();
     N.If(active, () => {
-      const data1 = loadSdf(1, index).toVar();
-      const data2 = loadSdf(2, index).toVar();
-      const sizes = N.uintBitsToFloat(loadSdf(3, index)).toVar();
+      const data1 = loadEdit(1, index).toVar();
+      const data2 = loadEdit(2, index).toVar();
+      const sizes = N.uintBitsToFloat(loadEdit(3, index)).toVar();
       const basis = N.mat3(
         N.uintBitsToFloat(data1.xyz),
         N.uintBitsToFloat(data2.xyz),
@@ -405,7 +403,7 @@ export function createGenerateProgram({
             ),
           );
           N.If(factor.greaterThan(0), () => {
-            rgba.assign(N.uintBitsToFloat(loadSdf(4, selectionFirst)));
+            rgba.assign(N.uintBitsToFloat(loadEdit(4, selectionFirst)));
             mask.assign(sdfRgbaMask(flags));
           });
         });
@@ -428,7 +426,7 @@ export function createGenerateProgram({
               ).toVar();
               N.If(weight.greaterThan(0), () => {
                 rgba.addAssign(
-                  weight.mul(N.uintBitsToFloat(loadSdf(4, index))),
+                  weight.mul(N.uintBitsToFloat(loadEdit(4, index))),
                 );
                 mask.addAssign(weight.mul(sdfRgbaMask(flags)));
                 weightSum.addAssign(weight);
@@ -460,7 +458,7 @@ export function createGenerateProgram({
                 const weight = N.select(dominant, 1, relativeWeight).toVar();
                 N.If(weight.notEqual(0), () => {
                   const rgbaValue = N.uintBitsToFloat(
-                    loadSdf(4, index),
+                    loadEdit(4, index),
                   ).toVar();
                   const valueMask = sdfRgbaMask(flags).toVar();
                   maxExponent.assign(N.select(dominant, exponent, maxExponent));
@@ -568,7 +566,8 @@ export function createGenerateProgram({
       });
       const shCoord = coord.toVar();
       N.If(shPaletteStride.greaterThan(0), () => {
-        const label = loadArray(shLabelsTexture, coord).x.toVar();
+        // Palette models bind labels to block 1, which they do not use.
+        const label = loadArray(shBlock1Texture, coord).x.toVar();
         shCoord.assign(
           N.ivec3(
             N.int(label.bitAnd(shPaletteLayout.x).shiftLeft(2)),
@@ -677,10 +676,7 @@ export function createGenerateProgram({
           N.Loop(
             { start: N.int(0), end: numEdits, type: "int", condition: "<" },
             ({ i: editIndex }) => {
-              const edit = load2D(
-                editTexture,
-                N.ivec2(N.int(0), editIndex),
-              ).toVar();
+              const edit = loadEdit(EDIT_TEXEL, editIndex).toVar();
               const blendMode = edit.x.bitAnd(0xff);
               const {
                 rgba: sdfRgba,

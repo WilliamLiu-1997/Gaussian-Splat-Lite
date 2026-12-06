@@ -9,7 +9,7 @@ import {
   emptySplatTexture,
   emptySplatTexture2,
 } from "../data/textureLayout.js";
-import { SplatEdits } from "../scene/SplatEdit.js";
+import { SplatEditTexture } from "../scene/SplatEdit.js";
 import { createBlueNoiseTexture } from "./blueNoise.js";
 export const ORDERING_TEXTURE_WIDTH = 4096;
 export const SPLATS_PER_ORDERING_ROW = ORDERING_TEXTURE_WIDTH * 4;
@@ -99,7 +99,6 @@ export function makeGenerateUniforms() {
     shPaletteStride: { value: 0 },
     // Entry column mask/bits and layer mask/bits; tiles are four texels wide.
     shPaletteLayout: { value: new THREE.Vector4() },
-    shLabelsTexture: { value: emptySplatTexture },
     shBlock0Texture: { value: emptySplatTexture },
     shBlock1Texture: { value: emptySplatTexture },
     shBlock2Texture: { value: emptySplatTexture },
@@ -117,7 +116,6 @@ export function makeGenerateUniforms() {
     blindLayerBits: { value: 11 },
     blindLayerMask: { value: 2047 },
     numEdits: { value: 0 },
-    sdfTexture: { value: SplatEdits.emptyTexture },
-    editTexture: { value: SplatEdits.emptyTexture },
+    editTexture: { value: SplatEditTexture.emptyTexture },
   };
 }

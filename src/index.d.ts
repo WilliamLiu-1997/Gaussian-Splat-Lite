@@ -71,8 +71,6 @@ export {
   SplatEditRgbaBlendMode,
   SplatEditSdf,
   SplatEditSdfType,
-  SplatEdits,
-  type SplatEditGroup,
   type SplatEditOptions,
   type SplatEditSdfColor,
   type SplatEditSdfOptions,

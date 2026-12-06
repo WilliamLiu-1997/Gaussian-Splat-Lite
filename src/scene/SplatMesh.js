@@ -12,7 +12,7 @@ import { SplatModifierStack } from "../rendering/SplatModifierStack.js";
 import { SplatParameters } from "../rendering/SplatParameters.js";
 import { abortable } from "../runtime/abort.js";
 import * as wasm from "../runtime/wasm.js";
-import { SplatEdit, SplatEditSdf, SplatEdits } from "./SplatEdit.js";
+import { SplatEdit, SplatEditSdf, SplatEditTexture } from "./SplatEdit.js";
 import { SplatEditBlind } from "./SplatEditBlind.js";
 import { SplatEditBlindField } from "./SplatEditBlindField.js";
 let raycastVisibleIndices = new Uint32Array(0);
@@ -91,7 +91,7 @@ export class SplatMesh extends THREE.Object3D {
     if (!Number.isInteger(this._maxSh) || this._maxSh < 0 || this._maxSh > 4)
       throw new Error("maxSh must be an integer between 0 and 4");
     this.edits = null;
-    this.sdfEdits = null;
+    this.editTexture = null;
     this.modifierParameters = new SplatParameters();
     this.shaderModifierStack = null;
     this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
@@ -186,8 +186,8 @@ export class SplatMesh extends THREE.Object3D {
     this.setShaderModifierStack(null);
     this.edits = null;
     super.dispose();
-    this.sdfEdits?.dispose();
-    this.sdfEdits = null;
+    this.editTexture?.dispose();
+    this.editTexture = null;
     this.splats?.dispose();
     this.splats = undefined;
     this.numSplats = 0;
@@ -251,25 +251,19 @@ export class SplatMesh extends THREE.Object3D {
       updated = true;
     }
     const groups = this.collectEditGroups(globalEdits);
-    if (shrinkResources && groups.length === 0 && this.sdfEdits) {
-      this.sdfEdits.dispose();
-      this.sdfEdits = null;
+    if (shrinkResources && groups.length === 0 && this.editTexture) {
+      this.editTexture.dispose();
+      this.editTexture = null;
       updated = true;
-    } else if (groups.length > 0 && !this.sdfEdits) {
-      this.sdfEdits = new SplatEdits({
-        maxEdits: groups.length,
-        maxSdfs: groups.reduce(
-          (total, group) => total + group.selections.length,
-          0,
-        ),
-      });
+    } else if (groups.length > 0 && !this.editTexture) {
+      this.editTexture = new SplatEditTexture();
       updated = true;
     }
     const sdfCoordinateOrigin = this.sdfCoordinateOrigin.setFromMatrixPosition(
       this.matrixWorld,
     );
     if (
-      this.sdfEdits?.update(
+      this.editTexture?.update(
         groups,
         sdfCoordinateOrigin,
         shrinkResources,

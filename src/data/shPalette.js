@@ -81,10 +81,12 @@ export class ShPalette {
     return this.data[offset];
   }
 
-  bind(uniforms) {
+  /** Palette models use no SH blocks, so the palette and labels take blocks 0 and 1. */
+  bind(uniforms, labels) {
     uniforms.shPaletteStride.value = this.stride;
     uniforms.shPaletteLayout.value.fromArray(this.layout);
     uniforms.shBlock0Texture.value = this.texture;
+    uniforms.shBlock1Texture.value = labels;
   }
 
   dispose() {
