@@ -4,7 +4,7 @@ import { createHead } from "./head.js";
 
 const baseEyeHeight = 1.6;
 const bodyWidthScale = 0.5;
-const baseWalkSpeed = 2.5;
+export const baseWalkSpeed = 2.5;
 const backwardScale = 0.65;
 const sidewaysScale = 0.85;
 // A jump pressed this soon after walking off an edge still bends the knees, but only kicks at air.
@@ -12,11 +12,11 @@ const coyoteTime = 0.1;
 const jumpBufferTime = 0.15;
 // Duration of the knee bend before take-off.
 const windupTime = 0.1;
-const gravity = 18;
-const jumpHeight = 0.65;
+export const gravity = 18;
+export const jumpHeight = 0.65;
 // Holding Ctrl crouches: the eyes and the top of the body drop, walking slows and a jump from the
 // crouch goes higher.
-const crouchDrop = 0.55;
+export const crouchDrop = 0.55;
 const crouchWalkScale = 0.5;
 const crouchJumpHeight = 1;
 // Leg springs while crouching or standing up, and while straightening in the push-off.
@@ -28,7 +28,7 @@ const headroomWidth = 0.7;
 const kneeStiffness = 18;
 const kneeGive = 0.6;
 const stepSmoothing = 14;
-const substepRate = 120;
+export const substepRate = 120;
 
 export function walkerBody(eyeHeight) {
   const metre = eyeHeight / baseEyeHeight;
@@ -52,16 +52,8 @@ export function walkerBody(eyeHeight) {
  * `events` hears the body, all optional: `step(speed, foot)` on each heel strike, `jump()`
  * at take-off and `land(impact)` on touching down; speeds in m/s.
  */
-export function createWalker(
-  camera,
-  initialCollision,
-  input,
-  initialSpawn,
-  events = {},
-) {
-  let collision = initialCollision;
-  let spawn = initialSpawn;
-  let body = walkerBody(spawn.eyeHeight);
+export function createWalker(camera, map, input, events = {}) {
+  let { collision, scan: spawn, body } = map;
   const footOffsets = [
     [0, 0],
     [0.7, 0],
@@ -122,9 +114,7 @@ export function createWalker(
   function travel({ to, landing, ground, eye }) {
     resting = false;
     const ratio = to.scan.eyeHeight / spawn.eyeHeight;
-    collision = to.collision;
-    spawn = to.scan;
-    body = walkerBody(spawn.eyeHeight);
+    ({ collision, scan: spawn, body } = to);
     capsule.radius = body.radius;
     velocity.multiplyScalar(ratio);
     knee *= ratio;

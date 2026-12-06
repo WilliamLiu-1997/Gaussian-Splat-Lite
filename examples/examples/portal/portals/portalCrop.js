@@ -1,5 +1,5 @@
 import { Box3, MathUtils, Vector2, Vector3 } from "three";
-import { scaleSide } from "../bubble/bubbleSqueeze.js";
+import { scaleHorizontal } from "../bubble/bubbleSqueeze.js";
 
 const planeNormal = new Vector3();
 
@@ -43,10 +43,9 @@ function projectBounds(box, sphere, camera) {
 // The contact hemisphere extends from the eye towards the center. Its film and
 // displaced rim stay on that side of the eye plane, even when the camera looks sideways.
 function clipCapBounds(box, end, camera) {
-  const normal = scaleSide(
+  const normal = scaleHorizontal(
     planeNormal.subVectors(end.center, camera.position),
-    end.squeeze,
-    1 / (end.squeeze.z * end.squeeze.z),
+    1 / (end.squeeze * end.squeeze),
   ).transformDirection(camera.matrixWorldInverse);
   const p = camera.projectionMatrix.elements;
   const a = normal.x / p[0];

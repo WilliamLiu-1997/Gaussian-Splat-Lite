@@ -7,7 +7,7 @@ import {
   Vector3,
   Vector4,
 } from "three";
-import { scaleSide } from "./bubbleSqueeze.js";
+import { scaleHorizontal } from "./bubbleSqueeze.js";
 import { placePunctures } from "./bubbleTear.js";
 import {
   contactLimit,
@@ -21,6 +21,7 @@ export function createBubbleFilm(target, phase, unit, pool, squeeze) {
   const { sphere, cap } = pool;
   const window = new Mesh(sphere, pool.filmMaterial(target));
   const film = window.userData;
+  film.squeezeWidth = squeeze;
   film.time = 0;
   film.wave = 1;
   film.closest = 0;
@@ -34,13 +35,8 @@ export function createBubbleFilm(target, phase, unit, pool, squeeze) {
   film.punctures = new Matrix3();
   film.capMatrix = new Matrix4();
   window.frustumCulled = false;
-  // Apply the lateral squeeze after the film and its close-up cap are shaped.
-  const filmShape = new Group();
-  const x = scaleSide(new Vector3(1, 0, 0), squeeze);
-  const z = scaleSide(new Vector3(0, 0, 1), squeeze);
-  filmShape.matrix.makeBasis(x, new Vector3(0, 1, 0), z);
-  filmShape.matrixAutoUpdate = false;
-  filmShape.add(window);
+  // Apply the same radial squeeze to the film and its close-up cap.
+  window.scale.set(squeeze, 1, squeeze);
   const splats = pool.rim();
   const twin = pool.rim();
   const dust = pool.dust();
@@ -53,7 +49,7 @@ export function createBubbleFilm(target, phase, unit, pool, squeeze) {
   const farShell = new Group();
   const localEye = new Vector3();
   const rimCircle = new Vector2();
-  group.add(filmShape, splats, contact, dust);
+  group.add(window, splats, contact, dust);
   farShell.add(twin, farContact, farDust);
   let shellRadius = 1;
   let punctured = false;
@@ -72,14 +68,14 @@ export function createBubbleFilm(target, phase, unit, pool, squeeze) {
       const clearance = Math.max(0, center.y - floorY - r);
       const groundContact = 1 - Math.min(1, clearance / (0.25 * r));
       localEye.subVectors(eye, center).divideScalar(r);
-      scaleSide(localEye, squeeze, 1 / squeeze.z);
+      scaleHorizontal(localEye, 1 / squeeze);
       const distance = localEye.length();
       const gap = Math.max(0, distance - 1);
       // Ease the silhouette through the eye plane when strafing across the surface.
       // An unmodified sphere sweeps across half the view in the last few centimetres.
       const t = Math.min(1, gap / 0.55);
       const shellScale = 1 + gap * (1 - t * t * (3 - 2 * t));
-      window.scale.setScalar(shellScale);
+      window.scale.set(squeeze * shellScale, shellScale, squeeze * shellScale);
       splats.scale.setScalar(shellScale);
       shellRadius = r * shellScale;
       // Keep the window beyond the camera's near plane.
@@ -121,7 +117,7 @@ export function createBubbleFilm(target, phase, unit, pool, squeeze) {
         0,
       );
       // Sparks trail the bubble while it darts about.
-      scaleSide(drift.copy(motion.velocity), squeeze).multiplyScalar(
+      scaleHorizontal(drift.copy(motion.velocity), squeeze).multiplyScalar(
         r / motion.radius / unit,
       );
       // Up close more of the sphere grazes the view; narrow the rim so it stays a line.

@@ -18,7 +18,7 @@ import { createWalker } from "./walk/walker.js";
 const shell = mountExampleShell({
   title: "Bubble Portals",
   viewportLabel: "First-person scene preview",
-  info: "Walk through a portal and back through the other side to return. A new pair opens nearby every ten seconds.",
+  info: "A portal to a different scene opens nearby every ten seconds. Walk back through it to return.",
   cameraModes: false,
   onRetry: () => (active ? loadScene() : location.reload()),
 });
@@ -55,13 +55,23 @@ const controls = createPortalControls(shell.controlsReset, {
   sound: (on) => audio.setEnabled(on),
 });
 
-function getMap(id, foreground) {
+function getMap(id, foreground = false) {
   if (maps.has(id)) return maps.get(id);
+  // Keep both ends of a portal alive through its burst animation.
+  const inUse = new Set([currentMap]);
+  for (const pair of portals.pairs)
+    for (const end of pair.ends) inUse.add(end.map);
+  for (const map of maps.values()) {
+    if (inUse.has(map)) continue;
+    maps.delete(map.id);
+    map.dispose();
+  }
+
   const map = openMap(
     id,
     foreground ? budget : Math.min(budget, previewBudget),
     active,
-    foreground,
+    foreground ? undefined : scene,
   );
   maps.set(id, map);
   budget ??= map.stream.splatBudget;
@@ -96,7 +106,8 @@ function showMap(map) {
 
 function showMapInfo(map) {
   const { scan, stream } = map;
-  credits.innerHTML = `<span><a href="${scan.source}" target="_blank" rel="noreferrer">${scan.name}</a> by <a href="https://superspl.at/user/${scan.author}" target="_blank" rel="noreferrer">${scan.author}</a></span> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>`;
+  const license = scan.license ?? "by";
+  credits.innerHTML = `<span><a href="${scan.source}" target="_blank" rel="noreferrer">${scan.name}</a> by <a href="https://superspl.at/user/${scan.author}" target="_blank" rel="noreferrer">${scan.author}</a></span> · <a href="https://creativecommons.org/licenses/${license}/4.0/" target="_blank" rel="noreferrer">CC ${license.toUpperCase()} 4.0</a>`;
   const stats = stream.stats;
   shell.showReady({ name: scan.name, size: 0 }, stats.visibleSplats);
   fileStats.textContent = formatStreamStats(stats);
@@ -104,13 +115,10 @@ function showMapInfo(map) {
   active.requestFrame();
 }
 
-function otherMap() {
-  return getMap(currentMap.id === "hotel" ? "trogir" : "hotel", false);
-}
-
 async function loadScene() {
   const map = getMap("hotel", true);
   showMap(map);
+  portals.prepareNext(map);
   fileMeta.hidden = true;
   shell.showLoading({ name: map.scan.name, size: 0 });
   camera.position.copy(map.scan.position);
@@ -121,7 +129,7 @@ async function loadScene() {
     shadersReady = true;
     await map.ready;
     if (disposed) return;
-    walker = createWalker(camera, map.collision, input, map.scan, walkSounds);
+    walker = createWalker(camera, map, input, walkSounds);
     showMapInfo(map);
   } catch (error) {
     if (!disposed) {
@@ -134,10 +142,8 @@ async function loadScene() {
 function enter(travel) {
   walker.travel(travel);
   bubbleSounds.cross();
-  if (travel.to !== currentMap) {
-    showMap(travel.to);
-    showMapInfo(travel.to);
-  }
+  showMap(travel.to);
+  showMapInfo(travel.to);
 }
 
 function drawFrame(time = performance.now()) {
@@ -167,7 +173,7 @@ async function start() {
   }
   active = state;
   active.mount(shell.viewport, shell.toolbar);
-  portals = createBubblePortals(active.renderer, camera);
+  portals = createBubblePortals(active.renderer, camera, getMap);
   input = bindWalkInput(
     active.renderer.domElement,
     document.querySelector("#stick"),
@@ -183,7 +189,6 @@ async function start() {
       const entered = portals.update(
         timer.getElapsed(),
         currentMap,
-        otherMap,
         walker.feet,
         input.look.yaw,
       );
@@ -193,7 +198,8 @@ async function start() {
     }
     camera.updateMatrixWorld();
     audio.follow(camera);
-    if (currentMap) syncLodCamera(currentMap.viewer, camera, currentMap.metre);
+    if (currentMap)
+      syncLodCamera(currentMap.viewer, camera, currentMap.body.metre);
     for (const map of maps.values()) map.stream.update();
     drawFrame(time);
   });

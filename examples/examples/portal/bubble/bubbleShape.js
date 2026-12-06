@@ -1,4 +1,5 @@
 import { cos, mix, sin, smoothstep, vec3 } from "three/tsl";
+import { maxCornerFill } from "./bubbleSqueeze.js";
 
 export const haloWidthRatio = 2.4;
 
@@ -9,7 +10,7 @@ export function rimWidth(direction, time) {
   return mix(0.52, 1.12, smoothstep(-0.65, 0.85, wide.add(detail.mul(0.4))));
 }
 
-export function meridianProfile(direction, time, strength) {
+function meridianProfile(direction, time, strength) {
   const a = vec3(2.8, 1.3, -1.9);
   const b = vec3(-2.3, 4.1, 2.4);
   const c = vec3(5.3, -2.6, 4.5);
@@ -48,17 +49,47 @@ export function meridianProfile(direction, time, strength) {
 // its section across the view widens each meridian like a fold. Seen from the eye the
 // outline scales by this width, and the eye still meets the film at one radius, so the
 // window, contact rim and sparks keep the whole shape right up to the surface.
-export function outlineWidth(direction, time, strength, shellShape) {
-  const { width, gradient } = meridianProfile(direction, time, strength);
-  const body = shellShape.mul(direction);
-  const stretch = direction.dot(body).inverseSqrt();
-  const outline = width.mul(stretch);
-  return {
-    width: outline,
-    gradient: gradient
-      .mul(stretch)
-      .sub(body.mul(outline.mul(stretch).mul(stretch))),
-  };
+export function outlineWidth(
+  direction,
+  axis,
+  time,
+  strength,
+  shellShape,
+  squeezeWidth,
+) {
+  // Broaden the shoulders horizontally at each original elevation. Sample the
+  // animated outline at that same elevation so its top and bottom stay in place.
+  const up = vec3(0, 1, 0).sub(axis.mul(axis.y));
+  const vertical = up.div(up.length().max(1e-6));
+  const y = direction.dot(vertical);
+  const yy = y.mul(y);
+  const corners = squeezeWidth.pow(4).oneMinus().mul(maxCornerFill);
+  const root = corners.mul(4).mul(yy).mul(yy.oneMinus()).oneMinus().sqrt();
+  const radius = root.add(1).reciprocal().mul(2).sqrt();
+  const elevation = y.mul(radius);
+  const lateral = corners.mul(elevation.mul(elevation)).oneMinus().sqrt();
+  const sample = mix(vertical.mul(y), direction, lateral).mul(radius);
+  const { width, gradient } = meridianProfile(sample, time, strength);
+  const body = shellShape.mul(sample);
+  const stretch = sample.dot(body).inverseSqrt();
+  const outline = width.mul(stretch).mul(radius);
+
+  // Angular derivative of the reparameterized outline for the grazing Splats.
+  const logSlope = corners
+    .mul(2)
+    .mul(y)
+    .mul(yy.mul(2).oneMinus())
+    .div(root.mul(root.add(1)));
+  const sampleSlope = gradient
+    .mul(stretch)
+    .sub(body.mul(width.mul(stretch.pow(3))))
+    .dot(axis.cross(sample));
+  const slope = sampleSlope
+    .mul(radius)
+    .mul(y.mul(logSlope).add(1))
+    .div(lateral)
+    .add(outline.mul(logSlope).mul(vertical.dot(axis.cross(direction))));
+  return { width: outline, slope };
 }
 
 export function bubbleShape(
@@ -68,6 +99,7 @@ export function bubbleShape(
   strength,
   shellPose,
   shellShape,
+  squeezeWidth,
 ) {
   const groundContact = shellPose.z;
   // Each meridian is an ellipse. Waves change its width around the
@@ -75,20 +107,19 @@ export function bubbleShape(
   const height = normal.dot(axis);
   const across = normal.sub(axis.mul(height));
   const direction = across.div(across.length().max(1e-6));
-  const { width, gradient } = outlineWidth(
+  const { width, slope } = outlineWidth(
     direction,
+    axis,
     time,
     strength,
     shellShape,
+    squeezeWidth,
   );
   const invWidthSq = width.mul(width).reciprocal();
   const invRadiusSq = height
     .mul(height)
     .add(across.dot(across).mul(invWidthSq));
-  const angularSlope = gradient.dot(axis.cross(direction));
-  const sideNormal = across.sub(
-    axis.cross(across).mul(angularSlope.div(width)),
-  );
+  const sideNormal = across.sub(axis.cross(across).mul(slope.div(width)));
   const freeNormal = axis.mul(height).add(sideNormal.mul(invWidthSq));
 
   const up = vec3(0, 1, 0);

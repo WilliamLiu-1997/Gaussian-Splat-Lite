@@ -98,35 +98,6 @@ function createVoxelCollision(metadata, buffer) {
     return Number.NEGATIVE_INFINITY;
   }
 
-  // Each floor beneath a tall enough air gap has the same chance, including covered storeys.
-  function randomFloor(x, z, height) {
-    const ix = Math.floor((x - ox) / size);
-    const iz = Math.floor((z - oz) / size);
-    // Require measured free space inside the scan above a landing.
-    if (ix < 0 || ix >= nx || iz < 0 || iz >= nz) return;
-    let air = 0;
-    let count = 0;
-    let floor;
-    for (let y = ny - 1; y >= 0; y--) {
-      if (!solid(ix, y, iz)) {
-        if (blockNode === emptyNode) {
-          const bottom = blockY << blockShift;
-          air += y - bottom;
-          y = bottom;
-        }
-        air++;
-        continue;
-      }
-      if (air * size >= height) {
-        count++;
-        if (Math.random() < 1 / count) floor = oy + (y + 1) * size;
-      }
-      air = 0;
-      if (blockNode === fullNode) y = blockY << blockShift;
-    }
-    return floor;
-  }
-
   const hit = { normal: new Vector3(), depth: 0 };
   function capsuleIntersect({ start, end, radius }) {
     const minX = Math.floor((start.x - radius - ox) / size);
@@ -198,7 +169,6 @@ function createVoxelCollision(metadata, buffer) {
     cellSize: size,
     solid,
     groundHeight,
-    randomFloor,
     hasClearance,
     supportsDisk,
     capsuleIntersect,

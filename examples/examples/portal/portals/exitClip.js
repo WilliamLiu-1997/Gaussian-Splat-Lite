@@ -2,7 +2,7 @@ import { SplatModifier } from "gaussian-splat-lite";
 import { Matrix4 } from "three";
 import { If, select } from "three/tsl";
 
-import { scaleSideNode } from "../bubble/bubbleSqueeze.js";
+import { scaleHorizontalNode } from "../bubble/bubbleSqueeze.js";
 
 // Only the scan is clipped. The portal's own Splats still sort on both sides.
 export const exitClip = new SplatModifier({
@@ -13,11 +13,10 @@ export const exitClip = new SplatModifier({
     // Columns hold the world center and squared radius, squeeze, and local eye.
     const sphere = exitClip.element(0);
     If(sphere.w.greaterThan(0), () => {
-      const squeeze = exitClip.element(1).xyz;
-      const offset = scaleSideNode(
+      const inverseWidth = exitClip.element(1).x.reciprocal();
+      const offset = scaleHorizontalNode(
         center.sub(sphere.xyz.sub(renderOrigin)),
-        squeeze,
-        squeeze.z.reciprocal(),
+        inverseWidth,
       );
       const distanceSq = offset.dot(offset);
       // Past the far intersection a sightline is outside the sphere and

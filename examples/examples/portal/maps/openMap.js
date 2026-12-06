@@ -16,7 +16,7 @@ export const previewBudget = 400_000;
  * `ready` resolves once the scan can be drawn and walked on (`collision`, `walkable`).
  * The scan is clipped by the portal exit while it is drawn as a preview.
  */
-export function openMap(id, splatBudget, active, foreground) {
+export function openMap(id, splatBudget, active, loadingScene) {
   const scan = scans[id];
   const body = walkerBody(scan.eyeHeight);
   const scene = new Scene();
@@ -56,7 +56,7 @@ export function openMap(id, splatBudget, active, foreground) {
   }
 
   // WebGL keeps the sorted destination ready as the preview becomes the main view.
-  const ownsSplats = !foreground && active.backend === "webgl-fallback";
+  const ownsSplats = loadingScene && active.backend === "webgl-fallback";
   const splats = ownsSplats
     ? new GaussianSplatRenderer({
         renderer: active.renderer,
@@ -66,7 +66,7 @@ export function openMap(id, splatBudget, active, foreground) {
   const map = {
     id,
     scan,
-    metre: body.metre,
+    body,
     scene,
     splats,
     openings: new Group(),
@@ -80,6 +80,12 @@ export function openMap(id, splatBudget, active, foreground) {
       ownsSplats && preparePortalModifiers(splats),
     ]).then(async ([collision]) => {
       controller.signal.throwIfAborted();
+      if (loadingScene) {
+        scene.removeFromParent();
+        anchor.layers.set(0);
+        stream.group.layers.set(0);
+        stream.update();
+      }
       if (ownsSplats) await splats.update({ scene, camera: anchor });
       controller.signal.throwIfAborted();
       map.collision = collision;
@@ -96,5 +102,12 @@ export function openMap(id, splatBudget, active, foreground) {
       stream.dispose();
     },
   };
+  if (loadingScene) {
+    // The active renderer must visit the stream to upload its SH palette before
+    // firstRenderable can resolve. Its camera doesn't draw this layer.
+    anchor.layers.set(1);
+    stream.group.layers.set(1);
+    loadingScene.add(scene);
+  }
   return map;
 }

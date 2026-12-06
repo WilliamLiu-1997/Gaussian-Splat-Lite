@@ -3,7 +3,7 @@ import { MathUtils, Matrix3, Quaternion, Vector3 } from "three";
 import { If, float, select, vec4 } from "three/tsl";
 
 import { haloWidthRatio, outlineWidth, rimWidth } from "./bubbleShape.js";
-import { scaleSideNode } from "./bubbleSqueeze.js";
+import { scaleHorizontalNode } from "./bubbleSqueeze.js";
 import { tearSweep } from "./bubbleTear.js";
 import { pearl, thinFilm } from "./filmColor.js";
 
@@ -22,7 +22,7 @@ export const contactWidth = new SplatModifier({
   uniforms: {
     ringCenter: { type: "worldPosition", value: new Vector3() },
     origin: { type: "worldPosition", value: new Vector3() },
-    squeeze: { type: "vec3", value: new Vector3(1, 0, 1) },
+    squeeze: { type: "float", value: 1 },
     ringAxis: { type: "vec3", value: new Vector3(0, 0, 1) },
     eye: { type: "worldPosition", value: new Vector3() },
     viewAxis: { type: "vec3", value: new Vector3(0, 0, -1) },
@@ -35,13 +35,20 @@ export const contactWidth = new SplatModifier({
     const outward = offset.normalize().toVar();
     // Follow the film's folds and stretch: seen from the eye the outline widens by the
     // same factor.
-    const fold = outlineWidth(outward, u.shapeTime, u.wave, u.shellShape).width;
+    const fold = outlineWidth(
+      outward,
+      u.ringAxis,
+      u.shapeTime,
+      u.wave,
+      u.shellShape,
+      u.squeeze,
+    ).width;
     center.assign(u.ringCenter.add(offset.mul(fold)));
-    If(u.squeeze.z.lessThan(1), () => {
+    If(u.squeeze.lessThan(1), () => {
       center.assign(
-        u.origin.add(scaleSideNode(center.sub(u.origin), u.squeeze)),
+        u.origin.add(scaleHorizontalNode(center.sub(u.origin), u.squeeze)),
       );
-      const tangent = scaleSideNode(u.ringAxis.cross(outward), u.squeeze);
+      const tangent = scaleHorizontalNode(u.ringAxis.cross(outward), u.squeeze);
       scale.x.mulAssign(tangent.length());
       const x = select(
         tangent.x.lessThan(0),

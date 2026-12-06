@@ -7,6 +7,8 @@ const stores = {
   GS_DATA_READ_WRITE_TOKEN: [
     "Hotel-Old-Mill-SOG/",
     "Trogir-SOG/",
+    "HIM-SOG/",
+    "Reception-room-SOG/",
     "JastrebiaGora-SOG/",
     "JastrebiaGora-LCC2/",
     "JastrebiaGora-RAD.rad",

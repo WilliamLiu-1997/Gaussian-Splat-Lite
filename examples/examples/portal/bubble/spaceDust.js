@@ -12,7 +12,7 @@ import {
   vec3,
 } from "three/tsl";
 import { bubbleShape } from "./bubbleShape.js";
-import { scaleSideNode } from "./bubbleSqueeze.js";
+import { scaleHorizontalNode } from "./bubbleSqueeze.js";
 import { bubbleTear } from "./bubbleTear.js";
 
 const particleScale = 0.7;
@@ -40,7 +40,7 @@ function burstDisplacement(radial, filmNormal, grain, seed, shed, range) {
 export const dustMotion = new SplatModifier({
   uniforms: {
     origin: { type: "worldPosition", value: new Vector3() },
-    squeeze: { type: "vec3", value: new Vector3(1, 0, 1) },
+    squeeze: { type: "float", value: 1 },
     eye: { type: "worldPosition", value: new Vector3() },
     rimEye: { type: "vec3", value: new Vector3() },
     rimRadius: { type: "float", value: 1 },
@@ -83,6 +83,7 @@ export const dustMotion = new SplatModifier({
         u.wave,
         u.shellPose,
         u.shellShape,
+        u.squeeze,
       );
       const filmPoint = normal.mul(shape.radius).toVar();
       const view = u.rimEye.sub(filmPoint).normalize();
@@ -135,7 +136,7 @@ export const dustMotion = new SplatModifier({
         );
 
         center.assign(
-          u.origin.add(scaleSideNode(local, u.squeeze).mul(radius)),
+          u.origin.add(scaleHorizontalNode(local, u.squeeze).mul(radius)),
         );
         // Each spark lags the bubble by its own fraction of a second, so a quick dart
         // leaves a short stream of sparks that catches up when it stops.
@@ -160,6 +161,7 @@ export const dustMotion = new SplatModifier({
             u.wave,
             u.shellPose,
             u.shellShape,
+            u.squeeze,
           );
           const rimPoint = mix(
             rimNormal.mul(rimSurface.radius),
@@ -183,7 +185,7 @@ export const dustMotion = new SplatModifier({
             shed,
             range,
           );
-          center.addAssign(scaleSideNode(offset, u.squeeze).mul(radius));
+          center.addAssign(scaleHorizontalNode(offset, u.squeeze).mul(radius));
           const lifetime = grain.mul(0.36).add(0.38);
           color.a.mulAssign(
             smoothstep(lifetime.mul(0.55), lifetime, shed).oneMinus(),
@@ -199,7 +201,7 @@ export const dustMotion = new SplatModifier({
           .mul(particleScale)
           .mul(trim)
           .mul(u.dustUnit);
-        const launchPixel = scaleSideNode(local.sub(u.rimEye), u.squeeze)
+        const launchPixel = scaleHorizontalNode(local.sub(u.rimEye), u.squeeze)
           .dot(u.rimPixelDepthAxis)
           .mul(radius);
         const pixel = center

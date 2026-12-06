@@ -1,14 +1,19 @@
 import { vec3 } from "three/tsl";
 
-// XY stores the sideways unit direction in the XZ plane. Z is the fraction of the original width.
-export function scaleSide(offset, squeeze, width = squeeze.z) {
-  const delta = (offset.x * squeeze.x + offset.z * squeeze.y) * (width - 1);
-  offset.x += squeeze.x * delta;
-  offset.z += squeeze.y * delta;
+// Leave curvature along the sides even at the narrowest opening.
+export const maxCornerFill = 0.8;
+
+export function cornerFill(width) {
+  return maxCornerFill * (1 - width ** 4);
+}
+
+// The two horizontal radii shrink together; the vertical radius is unchanged.
+export function scaleHorizontal(offset, width) {
+  offset.x *= width;
+  offset.z *= width;
   return offset;
 }
 
-export function scaleSideNode(offset, squeeze, width = squeeze.z) {
-  const side = vec3(squeeze.x, 0, squeeze.y);
-  return offset.add(side.mul(offset.dot(side).mul(width.sub(1))));
+export function scaleHorizontalNode(offset, width) {
+  return offset.mul(vec3(width, 1, width));
 }

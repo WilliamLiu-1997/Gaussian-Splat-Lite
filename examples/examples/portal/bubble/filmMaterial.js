@@ -28,6 +28,7 @@ import { pearl, thinFilm } from "./filmColor.js";
 
 export function createFilmMaterial(target) {
   const field = (name, type) => reference(`userData.${name}`, type);
+  const squeezeWidth = field("squeezeWidth", "float");
   const time = field("time", "float");
   const wave = field("wave", "float");
   const shellPose = field("shellPose", "vec4");
@@ -56,6 +57,7 @@ export function createFilmMaterial(target) {
     wave,
     shellPose,
     shellShape,
+    squeezeWidth,
   );
   const surface = positionGeometry.mul(shape.radius);
   // Pull the window forward along each eye ray, in front of all of this world's bubble
@@ -86,9 +88,11 @@ export function createFilmMaterial(target) {
   ).xyz;
   const capWidth = outlineWidth(
     capAcross.div(capAcross.length().max(1e-6)),
+    eye.normalize(),
     time,
     wave,
     shellShape,
+    squeezeWidth,
   ).width;
   const capPoint = capMatrix.mul(
     vec4(positionGeometry.xy.mul(capWidth), positionGeometry.z, 1),

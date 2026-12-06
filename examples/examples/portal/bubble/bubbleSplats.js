@@ -13,7 +13,7 @@ import {
   vec4,
 } from "three/tsl";
 import { bubbleShape, haloWidthRatio, rimWidth } from "./bubbleShape.js";
-import { scaleSideNode } from "./bubbleSqueeze.js";
+import { scaleHorizontalNode } from "./bubbleSqueeze.js";
 import { bubbleTear, tearEdge } from "./bubbleTear.js";
 import { pearl, thinFilm } from "./filmColor.js";
 
@@ -29,7 +29,7 @@ export const rimMotion = new SplatModifier({
     eye: { type: "worldPosition", value: new Vector3() },
     viewAxis: { type: "vec3", value: new Vector3(0, 0, -1) },
     radius: { type: "float", value: 1 },
-    squeeze: { type: "vec3", value: new Vector3(1, 0, 1) },
+    squeeze: { type: "float", value: 1 },
     age: { type: "float", value: 0 },
     shapeTime: { type: "float", value: 0 },
     wave: { type: "float", value: 1 },
@@ -70,8 +70,8 @@ function moveFilm(
   const normal = offset.normalize().toVar();
   const layer = offset.length().div(radius);
   const opacity = color.a.toVar();
-  const inverseWidth = squeeze.z.reciprocal();
-  const localEye = scaleSideNode(eye.sub(origin), squeeze, inverseWidth);
+  const inverseWidth = squeeze.reciprocal();
+  const localEye = scaleHorizontalNode(eye.sub(origin), inverseWidth);
   const shape = bubbleShape(
     normal,
     localEye.normalize(),
@@ -79,6 +79,7 @@ function moveFilm(
     wave,
     shellPose,
     shellShape,
+    squeeze,
   );
   const surface = shape.radius.toVar();
   const filmNormal = shape.normal.toVar();
@@ -96,9 +97,9 @@ function moveFilm(
   const travel = float(0).toVar();
   const halo = layer.greaterThan(1.01).toVar();
   rotation.assign(pointAlong(filmNormal));
-  If(squeeze.z.lessThan(1), () => {
-    // The tangent perpendicular to the squeeze axis keeps its length. Align X with it.
-    const normal = scaleSideNode(filmNormal, squeeze, inverseWidth);
+  If(squeeze.lessThan(1), () => {
+    // Align X with the horizontal tangent. The other tangent also spans the height.
+    const normal = scaleHorizontalNode(filmNormal, inverseWidth);
     const n = select(normal.z.lessThan(0), normal.negate(), normal).normalize();
     const q = pointAlong(n).toVar();
     const x = vec3(
@@ -106,7 +107,7 @@ function moveFilm(
       q.x.mul(q.y).mul(2),
       q.y.mul(q.w).mul(-2),
     );
-    const tangent = vec3(squeeze.x, 0, squeeze.y).cross(n);
+    const tangent = vec3(0, 1, 0).cross(n);
     const t = tangent.div(tangent.length().max(1e-6));
     const dotX = t.dot(x);
     const c = sqrt(dotX.abs().add(1).mul(0.5));
@@ -122,7 +123,8 @@ function moveFilm(
         q.w.mul(c),
       ).normalize(),
     );
-    scale.y.mulAssign(normal.length().mul(squeeze.z));
+    scale.x.mulAssign(squeeze);
+    scale.y.mulAssign(normal.length().mul(squeeze));
   });
   // Grazing film glows white-hot; the face of the bubble stays clear to see through.
   // A narrow halo carries the rainbow tint just outside the white line.
@@ -146,7 +148,7 @@ function moveFilm(
   const lift = toEye.length().div(radius).min(1);
   center.assign(
     origin.add(
-      scaleSideNode(normal, squeeze).mul(
+      scaleHorizontalNode(normal, squeeze).mul(
         surface.add(layer.sub(1).add(travel).mul(lift)).mul(radius),
       ),
     ),
@@ -163,7 +165,7 @@ function moveFilm(
     color.a.mulAssign(rollUp.oneMinus());
   });
 
-  const closeness = scaleSideNode(eye.sub(center), squeeze, inverseWidth)
+  const closeness = scaleHorizontalNode(eye.sub(center), inverseWidth)
     .length()
     .div(radius);
   If(halo, () => {
