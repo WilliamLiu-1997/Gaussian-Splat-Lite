@@ -31,8 +31,10 @@ export const bubbleTear = Fn(([point, eye, punctures, burst]) => {
     const perpendicular = (delta) =>
       delta.sub(direction.mul(delta.dot(direction)));
     const viewAxis = eye.normalize().toVar();
+    // Read columns from a local matrix so Metal unpacks the uniform first.
+    const sites = punctures.toVar();
     const front = (i) => {
-      const site = punctures.element(i).xyz;
+      const site = sites.element(i).xyz;
       const radial = perpendicular(point.sub(site)).toVar();
       const distance = radial.length().toVar();
       const unit = radial.div(distance.max(1e-6));
