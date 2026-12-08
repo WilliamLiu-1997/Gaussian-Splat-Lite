@@ -50,6 +50,8 @@ export function makeSplatUniforms() {
     preBlurAmount: { value: 0.3 },
     // Add to 2D splat covariance diagonal and adjust opacity (anti-aliasing)
     blurAmount: { value: 0.0 },
+    // World-space focus distance and aperture standard deviation / focus distance.
+    depthOfField: { value: new THREE.Vector2() },
     // Clip Gsplats that are clipXY times beyond the +-1 frustum bounds
     clipXY: { value: 1.25 },
     // Debug renderSize scale factor

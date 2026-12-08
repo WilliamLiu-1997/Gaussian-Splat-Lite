@@ -6,6 +6,7 @@ import type { SplatModifier } from "./SplatModifier.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { SplatMaterial } from "./backend.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
+import type { makeSplatUniforms } from "./uniforms.js";
 export interface GaussianSplatRendererOptions {
   /**
    * Pass in a THREE.WebGLRenderer or an initialized THREE.WebGPURenderer so
@@ -82,6 +83,10 @@ export interface GaussianSplatRendererOptions {
    * @default 0.0
    */
   blurAmount?: number;
+  /** Distance along the viewing direction to the focal plane, in world units. @default 10 */
+  focusDistance?: number;
+  /** Perspective lens aperture radius in world units. Zero disables depth of field. @default 0 */
+  apertureRadius?: number;
   /**
    * X/Y clipping boundary factor for Gsplat centers against view frustum.
    * 1.0 clips any centers that are exactly out of bounds, while 1.25 clips
@@ -167,6 +172,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   minAlpha: number;
   preBlurAmount: number;
   blurAmount: number;
+  focusDistance: number;
+  apertureRadius: number;
   clipXY: number;
   focalAdjustment: number;
   sortRadial: boolean;
@@ -220,87 +227,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private unsupportedCameraReported;
   constructor(options: GaussianSplatRendererOptions);
   raycast(_raycaster: THREE.Raycaster, _intersects: THREE.Intersection[]): void;
-  static makeUniforms(): {
-    renderSize: {
-      value: THREE.Vector2;
-    };
-    viewportOrigin: {
-      value: THREE.Vector2;
-    };
-    renderOrigin: {
-      value: THREE.Vector3;
-    };
-    near: {
-      value: number;
-    };
-    far: {
-      value: number;
-    };
-    renderToViewQuat: {
-      value: THREE.Quaternion;
-    };
-    renderToViewPos: {
-      value: THREE.Vector3;
-    };
-    renderToViewScale: {
-      value: number;
-    };
-    maxStdDev: {
-      value: number;
-    };
-    minPixelRadius: {
-      value: number;
-    };
-    minAlpha: {
-      value: number;
-    };
-    edgeFade: {
-      value: THREE.Vector2;
-    };
-    preBlurAmount: {
-      value: number;
-    };
-    blurAmount: {
-      value: number;
-    };
-    clipXY: {
-      value: number;
-    };
-    focalAdjustment: {
-      value: number;
-    };
-    encodeLinear: {
-      value: boolean;
-    };
-    splatCount: {
-      value: number;
-    };
-    ordering: {
-      type: string;
-      value: THREE.DataTexture;
-    };
-    splats: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    splats2: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    stochasticSeeds: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    stochasticNoise: {
-      value: THREE.DataTexture;
-    };
-    stochasticSample: {
-      value: number;
-    };
-    stochastic: {
-      value: boolean;
-    };
-  };
+  static makeUniforms(): ReturnType<typeof makeSplatUniforms>;
   private modifierScene;
   private readonly onShaderModifierChanged;
   private setModifierScene;

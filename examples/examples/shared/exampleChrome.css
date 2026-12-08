@@ -7,6 +7,19 @@
   --camera-mode-right: var(--camera-mode-clearance);
 }
 
+@media (any-pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :read-write {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 .example-corner-controls {
   position: fixed;
   right: var(--corner-inset);

@@ -114,6 +114,7 @@ export function createProjectionProgram(uniforms, view) {
   const minAlpha = uniformBinding(uniforms, "minAlpha", "float");
   const preBlurAmount = uniformBinding(uniforms, "preBlurAmount", "float");
   const blurAmount = uniformBinding(uniforms, "blurAmount", "float");
+  const depthOfField = uniformBinding(uniforms, "depthOfField", "vec2");
   const clipXY = uniformBinding(uniforms, "clipXY", "float");
   const focalAdjustment = uniformBinding(uniforms, "focalAdjustment", "float");
   /** View and clip position of a center, and whether the frustum keeps it. */
@@ -211,14 +212,25 @@ export function createProjectionProgram(uniforms, view) {
           const d = p1.dot(p1).add(preBlurAmount).toVar();
           const detOrig = a.mul(d).sub(b.mul(b)).toVar();
           const det = detOrig.toVar();
-          N.If(blurAmount.equal(0), () => {
+          const defocus = depthOfField.y
+            .greaterThan(0)
+            .and(isOrthographic.not());
+          N.If(blurAmount.equal(0).and(defocus.not()), () => {
             // No opacity compensation is needed, but reject degenerate covariance.
             N.If(detOrig.greaterThan(0).not(), () => {
               alpha.assign(0);
             });
           }).Else(() => {
-            a.addAssign(blurAmount);
-            d.addAssign(blurAmount);
+            const variance = N.vec2(blurAmount).toVar();
+            N.If(defocus, () => {
+              const focus = depthOfField.x.mul(renderToViewScale);
+              const sigma = N.vec2(j0.x, j1.y).mul(
+                depthOfField.y.mul(viewCenter.z.add(focus)),
+              );
+              variance.addAssign(sigma.mul(sigma));
+            });
+            a.addAssign(variance.x);
+            d.addAssign(variance.y);
             det.assign(a.mul(d).sub(b.mul(b)));
             N.If(det.greaterThan(0), () => {
               alpha.mulAssign(detOrig.div(det).max(0).sqrt());

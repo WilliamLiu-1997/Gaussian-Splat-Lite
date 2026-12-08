@@ -1,3 +1,4 @@
+import { depthOfFieldOptions } from "../../shared/depthOfFieldOptions.js";
 export const renderOptionGroups = [
   {
     title: "Performance & diagnostics",
@@ -178,6 +179,7 @@ export const renderOptionGroups = [
       },
     ],
   },
+  depthOfFieldOptions,
   {
     title: "Material pipeline",
     description: "How splats blend with the Three.js scene.",

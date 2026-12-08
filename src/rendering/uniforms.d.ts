@@ -47,6 +47,9 @@ export declare function makeSplatUniforms(): {
   blurAmount: {
     value: number;
   };
+  depthOfField: {
+    value: THREE.Vector2;
+  };
   clipXY: {
     value: number;
   };

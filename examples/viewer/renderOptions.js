@@ -1,3 +1,4 @@
+import { depthOfFieldOptions } from "../shared/depthOfFieldOptions.js";
 import {
   chunkLodOptions,
   lodBehindPenaltyOption,
@@ -209,6 +210,7 @@ export const renderOptionGroups = [
       },
     ],
   },
+  depthOfFieldOptions,
   {
     title: "Material pipeline",
     description: "How splats blend with the Three.js scene.",

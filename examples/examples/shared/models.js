@@ -1,4 +1,5 @@
 import { SplatFileType } from "gaussian-splat-lite";
+import { MathUtils, Vector3 } from "three";
 import { frameBounds } from "../../shared/frameBounds.js";
 
 /** Models bundled with the examples. rotationX turns the file's up axis to +Y. */
@@ -25,7 +26,6 @@ export const littlestTokyo = {
   source: "https://artstation.com/artwork/1AGwX",
   license: "CC BY 4.0",
   licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
-  viewDistance: 23,
   size: 19704926,
   url: new URL("./LittlestTokyo-SH4.sog", import.meta.url).href,
   fileType: SplatFileType.SOG,
@@ -43,6 +43,28 @@ export function placeExampleModel(mesh, file) {
 }
 
 export function frameExampleModel(mesh, file, camera, controls) {
+  mesh.updateWorldMatrix(true, false);
   const bounds = mesh.getBoundingBox().applyMatrix4(mesh.matrixWorld);
-  frameBounds(bounds, camera, controls, file.viewDistance);
+  if (file !== littlestTokyo) {
+    frameBounds(bounds, camera, controls);
+    return;
+  }
+
+  // Frame the front shops in model space so the view follows the model's transform.
+  const target = new Vector3(0.1, 0, -0.56);
+  const elevation = MathUtils.degToRad(16);
+  const distance =
+    0.86 /
+    (Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) *
+      Math.min(1, camera.aspect));
+  const position = new Vector3(0, -Math.sin(elevation), -Math.cos(elevation))
+    .multiplyScalar(distance)
+    .add(target);
+  frameBounds(
+    bounds,
+    camera,
+    controls,
+    position.applyMatrix4(mesh.matrixWorld),
+    target.applyMatrix4(mesh.matrixWorld),
+  );
 }

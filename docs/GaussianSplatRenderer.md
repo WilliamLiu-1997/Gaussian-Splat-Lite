@@ -35,6 +35,8 @@ Every option except `renderer` and `timer` is also a property, so you can change
 | `minAlpha` | `number` | `0.5 / 255` | Hide the parts of a Splat more transparent than this |
 | `preBlurAmount` | `number` | `0.3` | Enlarge and soften Splats. Use `0` for models trained with anti-aliasing |
 | `blurAmount` | `number` | `0` | Soften Splats while adjusting their opacity to compensate. For models trained with anti-aliasing, use `0.3` together with `preBlurAmount: 0` |
+| `focusDistance` | `number` | `10` | Distance along the camera's viewing direction to the plane of sharp focus, in world units |
+| `apertureRadius` | `number` | `0` | Perspective lens opening radius in world units. Increase it to soften foreground and background Splats. Zero disables depth of field |
 | `clipXY` | `number` | `1.25` | How far outside the view a Splat's center may be before the Splat is skipped; `1` cuts exactly at the edge |
 | `focalAdjustment` | `number` | `2` | Adjust the size of Splats on screen; higher values generally look sharper |
 

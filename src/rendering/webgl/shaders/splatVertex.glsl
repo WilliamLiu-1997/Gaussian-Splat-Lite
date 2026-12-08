@@ -32,6 +32,7 @@ uniform float maxStdDev;
 uniform float minPixelRadius;
 uniform float minAlpha;
 uniform float blurAmount;
+uniform vec2 depthOfField;
 uniform float preBlurAmount;
 uniform float clipXY;
 uniform float focalAdjustment;
@@ -192,13 +193,18 @@ void main() {
     d += preBlurAmount;
 
     float detOrig = a * d - b * b;
-    // Do convolution with a 0.5-pixel Gaussian for anti-aliasing: sqrt(0.3) ~= 0.5
-    a += blurAmount;
-    d += blurAmount;
+    vec2 variance = vec2(blurAmount);
+    if (depthOfField.y > 0.0 && !isOrthographic) {
+        float focus = depthOfField.x * renderToViewScale;
+        vec2 sigma = vec2(j0.x, j1.y) * (depthOfField.y * (viewCenter.z + focus));
+        variance += sigma * sigma;
+    }
+    a += variance.x;
+    d += variance.y;
     float det = a * d - b * b;
     if (det <= 0.0) return;
 
-    // Compute anti-aliasing intensity scaling factor
+    // Compensate opacity for the larger projected area.
     float blurAdjust = sqrt(max(0.0, detOrig / det));
     alpha *= blurAdjust;
     if (!(alpha > 0.0) || alpha < minAlpha) {

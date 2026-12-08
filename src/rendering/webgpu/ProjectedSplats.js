@@ -413,6 +413,8 @@ export class ProjectedSplats {
     inputs[length++] = uniforms.minAlpha.value;
     inputs[length++] = uniforms.preBlurAmount.value;
     inputs[length++] = uniforms.blurAmount.value;
+    inputs[length++] = uniforms.depthOfField.value.x;
+    inputs[length++] = uniforms.depthOfField.value.y;
     inputs[length++] = uniforms.clipXY.value;
     inputs[length++] = uniforms.focalAdjustment.value;
     for (const { node } of accumulator.mapping) {

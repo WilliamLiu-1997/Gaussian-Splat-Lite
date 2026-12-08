@@ -37,6 +37,14 @@ export const examples = [
     ).href,
   },
   {
+    id: "depth-of-field",
+    title: "Depth of Field",
+    thumbnail: new URL(
+      "./examples/depth-of-field/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
     id: "bubble-portals",
     title: "Bubble Portals",
     thumbnail: new URL(

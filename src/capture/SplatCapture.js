@@ -110,6 +110,8 @@ export class SplatCapture {
       minAlpha: source.minAlpha,
       preBlurAmount: source.preBlurAmount,
       blurAmount: source.blurAmount,
+      focusDistance: source.focusDistance,
+      apertureRadius: source.apertureRadius,
       clipXY: source.clipXY,
       focalAdjustment: source.focalAdjustment,
       fastSort: source.fastSort,

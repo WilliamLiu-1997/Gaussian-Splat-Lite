@@ -138,6 +138,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.minAlpha = options.minAlpha ?? DEFAULT_MIN_ALPHA;
     this.preBlurAmount = options.preBlurAmount ?? 0.3;
     this.blurAmount = options.blurAmount ?? 0.0;
+    this.focusDistance = options.focusDistance ?? 10;
+    this.apertureRadius = options.apertureRadius ?? 0;
     this.clipXY = options.clipXY ?? 1.25;
     this.focalAdjustment = options.focalAdjustment ?? 2.0;
     this.sortRadial = options.sortRadial ?? false;
@@ -426,6 +428,16 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     );
     this.uniforms.preBlurAmount.value = this.preBlurAmount;
     this.uniforms.blurAmount.value = this.blurAmount;
+    const lens = this.uniforms.depthOfField.value;
+    if (this.apertureRadius > 0 && this.focusDistance > 0) {
+      // A uniform aperture disk has a standard deviation of half its radius.
+      lens.set(
+        this.focusDistance,
+        (0.5 * this.apertureRadius) / this.focusDistance,
+      );
+    } else {
+      lens.set(0, 0);
+    }
     this.uniforms.clipXY.value = this.clipXY;
     this.uniforms.focalAdjustment.value = this.focalAdjustment;
     this.uniforms.stochastic.value = this.stochasticFrame;

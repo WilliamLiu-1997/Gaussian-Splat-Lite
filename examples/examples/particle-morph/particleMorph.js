@@ -6,7 +6,11 @@ import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { showModelCredits } from "../shared/modelCredits.js";
-import { junkShop, littlestTokyo } from "../shared/models.js";
+import {
+  frameExampleModel,
+  junkShop,
+  littlestTokyo,
+} from "../shared/models.js";
 import { SplatMorph } from "./SplatMorph.js";
 
 const shell = mountExampleShell({
@@ -38,12 +42,7 @@ let morph;
 let disposed = false;
 
 function resetView() {
-  const distance = Math.max(1, 1.1 / camera.aspect);
-  camera.position.set(1.1, 3.7, 21).multiplyScalar(distance);
-  camera.position.y += 2.8;
-  camera.lookAt(0, 2.8, 0);
-  camera.updateMatrixWorld(true);
-  active.controls.setCamera(camera);
+  frameExampleModel(city, littlestTokyo, camera, active.controls);
   active.requestFrame();
 }
 

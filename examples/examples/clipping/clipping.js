@@ -1,13 +1,16 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import { Box3, PerspectiveCamera, Scene, Vector3 } from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
-import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { bindModelSelect } from "../shared/modelSelect.js";
-import { placeExampleModel } from "../shared/models.js";
+import {
+  frameExampleModel,
+  junkShop,
+  placeExampleModel,
+} from "../shared/models.js";
 import { createClippingBox } from "./clippingBox.js";
 
 const shell = mountExampleShell({
@@ -27,14 +30,17 @@ let clip;
 let disposed = false;
 
 function resetView() {
-  frameBounds(bounds, camera, active.controls, selectedModel().viewDistance);
-  bounds.getCenter(center);
-  camera.position
-    .sub(center)
-    .applyAxisAngle(camera.up, Math.PI / 6)
-    .add(center);
-  camera.lookAt(center);
-  camera.updateMatrixWorld(true);
+  const file = selectedModel();
+  frameExampleModel(model, file, camera, active.controls);
+  if (file === junkShop) {
+    bounds.getCenter(center);
+    camera.position
+      .sub(center)
+      .applyAxisAngle(camera.up, Math.PI / 6)
+      .add(center);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+  }
   active.requestFrame();
 }
 
