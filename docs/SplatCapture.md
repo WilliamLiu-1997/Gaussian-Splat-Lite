@@ -18,7 +18,7 @@ const rgba = await capture.renderReadTarget({ scene, camera });
 
 Captures do not disturb what is on screen. Your render loop can keep running while one is in progress, and the display keeps its own camera and settings.
 
-[SDF edits](SplatEdit.md) and [shader modifiers](SplatModifiers.md) apply to captures as they do on screen, including modifiers set on a mesh or streaming input.
+[SDF edits](SplatEdit.md) and [shader modifiers](SplatModifiers.md) apply to captures as they do on screen, including modifiers set on a mesh or streaming input and the renderer's ordered fragment shader modifiers.
 
 Coming from 1.1.8? These were methods and options of `GaussianSplatRenderer`. They keep the same names on `SplatCapture`, except the cube captures' `update` option, which is gone: every capture shows the current scene and reuses earlier work while nothing has changed.
 
@@ -136,6 +136,7 @@ Each capture draws the scene six times, so update reflections less often than yo
 - **Stencil follows your renderer.** 2D, cube, and environment captures enable their stencil buffers when the Three.js renderer does. No capture option is needed. A 2D target created with `depthBuffer: false` has no stencil buffer either.
 - **Captures always use sorted rendering,** also when the display uses [stochastic rendering](StochasticRendering.md).
 - **Colors match the screen.** Splats blend as they do when the same renderer draws to the canvas, and the image is stored in the target's color space. Environment maps are linear.
+- **Post-processing.** Capture renders the scene directly. An `EffectComposer` pass that blends into a linear intermediate target can give fragment modifiers different RGB values.
 - **Animation does not advance.** Captures do not call [`onFrame`](SplatMesh.md#scene-integration); only your display renders do.
 - **Visibility and layers apply.** Models appear according to their visibility and the capture camera's layers.
 

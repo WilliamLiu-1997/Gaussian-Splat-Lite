@@ -1,4 +1,5 @@
-const fields = [
+// Names a modifier's shader code already uses, per stage.
+export const splatFields = [
   "center",
   "renderOrigin",
   "scale",
@@ -8,8 +9,9 @@ const fields = [
   "seed",
   "storageIndex",
 ];
+export const fragmentFields = ["color", "uv", "peakAlpha"];
 
-export function checkUniformName(name) {
+export function checkUniformName(name, fields) {
   if (
     typeof name !== "string" ||
     !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ||
@@ -19,9 +21,10 @@ export function checkUniformName(name) {
     throw new TypeError(`Invalid splat modifier uniform name: ${String(name)}`);
 }
 
-// A mesh or streaming source owns the values it passes to shaders.
+// A mesh, streaming source or renderer owns the values it passes to shaders.
 export class SplatParameters {
-  constructor() {
+  constructor(fields = splatFields) {
+    this.fields = fields;
     this.values = Object.create(null);
     this.stacks = new Set();
     this.source = null;
@@ -38,7 +41,7 @@ export class SplatParameters {
   }
 
   set(name, value) {
-    checkUniformName(name);
+    checkUniformName(name, this.fields);
     if (
       typeof value !== "number" &&
       typeof value !== "boolean" &&

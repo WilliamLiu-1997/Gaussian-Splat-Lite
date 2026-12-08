@@ -51,10 +51,45 @@ export declare class SplatModifier<
   readonly isSplatModifier: true;
   readonly version: number;
   /** @internal */ parameters(
-    origin: Vector3,
     values: { value: Record<string, SplatParameterValue> | null },
+    origin: Vector3,
   ): Record<string, { type: string; readonly value: unknown }>;
   /** Request a refresh after changing an external shader input. */
+  invalidate(): void;
+}
+export type SplatFragmentModifierUniforms = Record<
+  string,
+  Exclude<SplatModifierUniforms[string], { type: "worldPosition" }>
+>;
+export interface SplatFragmentModifierOptions<
+  U extends SplatFragmentModifierUniforms = SplatFragmentModifierUniforms,
+> {
+  uniforms?: U;
+  glsl?: string;
+  wgsl?: string;
+  tsl?: (
+    fragment: {
+      /** RGB and this pixel's opacity. */
+      color: Node<"vec4">;
+      /** Projected center opacity before kernel falloff and edge fade. */
+      readonly peakAlpha: Node<"float">;
+      /** Position inside the Splat, in standard deviations from its center. */
+      readonly uv: Node<"vec2">;
+    },
+    uniforms: { [K in keyof U]: Node<U[K]["type"]> },
+  ) => void;
+}
+/** Shader code and uniform defaults that run for each pixel of every Splat a renderer draws. */
+export declare class SplatFragmentModifier<
+  U extends SplatFragmentModifierUniforms = SplatFragmentModifierUniforms,
+> {
+  constructor(options: SplatFragmentModifierOptions<U>);
+  readonly isSplatFragmentModifier: true;
+  readonly version: number;
+  /** @internal */ parameters(values: {
+    value: Record<string, SplatParameterValue> | null;
+  }): Record<string, { type: string; readonly value: unknown }>;
+  /** Request a redraw after changing an external shader input. */
   invalidate(): void;
 }
 export declare function glslModifiers(

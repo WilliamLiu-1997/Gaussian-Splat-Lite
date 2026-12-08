@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { Node, NodeMaterial } from "three/webgpu";
 import type { TextureNode } from "three/webgpu";
+import type { nodeFragmentModifier } from "../fragmentModifiers.js";
 import type { Uniforms } from "../uniforms.js";
 export type ProjectedVertexData = {
   clipPosition: Node<"vec4">;
@@ -25,7 +26,9 @@ export declare function createSplatNodeMaterial({
   depthTest,
   depthWrite,
   stochastic,
+  modify,
 }: {
+  modify: ReturnType<typeof nodeFragmentModifier>;
   uniforms: Uniforms;
   /** CPU ordering for drawing from accumulator textures. */
   orderingNode?: TextureNode<"uvec4">;

@@ -13,7 +13,7 @@ scene.add(splatRenderer);
 
 With `WebGPURenderer`, call `await renderer.init()` before creating it. Create your Three.js renderer with `antialias: false`: multisampling slows Splats down without improving them.
 
-Every option except `renderer` and `timer` is also a property, so you can change it at any time.
+Every option except `renderer`, `timer`, and `fragmentShaderModifiers` is also a property, so you can change it at any time.
 
 ## Basic options
 
@@ -25,6 +25,7 @@ Every option except `renderer` and `timer` is also a property, so you can change
 | `preUpdate` | `boolean` | `true` | On WebGL, update before drawing so changes show in the same frame. In WebXR, updates run after drawing. Not used on native WebGPU |
 | `timer` | `THREE.Timer` | New internal timer | Share your own timer with [`onFrame`](SplatMesh.md#scene-integration) animations; update it yourself when supplied |
 | `premultipliedAlpha` | `boolean` | `true` | Blend with premultiplied alpha |
+| `fragmentShaderModifiers` | `SplatFragmentModifier[]` | `[]` | Fixed at construction. Runs in array order for each pixel of every Splat; see [Fragment shader modifier](SplatModifiers.md#fragment-shader-modifier) |
 
 ## Quality options
 
@@ -32,7 +33,7 @@ Every option except `renderer` and `timer` is also a property, so you can change
 | --- | --- | --- | --- |
 | `maxStdDev` | `number` | `Math.sqrt(8)` | How far each Splat extends from its center. Lower values trim its soft outer edge and render faster, without leaving a hard edge. `Math.sqrt(4)` to `Math.sqrt(9)` looks acceptable |
 | `minPixelRadius` | `number` | `1` | Skip Splats smaller than this radius in screen pixels |
-| `minAlpha` | `number` | `0.5 / 255` | Hide the parts of a Splat more transparent than this |
+| `minAlpha` | `number` | `0.5 / 255` | Discard pixels whose final opacity is at or below this value |
 | `preBlurAmount` | `number` | `0.3` | Enlarge and soften Splats. Use `0` for models trained with anti-aliasing |
 | `blurAmount` | `number` | `0` | Soften Splats while adjusting their opacity to compensate. For models trained with anti-aliasing, use `0.3` together with `preBlurAmount: 0` |
 | `clipXY` | `number` | `1.25` | How far outside the view a Splat's center may be before the Splat is skipped; `1` cuts exactly at the edge |
@@ -80,6 +81,7 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | `prepareShaderModifiers(modifiers)` | Precompile and cache the shaders for meshes and streaming inputs that use this ordered list; returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
 | `getCachedShaderModifiers()` | Return a copy of each ordered modifier list currently cached by this renderer |
 | `releaseShaderModifiers(modifiers)` | Remove a modifier list from the cache. Its shaders are freed once nothing uses it |
+| `setParameter(name, value)` | Set a uniform for the [fragment shader modifiers](SplatModifiers.md#fragment-shader-modifier). `getParameter(name)` reads it and `deleteParameter(name)` removes it |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
 

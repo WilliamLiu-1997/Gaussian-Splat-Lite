@@ -1,18 +1,30 @@
+import { glslFragmentModifier } from "../fragmentModifiers.js";
 import { OrderingTexture } from "./OrderingTexture.js";
 import { createWebGLSplatMaterial } from "./SplatMaterial.js";
+import { getShaders } from "./shaders.js";
 import { uploadU32DataTextureRows } from "./textureUtils.js";
 /** WebGL materials and ordering-texture uploads. */
 export class WebGLSplatBackend {
-  constructor(renderer, uniforms, options) {
+  constructor(
+    renderer,
+    uniforms,
+    { fragmentModifiers, fragmentParameters, ...options },
+  ) {
     this.renderer = renderer;
     this.uniforms = uniforms;
     this.kind = "webgl";
     this.ordering = new OrderingTexture();
+    const fragmentShader = glslFragmentModifier(
+      getShaders().splatFragment,
+      fragmentModifiers,
+      fragmentParameters,
+      uniforms,
+    );
     const createMaterial = (stochastic) =>
       createWebGLSplatMaterial(
         renderer.capabilities,
         uniforms,
-        options,
+        { ...options, fragmentShader },
         stochastic,
       );
     this.sortedMaterial = createMaterial(false);

@@ -37,6 +37,8 @@ export class SplatCapture {
       timer: splatRenderer.timer,
       autoUpdate: false,
       stochastic: false,
+      fragmentShaderModifiers: splatRenderer.fragmentShaderModifiers,
+      modifierParameters: splatRenderer.modifierParameters,
     });
     // The display renderer already runs each model's onFrame.
     this.captureRenderer.frameCallbacks = false;

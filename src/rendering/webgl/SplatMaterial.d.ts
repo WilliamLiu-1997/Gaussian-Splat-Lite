@@ -5,6 +5,11 @@ import type { Uniforms } from "../uniforms.js";
 export declare function createWebGLSplatMaterial(
   capabilities: THREE.WebGLRenderer["capabilities"],
   uniforms: Uniforms,
-  options: SplatMaterialOptions,
+  options: Omit<
+    SplatMaterialOptions,
+    "fragmentModifiers" | "fragmentParameters"
+  > & {
+    fragmentShader: string;
+  },
   stochastic: boolean,
 ): THREE.RawShaderMaterial;

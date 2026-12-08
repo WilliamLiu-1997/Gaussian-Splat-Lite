@@ -2,13 +2,13 @@ let nextModifierId = 0;
 const modifierIds = new WeakMap();
 
 /** Validated execution order. A repeated modifier keeps its first position. */
-export function modifierItems(modifiers) {
+export function modifierItems(modifiers, type = "SplatModifier") {
   if (!Array.isArray(modifiers))
     throw new TypeError("Expected a modifier array");
   const items = [...new Set(modifiers)];
+  const flag = `is${type}`;
   for (const item of items) {
-    if (item?.isSplatModifier !== true)
-      throw new TypeError("Expected a SplatModifier");
+    if (item?.[flag] !== true) throw new TypeError(`Expected a ${type}`);
   }
   return items;
 }

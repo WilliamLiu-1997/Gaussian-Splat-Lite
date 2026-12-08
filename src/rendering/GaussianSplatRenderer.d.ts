@@ -2,8 +2,12 @@ import * as THREE from "three";
 import type { SplatWorker } from "../runtime/SplatWorker.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
-import type { SplatModifier } from "./SplatModifier.js";
+import type { SplatFragmentModifier, SplatModifier } from "./SplatModifier.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
+import type {
+  SplatParameterValue,
+  SplatParameters,
+} from "./SplatParameters.js";
 import type { SplatMaterial } from "./backend.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 export interface GaussianSplatRendererOptions {
@@ -64,7 +68,7 @@ export interface GaussianSplatRendererOptions {
    */
   minPixelRadius?: number;
   /**
-   * Minimum alpha value for splat rendering.
+   * Discard pixels whose final opacity is at or below this value.
    * @default 0.5 / 255
    */
   minAlpha?: number;
@@ -150,6 +154,13 @@ export interface GaussianSplatRendererOptions {
    * @default undefined = false
    */
   depthWrite?: boolean;
+  /**
+   * Fragment modifiers in execution order, fixed at construction.
+   * @default []
+   */
+  fragmentShaderModifiers?: readonly SplatFragmentModifier[];
+  /** @internal Captures share the display renderer's fragment parameters. */
+  modifierParameters?: SplatParameters;
 }
 export declare class GaussianSplatRenderer extends THREE.Mesh<
   SplatGeometry,
@@ -304,6 +315,17 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private modifierScene;
   private readonly onShaderModifierChanged;
   private setModifierScene;
+  /** A copy of the fragment modifiers in execution order. */
+  get fragmentShaderModifiers(): SplatFragmentModifier[];
+  private fragmentModifierStack;
+  /** @internal Captures read the display renderer's values. */
+  readonly modifierParameters: SplatParameters;
+  /** Set a uniform for all fragment modifiers that declare it. */
+  setParameter(name: string, value: SplatParameterValue): void;
+  /** Read the value set on this renderer, or undefined. */
+  getParameter(name: string): SplatParameterValue | undefined;
+  /** Remove this renderer's value, so the modifier uses its default. */
+  deleteParameter(name: string): void;
   /**
    * Precompile and cache the shaders of one ordered modifier list for meshes and
    * streaming inputs drawn by this renderer. A list given to a mesh or input

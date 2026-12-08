@@ -1,32 +1,31 @@
 import { Vector3 } from "three";
-import { checkUniformName } from "./SplatParameters.js";
+import {
+  checkUniformName,
+  fragmentFields,
+  splatFields,
+} from "./SplatParameters.js";
+import {
+  glslUniformArgs,
+  nodeUniforms,
+  shaderSignature,
+  wgslTypes,
+} from "./modifierShader.js";
 import { N, uniformBinding } from "./tsl/shaderUtils.js";
 
-const wgslTypes = {
-  float: "f32",
-  int: "i32",
-  uint: "u32",
-  bool: "bool",
-  vec2: "vec2f",
-  vec3: "vec3f",
-  vec4: "vec4f",
-  mat3: "mat3x3f",
-  mat4: "mat4x4f",
-};
-
 /** Reusable shader code and uniform defaults. */
-export class SplatModifier {
-  get isSplatModifier() {
-    return true;
-  }
-  constructor({ uniforms, ...options }) {
+class ShaderModifier {
+  constructor({ uniforms, ...options }, fragment) {
     this.options = options;
     this.uniforms = Object.create(null);
     this.stacks = new Set();
     this.version = 0;
     for (const [name, spec] of Object.entries(uniforms ?? {})) {
-      checkUniformName(name);
-      if (spec.type !== "worldPosition" && !Object.hasOwn(wgslTypes, spec.type))
+      checkUniformName(name, fragment ? fragmentFields : splatFields);
+      // A pixel has no world position to compare a uniform with.
+      if (
+        (fragment || spec.type !== "worldPosition") &&
+        !Object.hasOwn(wgslTypes, spec.type)
+      )
         throw new Error(`Invalid uniform type for ${name}: ${spec.type}`);
       this.uniforms[name] = {
         type: spec.type,
@@ -38,7 +37,7 @@ export class SplatModifier {
   }
   // Each draw/compute binding owns its origin. Accumulators can be displayed and
   // regenerated at different origins while sharing the same modifier.
-  parameters(origin, values) {
+  parameters(values, origin) {
     return Object.fromEntries(
       Object.entries(this.uniforms).map(([name, spec]) => {
         const worldPosition = spec.type === "worldPosition";
@@ -66,6 +65,26 @@ export class SplatModifier {
   }
 }
 
+/** Runs for each Splat of the meshes and streaming sources it is given to. */
+export class SplatModifier extends ShaderModifier {
+  get isSplatModifier() {
+    return true;
+  }
+  constructor(options) {
+    super(options, false);
+  }
+}
+
+/** Runs for each pixel of every Splat a renderer draws. */
+export class SplatFragmentModifier extends ShaderModifier {
+  get isSplatFragmentModifier() {
+    return true;
+  }
+  constructor(options) {
+    super(options, true);
+  }
+}
+
 function source(binding, language, params, name) {
   const body = binding.options[language];
   if (typeof body !== "string")
@@ -76,21 +95,23 @@ function source(binding, language, params, name) {
   const v3 = glsl ? "vec3" : "vec3f";
   const v4 = glsl ? "vec4" : "vec4f";
   const m4 = glsl ? "mat4" : "mat4x4f";
-  const inputs = [
-    ["gslCenterShape", "vec4"],
-    ["gslScale", "vec3"],
-    ["gslRotation", "vec4"],
-    ["gslColor", "vec4"],
-    ["seed", "uint"],
-    ["storageIndex", "uint"],
-    ["renderOrigin", "vec3"],
-    ...params.map(([n, s]) => [n, s.type]),
-  ];
-  const args = inputs
-    .map(([n, t]) => (glsl ? `${t} ${n}` : `${n}: ${wgslTypes[t]}`))
-    .join(", ");
+  const signature = shaderSignature(
+    language,
+    name,
+    "mat4",
+    [
+      ["gslCenterShape", "vec4"],
+      ["gslScale", "vec3"],
+      ["gslRotation", "vec4"],
+      ["gslColor", "vec4"],
+      ["seed", "uint"],
+      ["storageIndex", "uint"],
+      ["renderOrigin", "vec3"],
+    ],
+    params,
+  );
   const mut = glsl ? v3 : "var";
-  return `${glsl ? `mat4 ${name}(${args})` : `fn ${name}(${args}) -> ${m4}`} {
+  return `${signature} {
     ${mut} center = gslCenterShape.xyz;
     ${glsl ? "float" : "var"} shapeAmount = gslCenterShape.w;
     ${mut} scale = gslScale;
@@ -108,17 +129,14 @@ export function glslModifiers(shader, program, uniforms) {
   const declarations = [];
   const calls = [];
   for (const [index, item] of program.items.entries()) {
-    const params = Object.entries(
-      item.parameters(uniforms.renderOrigin.value, values),
-    );
+    const params = item.parameters(values, uniforms.renderOrigin.value);
     const fn = `gslShaderModifier${index}`;
-    const args = [];
-    for (const [name, spec] of params) {
-      const key = `gslParam${index}_${name}`;
-      uniforms[key] = spec;
-      declarations.push(`uniform ${spec.type} ${key};`);
-      args.push(key);
-    }
+    const args = glslUniformArgs(
+      params,
+      uniforms,
+      `gslParam${index}`,
+      declarations,
+    );
     declarations.push(source(item, "glsl", params, fn));
     calls.push(
       `splat = ${fn}(splat[0], splat[1].xyz, splat[2], splat[3], ${["seed", "storageIndex", "renderOrigin", ...args].join(", ")});`,
@@ -145,41 +163,31 @@ export function nodeModifiers(program, language, uniforms) {
   const renderOrigin = uniformBinding(uniforms, "renderOrigin", "vec3");
   const values = uniforms.modifierParameters;
   const steps = program.items.map((item, index) => {
-    const parameters = item.parameters(uniforms.renderOrigin.value, values);
-    const entries = Object.entries(parameters);
-    const params = Object.fromEntries(
-      entries.map(([name, spec]) => [
-        name,
-        uniformBinding(parameters, name, spec.type),
-      ]),
-    );
+    const parameters = item.parameters(values, uniforms.renderOrigin.value);
+    const params = nodeUniforms(parameters);
     const tsl = item.options.tsl;
-    const fn = tsl
-      ? null
-      : N[language === "wgsl" ? "wgslFn" : "glslFn"](
-          source(item, language, entries, `gslShaderModifier${index}`),
-        );
+    if (tsl) return (fields) => tsl({ ...fields }, params);
+
+    const fn = N[language === "wgsl" ? "wgslFn" : "glslFn"](
+      source(item, language, parameters, `gslShaderModifier${index}`),
+    );
     return (fields) => {
-      if (tsl) {
-        tsl({ ...fields }, params);
-      } else {
-        const { center, scale, rotation, color, seed, storageIndex } = fields;
-        const result = fn(
-          N.vec4(center, fields.shapeAmount),
-          scale,
-          rotation,
-          color,
-          seed,
-          storageIndex,
-          renderOrigin,
-          ...Object.values(params),
-        ).toVar();
-        center.assign(result.element(0).xyz);
-        fields.shapeAmount.assign(result.element(0).w);
-        scale.assign(result.element(1).xyz);
-        rotation.assign(result.element(2));
-        color.assign(result.element(3));
-      }
+      const { center, scale, rotation, color, seed, storageIndex } = fields;
+      const result = fn(
+        N.vec4(center, fields.shapeAmount),
+        scale,
+        rotation,
+        color,
+        seed,
+        storageIndex,
+        renderOrigin,
+        ...Object.values(params),
+      ).toVar();
+      center.assign(result.element(0).xyz);
+      fields.shapeAmount.assign(result.element(0).w);
+      scale.assign(result.element(1).xyz);
+      rotation.assign(result.element(2));
+      color.assign(result.element(3));
     };
   });
   return (record, seed, storageIndex) => {

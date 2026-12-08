@@ -171,6 +171,62 @@ A shader modifier receives each Splat after its view-dependent color, [SDF edits
 
 The Splat's opacity at this point determines the initial `shapeAmount`. For opacity up to 1, `shapeAmount` is 0. Above 1, `color.a` is 1 and `shapeAmount = min(1, (sqrt(1 + e × ln(opacity)) - 1) / 4)`. For example, an opacity of 3.5 gives a `shapeAmount` of about 0.275. A modifier can then change `shapeAmount` to widen or narrow the kernel, or change `color.a` to fade it at its current shape.
 
+## Fragment shader modifier
+
+A fragment shader modifier runs for each pixel of a Splat, where the modifiers above run once for the whole Splat. It can recolor or fade a Splat pixel by pixel, for example to draw rings or snowflakes using the local `uv` coordinates.
+
+Pass an ordered list in `fragmentShaderModifiers` when creating the renderer. Each modifier receives the pixel color and opacity left by the previous one. A repeated instance runs once, at its first position. The list stays fixed for the lifetime of the renderer.
+
+```js
+import { GaussianSplatRenderer, SplatFragmentModifier } from "gaussian-splat-lite";
+
+// Tint the outer part of every Splat.
+const rgb = `mix(color.rgb, tint, smoothstep(0.5, 2.0, length(uv)))`;
+
+const outline = new SplatFragmentModifier({
+  glsl: `color = vec4(${rgb}, color.a);`,
+  wgsl: `color = vec4f(${rgb}, color.a);`,
+  uniforms: {
+    tint: { type: "vec3", value: new THREE.Color(1, 0.5, 0) },
+  },
+});
+const fade = new SplatFragmentModifier({
+  glsl: "color.a *= strength;",
+  wgsl: "color.a *= strength;",
+  uniforms: { strength: { type: "float", value: 1 } },
+});
+
+const splatRenderer = new GaussianSplatRenderer({
+  renderer,
+  fragmentShaderModifiers: [outline, fade],
+});
+
+splatRenderer.setParameter("strength", 0.5);
+```
+
+`new SplatFragmentModifier(options)` takes the same [options](#options) and [shader languages](#shader-languages) as `SplatModifier`. Its uniforms use the same [types](#uniforms), except `worldPosition`. A name cannot repeat one of the fields below or start with `gl_` or `gsl`; Splat field names such as `scale` and `center` are free to use here.
+
+The shader code reads and assigns these fields. A `tsl` callback receives them as nodes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `color` | `vec4` | RGB and opacity at this pixel. The first modifier receives opacity after kernel falloff and edge fade. After the last modifier, opacity is clamped to 0–1 and RGB to 0 or above |
+| `peakAlpha` | `float` | Read-only. Opacity at the center of the projected Splat, before kernel falloff and edge fade. Every fragment modifier receives the same peak for this Splat |
+| `uv` | `vec2` | Read-only. Position inside the Splat, in standard deviations from its center, so `length(uv)` is 0 at the center |
+
+Read a copy of the list with `splatRenderer.fragmentShaderModifiers`. A parameter set on the renderer applies to every modifier that declares that name.
+
+| Method | Description |
+| --- | --- |
+| `splatRenderer.setParameter(name, value)` | Set a uniform for all fragment modifiers that declare it |
+| `splatRenderer.getParameter(name)` | Read the value set on this renderer, or `undefined` if none is set |
+| `splatRenderer.deleteParameter(name)` | Remove that value, so each modifier uses its own default |
+
+- **Color space.** `color` holds the color as it is blended. With `WebGPURenderer` that is normally linear; with `WebGLRenderer` drawing to the canvas it is sRGB. A color uniform is used as given, so the same tint can look different between the two.
+- **Opacity.** Projection determines which Splats are visible and how far each one extends on screen. A fragment modifier can change opacity within that area. The renderer discards pixels whose final opacity is at or below `minAlpha`. [Stochastic rendering](StochasticRendering.md) uses the modified opacity too.
+- **On-demand rendering.** Changing a parameter used by the modifier requests a redraw.
+- **Cost.** Keep fragment modifiers short because they run per pixel. With an empty list, the renderer omits modifier calls from the shader.
+
 ## Limits
 
 - **Sorting.** On WebGPU, moved Splats are sorted at their new positions. On WebGL2 they are sorted at their original positions, so large movements can blend in the wrong order, and a Splat whose original center is behind the camera can stay hidden even when a modifier moves it into view.
@@ -178,4 +234,4 @@ The Splat's opacity at this point determines the initial `shapeAmount`. For opac
 - **Streamed scenes.** The modifiers in an input's `shaderModifiers` list apply to its current and future chunks.
 - **Cost.** On WebGL2, shader modifiers run when the renderer updates the model data. Remove a modifier when its effect has finished.
 
-[Captures](SplatCapture.md) use the current modifiers and uniform values.
+[Captures](SplatCapture.md) use the mesh, streaming input, and renderer modifiers with their current uniform values.

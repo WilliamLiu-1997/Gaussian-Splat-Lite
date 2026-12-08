@@ -5,7 +5,12 @@ import { MaterialState } from "./MaterialState.js";
 import { SortCenterCache } from "./SortCenterCache.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
-import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
+import {
+  SplatModifierPrograms,
+  modifierItems,
+} from "./SplatModifierPrograms.js";
+import { SplatModifierStack } from "./SplatModifierStack.js";
+import { SplatParameters, fragmentFields } from "./SplatParameters.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import {
@@ -60,11 +65,21 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const uniforms = GaussianSplatRenderer.makeUniforms();
     const premultipliedAlpha = options.premultipliedAlpha ?? true;
     const stochastic = options.stochastic ?? false;
+    const {
+      fragmentShaderModifiers = [],
+      modifierParameters = new SplatParameters(fragmentFields),
+    } = options;
+    const modifiers = modifierItems(
+      fragmentShaderModifiers,
+      "SplatFragmentModifier",
+    );
     const backend = createSplatBackend(options.renderer, uniforms, {
       premultipliedAlpha,
       transparent: options.transparent ?? true,
       depthTest: options.depthTest ?? true,
       depthWrite: options.depthWrite ?? false,
+      fragmentModifiers: modifiers,
+      fragmentParameters: { value: modifierParameters.values },
     });
     const geometries = [new SplatGeometry(), new SplatGeometry(true)];
     const geometry = geometries[Number(stochastic)];
@@ -110,6 +125,14 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.modifierPrograms = new SplatModifierPrograms();
     this.modifierScene = null;
     this.onShaderModifierChanged = () => this.setDirty();
+    this.modifierParameters = modifierParameters;
+    this.fragmentModifierStack = modifiers.length
+      ? new SplatModifierStack(
+          modifiers,
+          modifierParameters,
+          this.onShaderModifierChanged,
+        )
+      : null;
     this.uniforms = uniforms;
     this.sortedBlending = material.blending;
     this._depthTest = options.depthTest ?? true;
@@ -160,6 +183,19 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         if (!this.disposed) this.setDirty();
       };
     }
+  }
+  /** A copy of the fragment modifiers in execution order. */
+  get fragmentShaderModifiers() {
+    return [...(this.fragmentModifierStack?.items ?? [])];
+  }
+  setParameter(name, value) {
+    this.modifierParameters.set(name, value);
+  }
+  getParameter(name) {
+    return this.modifierParameters.get(name);
+  }
+  deleteParameter(name) {
+    this.modifierParameters.delete(name);
   }
   async prepareShaderModifiers(modifiers) {
     const program = await this.modifierPrograms.prepare(modifiers, (program) =>
@@ -212,6 +248,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
 
     this.maxSplats = 0;
     this.activeSplats = 0;
+    this.fragmentModifierStack?.dispose();
+    this.fragmentModifierStack = null;
     // Programs release their nodes before the backend frees shared storage.
     this.modifierPrograms.dispose();
     this.backend.dispose();

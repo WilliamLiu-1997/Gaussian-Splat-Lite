@@ -1,4 +1,4 @@
-import type { SplatModifier } from "./SplatModifier.js";
+import type { SplatFragmentModifier, SplatModifier } from "./SplatModifier.js";
 import type {
   SplatModifierProgram,
   SplatModifierPrograms,
@@ -8,11 +8,11 @@ import type { SplatParameters } from "./SplatParameters.js";
 /** One owner's ordered modifiers and parameters. Renderers hold the programs. */
 export declare class SplatModifierStack {
   constructor(
-    items: readonly SplatModifier[],
+    items: readonly (SplatModifier | SplatFragmentModifier)[],
     parameters: SplatParameters,
     onChange: () => void,
   );
-  readonly items: readonly SplatModifier[];
+  readonly items: readonly (SplatModifier | SplatFragmentModifier)[];
   readonly key: string;
   readonly parameters: SplatParameters;
   readonly parameterNames: ReadonlySet<string>;

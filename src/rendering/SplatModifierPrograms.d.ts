@@ -1,12 +1,18 @@
-import type { SplatModifier } from "./SplatModifier.js";
+import type { SplatFragmentModifier, SplatModifier } from "./SplatModifier.js";
 import type { SplatModifierStack } from "./SplatModifierStack.js";
 
 /** Validated execution order. A repeated modifier keeps its first position. */
 export declare function modifierItems(
   modifiers: readonly SplatModifier[],
 ): SplatModifier[];
+export declare function modifierItems(
+  modifiers: readonly SplatFragmentModifier[],
+  type: "SplatFragmentModifier",
+): SplatFragmentModifier[];
 /** Identifies an ordered modifier list. */
-export declare function modifierKey(items: readonly SplatModifier[]): string;
+export declare function modifierKey(
+  items: readonly (SplatModifier | SplatFragmentModifier)[],
+): string;
 
 /** Shaders one renderer built for an ordered modifier list, one per variant. */
 export interface SplatModifierProgram {

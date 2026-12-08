@@ -23,7 +23,6 @@ export function createWebGLSplatMaterial(
     },
     glslVersion: THREE.GLSL3,
     vertexShader: shaders.splatVertex,
-    fragmentShader: shaders.splatFragment,
     uniforms,
     side: THREE.FrontSide,
     allowOverride: false,

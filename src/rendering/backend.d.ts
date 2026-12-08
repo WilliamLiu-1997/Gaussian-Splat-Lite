@@ -1,4 +1,6 @@
 import type * as THREE from "three";
+import type { SplatFragmentModifier } from "./SplatModifier.js";
+import type { SplatParameters } from "./SplatParameters.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatNodeMaterial } from "./tsl/SplatMaterial.js";
 import type { Uniforms } from "./uniforms.js";
@@ -28,6 +30,8 @@ export type CPUOrderingUpdate = {
 };
 export type SplatMaterial = THREE.ShaderMaterial | SplatNodeMaterial;
 export type SplatMaterialOptions = {
+  fragmentModifiers: readonly SplatFragmentModifier[];
+  fragmentParameters: { value: SplatParameters["values"] };
   premultipliedAlpha: boolean;
   transparent: boolean;
   depthTest: boolean;

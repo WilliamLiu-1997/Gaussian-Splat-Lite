@@ -1,6 +1,9 @@
 export { Lcc2StreamScheduler } from "./loaders/stream/lcc2-stream/Lcc2StreamScheduler.js";
 export { GaussianSplatRenderer } from "./rendering/GaussianSplatRenderer.js";
-export { SplatModifier } from "./rendering/SplatModifier.js";
+export {
+  SplatFragmentModifier,
+  SplatModifier,
+} from "./rendering/SplatModifier.js";
 export { NeuralDenoiseNode } from "./addons/NeuralDenoiseNode.js";
 export { NeuralDenoisePass } from "./addons/NeuralDenoisePass.js";
 export { NeuralDenoiseXR } from "./addons/NeuralDenoiseXR.js";
