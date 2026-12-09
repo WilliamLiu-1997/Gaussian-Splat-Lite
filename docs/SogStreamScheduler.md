@@ -35,7 +35,7 @@ To display a streamed scene:
 1. Add `streaming.group` to the scene. Move, rotate, scale, or hide the scene through this group.
 2. Register the camera.
 3. Add each input with `streaming.addSource(options)`.
-4. Call `streaming.update()` before every render.
+4. Call `streaming.update()` before every render. In XR, see [WebXR](#webxr) for where to call it.
 
 Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only. Read a hit with `hit.object.splats.getSplat(hit.index)`. The [index](Splats.md#indices) is the Splat's position in the chunk file that `hit.object` shows, and stays the same when the detail changes. `getSplat()` returns `undefined` once that Splat is no longer shown.
 
@@ -111,7 +111,7 @@ Detail depends on distance and camera direction, so cameras need no resolution. 
 
 ### WebXR
 
-In WebXR, register `renderer.xr.getCamera()` in place of your camera, as shown for [RadStreamScheduler](RadStreamScheduler.md#webxr). Detail is chosen for each eye.
+In WebXR, register `renderer.xr.getCamera()`. Detail is chosen from the midpoint between the eyes using their average viewing direction. For updating in `scene.onBeforeRender` or before `renderer.render()`, see the [WebXR update examples](RadStreamScheduler.md#webxr).
 
 ## Options
 

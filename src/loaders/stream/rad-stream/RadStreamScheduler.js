@@ -3,7 +3,7 @@ import { RAD_POOL_PAGE_COUNT } from "../../../data/defines.js";
 import { PendingUploads } from "../../../data/pendingUploads.js";
 import { getSplatByteLength } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
-import { StreamCameras, streamViews } from "../StreamCameras.js";
+import { StreamCameras, streamViewKey, streamViews } from "../StreamCameras.js";
 import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import {
   checkLodBehindPenalty,
@@ -25,6 +25,19 @@ import {
   selectionIndexBytes,
 } from "./prepareRadSelection.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
+
+function pixelScale(camera, resolution) {
+  const viewport = camera.viewport;
+  const width = viewport?.z ?? resolution?.x;
+  const height = viewport?.w ?? resolution?.y;
+  if (width === undefined || height === undefined)
+    throw new Error(
+      "RAD camera has no resolution; call setResolution() or setResolutionFromRenderer()",
+    );
+  const p = camera.projectionMatrix.elements;
+  return Math.max(Math.abs(p[0]) * width, Math.abs(p[5]) * height) / 2;
+}
+
 // A retained hit follows its input's published page location without keeping the input alive.
 function resolvePageView(inputRef, index) {
   const input = inputRef.deref();
@@ -56,7 +69,6 @@ export class RadStreamScheduler {
     this.streamCameras = new StreamCameras();
     this.pages = new Set();
     this.pools = new RadPagePools(this);
-    this.matrix = new THREE.Matrix4();
     this.inputs = new Map();
     this.nextSourceId = 0;
     this.sourceRevision = 0;
@@ -221,9 +233,9 @@ export class RadStreamScheduler {
     return this.streamCameras.has(camera);
   }
   /**
-   * Select detail for this camera on each update; set its resolution too. For
-   * WebXR register renderer.xr.getCamera(): each eye requests detail at its viewport
-   * resolution. Returns whether the camera was newly added.
+   * Select detail at this camera's resolution. For WebXR, register renderer.xr.getCamera()
+   * to select from the midpoint between the eyes using their viewport sizes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera) {
     if (this.disposed) return false;
@@ -438,7 +450,6 @@ export class RadStreamScheduler {
       if (changed) this.changed();
       return changed;
     }
-    this.group.updateWorldMatrix(true, false);
     let shown = cameras.length > 0;
     for (let object = this.group; object; object = object.parent)
       shown &&= object.visible;
@@ -452,32 +463,10 @@ export class RadStreamScheduler {
         this.cancelUnusedLoads();
       }
     }
-    this.views = [];
-    for (const camera of streamViews(cameras)) {
-      // A WebXR camera is sized by an eye's viewport: a headset has only
-      // physical pixels.
-      const viewport = camera.viewport;
-      const resolution = this.streamCameras.getResolution(camera);
-      const width = viewport?.z ?? resolution?.x;
-      const height = viewport?.w ?? resolution?.y;
-      if (width === undefined || height === undefined)
-        throw new Error(
-          "RAD camera has no resolution; call setResolution() or setResolutionFromRenderer()",
-        );
-      this.matrix
-        .copy(camera.matrixWorld)
-        .invert()
-        .multiply(this.group.matrixWorld);
-      const p = camera.projectionMatrix.elements;
-      this.views.push({
-        viewFromObject: this.matrix.elements.slice(),
-        pixelScale:
-          Math.max(Math.abs(p[0]) * width, Math.abs(p[5]) * height) / 2,
-      });
-    }
-    const key = this.views
-      .map((view) => `${view.viewFromObject.join(",")}/${view.pixelScale}`)
-      .join(";");
+    this.views = streamViews(cameras, this.group, (camera) =>
+      pixelScale(camera, this.streamCameras.getResolution(camera)),
+    );
+    const key = streamViewKey(this.views);
     if (key !== this.lastViewKey) {
       this.lastViewKey = key;
       this.revision++;

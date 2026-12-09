@@ -38,6 +38,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - On WebGL2, streamed scenes spend less time on the main thread when their detail changes. They keep 12 more bytes for each Splat they hold, and RAD scenes 4 more for each Splat they show.
 - On WebGL2, changes to a mesh, such as moving it, show on the next frame while a sort runs in the background. A moving mesh can briefly blend in the previous order; streaming fades and changes to or from zero mesh opacity still wait for the sort.
 - On WebGL2, streamed RAD scenes do less work while detail fades in or out: only the data that is fading is updated.
+- In WebXR, RAD, SOG, and LCC2 streaming select detail once per region from the midpoint and average viewing direction of the eyes.
+- In WebXR, call `streaming.update()` after Three.js has updated the eye cameras: in `scene.onBeforeRender`, or after your own `renderer.xr.updateCamera(camera)`. Called earlier, the first frame of a session can select detail from the world origin, where it kept the current detail before. See [WebXR](docs/RadStreamScheduler.md#webxr).
 - Reduced GPU uploads when resizing WebGPU projection and sorting buffers, initializing WebGL draw order textures, and allocating storage for streamed RAD pages.
 - Example controls open by default and remember whether you closed them.
 - In the viewer and examples, switching between WebGPU and WebGL reloads the open model, and the page address keeps the chosen renderer. The examples also remember it when you open another example.
@@ -45,6 +47,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- WebXR sorting uses the same ready eyes as streaming LOD when one eye's viewport is empty.
+- In WebXR, `update()` and `shrinkResources()` called with one eye of `renderer.xr.getCamera()` keep the camera rig's transform on that eye. With a moved rig, Splats were generated and sorted from the wrong position before.
 - `forEachCenter()` reports the real center of a Splat whose scales are all 0, where it reported `NaN` before.
 - Cancelling a load that is still waiting behind another large load releases its data at once.
 - In the examples, a renderer switch that fails no longer leaves a frozen canvas, and the Blind Data loading bar no longer starts over partway through.

@@ -10,13 +10,10 @@ import {
 import { SplatEdit, SplatEditTexture } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
 import { SplatMesh } from "../scene/SplatMesh.js";
+import { getViews } from "../utils/cameraViews.js";
 import { threeRevision } from "../utils/three.js";
 import { decomposeSplatTransform } from "../utils/transforms.js";
-import {
-  getViews,
-  isWebGPURenderer,
-  usesNativeWebGPU,
-} from "./rendererUtils.js";
+import { isWebGPURenderer, usesNativeWebGPU } from "./rendererUtils.js";
 import {
   WebGLFallbackAccumulatorGenerator,
   getFallbackModifierGenerator,

@@ -1,38 +1,22 @@
 import * as THREE from "three";
 import { streamViews } from "../StreamCameras.js";
+
+function projectionScale(camera) {
+  const p = camera.projectionMatrix.elements;
+  return p[11] === 0
+    ? 1
+    : Math.max(Math.abs(p[0]), Math.abs(p[5])) * Math.tan(Math.PI / 8);
+}
+
 /**
  * Capture the cameras that see the group without traversing the manifest or
- * reducing matrix precision. WebXR selects detail from each eye's current pose.
+ * reducing matrix precision.
  */
 export function captureSogView(cameras, group) {
-  group.updateWorldMatrix(true, false);
-  const views = [];
-  for (const camera of streamViews(cameras)) {
-    const projection = camera.projectionMatrix.elements;
-    views.push({
-      // Invert matrixWorld like the splat projection: Camera.matrixWorldInverse
-      // can omit rig scale.
-      modelView: new THREE.Matrix4()
-        .copy(camera.matrixWorld)
-        .invert()
-        .multiply(group.matrixWorld).elements,
-      fovScale:
-        projection[11] === 0
-          ? 1
-          : 1 /
-            (Math.max(Math.abs(projection[0]), Math.abs(projection[5])) *
-              Math.tan(Math.PI / 8)),
-    });
-  }
+  const views = streamViews(cameras, group, projectionScale);
   let shown = cameras.length > 0;
   for (let node = group; node; node = node.parent) shown &&= node.visible;
   return { cameras: views, shown };
-}
-/** Stable key of a view, for skipping unchanged selection requests. */
-export function getSogViewKey(view) {
-  return view.cameras
-    .map((camera) => `${camera.modelView.join(",")}/${camera.fovScale}`)
-    .join(";");
 }
 /** One input's tree bounds. */
 export class SogVisibility {
@@ -63,7 +47,7 @@ export class SogVisibility {
         .multiply(this.sourceTransform);
       this.inverseModelView.copy(state.modelView).invert();
       state.cameraPosition.setFromMatrixPosition(this.inverseModelView);
-      state.fovScale = camera.fovScale;
+      state.fovScale = 1 / camera.scale;
     });
     return cameras;
   }

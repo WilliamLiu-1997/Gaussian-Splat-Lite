@@ -1,3 +1,5 @@
+import type { StreamView } from "../StreamCameras.js";
+
 export declare function radPageCosts(
   numSh: number,
   indexedSh: boolean,
@@ -22,14 +24,9 @@ export type RadLodChunk = {
   /** Center and scale/rotation bounds per Morton storage block. */
   boundsBlocks: Float32Array;
 };
-export type RadLodView = {
-  /** Object-to-camera transform; doubles preserve large scene translations. */
-  viewFromObject: number[];
-  /** Pixels per camera-space unit at depth 1, including projection zoom. */
-  pixelScale: number;
-};
 export type RadLodRequest = {
-  views: RadLodView[];
+  /** Scale is pixels per camera-space unit at depth 1, including projection zoom. */
+  views: StreamView[];
   /** Active inputs, each with its transform and decoded page costs. */
   sources: {
     id: number;

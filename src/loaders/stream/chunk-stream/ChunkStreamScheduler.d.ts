@@ -102,10 +102,9 @@ export declare abstract class ChunkStreamScheduler {
   get cameras(): readonly THREE.Camera[];
   hasCamera(camera: THREE.Camera): boolean;
   /**
-   * Select detail for this camera on each update. Detail follows distance,
-   * so it needs no resolution. For WebXR register renderer.xr.getCamera(): it
-   * selects the greatest detail needed by any eye. Returns whether the camera was
-   * newly added.
+   * Select detail by distance without setting a resolution. For WebXR, register
+   * renderer.xr.getCamera() to select from the midpoint between the eyes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera: THREE.Camera): boolean;
   /** Stop selecting detail for this camera. Returns whether it was registered. */

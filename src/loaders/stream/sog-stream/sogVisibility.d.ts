@@ -8,14 +8,12 @@ type PreparedCamera = {
 };
 /**
  * Capture the cameras that see the group without traversing the manifest or
- * reducing matrix precision. WebXR selects detail from each eye's current pose.
+ * reducing matrix precision.
  */
 export declare function captureSogView(
   cameras: readonly THREE.Camera[],
   group: THREE.Object3D,
 ): LodView;
-/** Stable key of a view, for skipping unchanged selection requests. */
-export declare function getSogViewKey(view: LodView): string;
 /** One input's tree bounds. */
 export declare class SogVisibility {
   private readonly manifest;

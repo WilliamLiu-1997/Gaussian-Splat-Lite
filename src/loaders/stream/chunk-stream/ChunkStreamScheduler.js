@@ -10,9 +10,9 @@ import {
   getSplatTextureBytes,
 } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
-import { StreamCameras } from "../StreamCameras.js";
+import { StreamCameras, streamViewKey } from "../StreamCameras.js";
 import { StreamSourceEffects } from "../StreamSourceEffects.js";
-import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
+import { captureSogView } from "../sog-stream/sogVisibility.js";
 import {
   checkLodBehindPenalty,
   checkStreamTransform,
@@ -404,10 +404,9 @@ export class ChunkStreamScheduler {
     return this.streamCameras.has(camera);
   }
   /**
-   * Select detail for this camera on each update. Detail follows distance,
-   * so it needs no resolution. For WebXR register renderer.xr.getCamera(): it
-   * selects the greatest detail needed by any eye that sees the region. Returns whether the camera was
-   * newly added.
+   * Select detail by distance without setting a resolution. For WebXR, register
+   * renderer.xr.getCamera() to select from the midpoint between the eyes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera) {
     if (this.disposed) return false;
@@ -501,7 +500,7 @@ export class ChunkStreamScheduler {
           0,
         ),
     );
-    const key = `${getSogViewKey(view)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}`;
+    const key = `${streamViewKey(view.cameras)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}`;
     if (key === this.lastRequestedKey) return;
     this.lastRequestedKey = key;
     this.selecting = true;

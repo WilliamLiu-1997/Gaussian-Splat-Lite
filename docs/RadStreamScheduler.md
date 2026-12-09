@@ -37,7 +37,7 @@ The three steps that matter:
 
 1. Add `streaming.group` to the scene. Move, rotate, scale, or hide the scene through this group.
 2. Register the camera and its resolution.
-3. Call `streaming.update()` before every render.
+3. Call `streaming.update()` before every render. In XR, follow one of the [WebXR update examples](#webxr).
 
 Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only.
 
@@ -84,7 +84,7 @@ Register several cameras to load detail for all of them. They share one selectio
 
 ### WebXR
 
-Register `renderer.xr.getCamera()` in place of your camera. Detail is chosen for each eye at the headset's resolution, so no resolution is needed:
+Register `renderer.xr.getCamera()` in place of your camera. RAD selects detail from the midpoint between the eyes using their average viewing direction. It uses the finer detail scale from the two eye projections and their viewport sizes, so you can omit `setResolution()` in XR.
 
 ```js
 const xrCamera = renderer.xr.getCamera();
@@ -97,10 +97,31 @@ renderer.xr.addEventListener("sessionend", () => {
   streaming.setCamera(camera);
   streaming.setResolutionFromRenderer(camera, renderer);
 });
+```
 
+Choose one of the following loops so LOD uses the current frame's eye poses.
+
+**With automatic XR camera updates (default)**, call `streaming.update()` in `scene.onBeforeRender`. Three.js has already updated the eye cameras when this callback runs.
+
+```js
 scene.onBeforeRender = () => streaming.update();
 
 renderer.setAnimationLoop(() => {
+  renderer.render(scene, camera);
+});
+```
+
+**To update streaming before `renderer.render()`**, synchronize the eye cameras yourself. Pass the same application camera you use for rendering to `renderer.xr.updateCamera()`.
+
+```js
+renderer.xr.cameraAutoUpdate = false;
+
+renderer.setAnimationLoop(() => {
+  if (renderer.xr.isPresenting) {
+    camera.updateWorldMatrix(true, false);
+    renderer.xr.updateCamera(camera);
+  }
+  streaming.update();
   renderer.render(scene, camera);
 });
 ```

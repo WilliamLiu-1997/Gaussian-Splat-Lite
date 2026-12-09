@@ -4,8 +4,8 @@ import {
   StorageBufferAttribute,
 } from "three/webgpu";
 import { getUnjitteredProjection } from "../../addons/neuralDenoiseState.js";
+import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
-import { getMeanViewPose, getViews } from "../rendererUtils.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
@@ -350,7 +350,7 @@ export class ProjectedSplats {
     this.state.viewStride.value = capacity;
     return true;
   }
-  render(accumulator, camera, geometry, radial, fastSort) {
+  render(accumulator, camera, geometry, radial, fastSort, poseViews) {
     if (this.error) throw this.error;
     const cameras = getViews(camera);
     const multiView = cameras[0] !== camera;
@@ -424,6 +424,7 @@ export class ProjectedSplats {
         inputs[length++] = node.shaderModifierStack.version;
     }
     for (const view of cameras) {
+      if (multiView) inputs[length++] = poseViews.includes(view);
       for (const value of view.matrixWorld.elements) inputs[length++] = value;
       for (const value of (monoProjection ?? view.projectionMatrix).elements)
         inputs[length++] = value;
@@ -452,7 +453,7 @@ export class ProjectedSplats {
     cameras.forEach((view, eye) => {
       this.setEye(eye, view, monoProjection, accumulator);
     });
-    this.setSortPose(cameras, accumulator);
+    this.setSortPose(poseViews, accumulator);
     const pending = [this.resetCount];
     this.slots.dispatch(this.renderer, accumulator, cameras, pending);
     pending.push(

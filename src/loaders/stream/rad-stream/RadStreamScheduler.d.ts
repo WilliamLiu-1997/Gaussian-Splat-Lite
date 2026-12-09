@@ -47,7 +47,6 @@ export declare class RadStreamScheduler {
   private readonly streamCameras;
   private readonly pages;
   private readonly pools;
-  private readonly matrix;
   private readonly inputs;
   private nextSourceId;
   private sourceRevision;
@@ -94,9 +93,9 @@ export declare class RadStreamScheduler {
   get cameras(): readonly THREE.Camera[];
   hasCamera(camera: THREE.Camera): boolean;
   /**
-   * Select detail for this camera on each update; set its resolution too. For
-   * WebXR register renderer.xr.getCamera(): each eye requests detail at its viewport
-   * resolution. Returns whether the camera was newly added.
+   * Select detail at this camera's resolution. For WebXR, register renderer.xr.getCamera()
+   * to select from the midpoint between the eyes using their viewport sizes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera: THREE.Camera): boolean;
   /** Stop selecting detail for this camera. Returns whether it was registered. */

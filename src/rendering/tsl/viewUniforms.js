@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getViews } from "../rendererUtils.js";
+import { getViews } from "../../utils/cameraViews.js";
 import { N, uniformBinding } from "./shaderUtils.js";
 /** Eye of the current WebXR draw; multiview draws both eyes at once. */
 export function viewIndex(camera) {

@@ -1,4 +1,5 @@
 import type { Box3 } from "three";
+import type { StreamView } from "../StreamCameras.js";
 
 export type LodRange = {
   level: number;
@@ -36,7 +37,7 @@ export type LodTreeNode = {
 export type LodBudgetMode = "target" | "limit";
 export type LodView = {
   /** Registered cameras that see the group; selection serves all of them. */
-  cameras: { modelView: number[]; fovScale: number }[];
+  cameras: StreamView[];
   shown: boolean;
 };
 export type LodTreeRequest = {

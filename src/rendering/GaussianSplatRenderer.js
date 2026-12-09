@@ -1,5 +1,10 @@
 import * as THREE from "three";
 import { SplatWorker } from "../runtime/SplatWorker.js";
+import {
+  getMeanViewMatrix,
+  getPoseViews,
+  isStandaloneCamera,
+} from "../utils/cameraViews.js";
 import { resolveTimer } from "../utils/three.js";
 import { MaterialState } from "./MaterialState.js";
 import { SortCenterCache } from "./SortCenterCache.js";
@@ -10,17 +15,13 @@ import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import {
   assertSupportedRenderer,
-  getMeanViewPose,
   getRenderFrame,
-  getViews,
   isWebGPURenderer,
 } from "./rendererUtils.js";
 import { DEFAULT_MIN_ALPHA, makeSplatUniforms } from "./uniforms.js";
 const renderToViewScaleTmp = new THREE.Vector3();
 const renderToViewMatrixTmp = new THREE.Matrix4();
 const renderTranslationTmp = new THREE.Matrix4();
-const headPositionTmp = new THREE.Vector3();
-const headTargetTmp = new THREE.Vector3();
 const UNSUPPORTED_CAMERA =
   "GaussianSplatRenderer draws ArrayCamera only for WebXR; render other views with separate cameras";
 /**
@@ -38,10 +39,7 @@ function isXRCamera(camera, renderer) {
  * of an ArrayCamera separately, as a camera with a viewport.
  */
 function isSupportedCamera(camera, renderer) {
-  return (
-    isXRCamera(camera, renderer) ||
-    (!camera.isArrayCamera && camera.viewport === undefined)
-  );
+  return isStandaloneCamera(camera) || isXRCamera(camera, renderer);
 }
 function assertSupportedCamera(camera, renderer) {
   if (!isSupportedCamera(camera, renderer)) throw new Error(UNSUPPORTED_CAMERA);
@@ -86,6 +84,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
 
     // Mean pose of the WebXR eyes; see getGenerationCamera().
     this.headCamera = new THREE.PerspectiveCamera();
+    this.headCamera.matrixAutoUpdate = false;
     this.maxSplats = 0;
     this.activeSplats = 0;
     this.accumulators = [];
@@ -339,27 +338,28 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         this.stochasticSample = (this.stochasticSample + 1) >>> 0;
       }
     }
+    const xrView = isXRCamera(camera, renderer);
+    const updateCamera = xrView ? renderer.xr.getCamera() : camera;
+    const poseViews = getPoseViews(updateCamera);
+    if (!poseViews.length) {
+      this.geometry.setIndirect(null);
+      this.geometry.instanceCount = 0;
+      return;
+    }
+    // Classic WebGL draws each eye separately; node backends select viewport
+    // uniforms per eye in the shader. XR preparation uses the first ready eye.
+    const viewport = camera.viewport ?? poseViews[0].viewport;
     const currentRenderTarget = renderer.getRenderTarget();
-    if (currentRenderTarget) {
-      this.renderSize.set(
-        currentRenderTarget.viewport.z,
-        currentRenderTarget.viewport.w,
-      );
+    const renderViewport = viewport ?? currentRenderTarget?.viewport;
+    if (renderViewport) {
+      this.renderSize.set(renderViewport.z, renderViewport.w);
     } else {
       renderer.getViewport(this.viewportSize);
       this.renderSize
         .set(this.viewportSize.z, this.viewportSize.w)
         .multiplyScalar(renderer.getPixelRatio());
     }
-    const xrView = isXRCamera(camera, renderer);
-    const updateCamera = xrView ? renderer.xr.getCamera() : camera;
-    // Classic WebGL draws each eye separately; node backends select viewport
-    // uniforms per eye in the shader. XR preparation uses the first eye's size.
-    const viewport =
-      camera.viewport ??
-      (xrView ? getViews(updateCamera)[0].viewport : undefined);
     this.uniforms.viewportOrigin.value.set(viewport?.x ?? 0, viewport?.y ?? 0);
-    if (viewport) this.renderSize.set(viewport.z, viewport.w);
     this.uniforms.renderSize.value.copy(this.renderSize);
     // Accumulator generation inside this draw would reset a classic WebGL
     // eye viewport and must not delay XR frames.
@@ -455,6 +455,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         geometry,
         this.sortRadial,
         this.fastSort,
+        poseViews,
       );
     } else {
       const splatTextures = display.getTextures();
@@ -513,7 +514,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       const { scene, shrinkResources } = request;
       // Three.js updates the scene's world matrices before it draws.
       if (!insideDraw && scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
-      if (!request.camera.isArrayCamera)
+      if (isStandaloneCamera(request.camera))
         request.camera.updateWorldMatrix(true, false);
       const camera = this.getGenerationCamera(request.camera);
       if (this.ownsTimer) this.timer.update();
@@ -601,7 +602,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   }
   updateWebGLFrame(scene, camera, frameCallbacks) {
     if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
-    if (!camera.isArrayCamera) camera.updateWorldMatrix(true, false);
+    if (isStandaloneCamera(camera)) camera.updateWorldMatrix(true, false);
     if (this.ownsTimer && frameCallbacks) this.timer.update();
   }
   async performUpdate({
@@ -618,7 +619,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const stochastic = this._stochastic;
     const modeChanged = stochastic !== this.sortedStochastic;
     // One viewpoint generates and sorts: the camera, or the WebXR head.
-    const camera = this.getGenerationCamera(updateCamera);
+    const views = getPoseViews(updateCamera);
+    const camera = this.getGenerationCamera(updateCamera, views);
     const center = new THREE.Vector3().setFromMatrixPosition(
       camera.matrixWorld,
     );
@@ -626,8 +628,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       .setFromMatrixColumn(camera.matrixWorld, 2)
       .normalize()
       .negate();
-    const moveTolerance =
-      0.001 * getCameraWorldScale(getViews(updateCamera)[0]);
+    const moveTolerance = 0.001 * getCameraWorldScale(views[0] ?? camera);
     const viewChanged =
       modeChanged ||
       (!stochastic &&
@@ -717,22 +718,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
    * Viewpoint for generation, spherical harmonics, the render origin and
    * sorting: the camera, or for WebXR eyes their mean pose, the shared head.
    */
-  getGenerationCamera(camera) {
-    const views = getViews(camera);
-    if (views.length < 2 || !isXRCamera(camera, this.renderer)) return views[0];
-    const position = headPositionTmp;
-    const target = headTargetTmp;
-    getMeanViewPose(views, position, target);
-    target.add(position);
+  getGenerationCamera(camera, views = getPoseViews(camera)) {
+    if (!isXRCamera(camera, this.renderer)) return camera;
     const head = this.headCamera;
-    head.matrixAutoUpdate = false;
-    head.matrix
-      .lookAt(
-        position,
-        target,
-        renderToViewScaleTmp.setFromMatrixColumn(views[0].matrixWorld, 1),
-      )
-      .setPosition(position);
+    // Explicit updates and resource compaction can run between tracked frames.
+    if (!views.length) return head;
+    getMeanViewMatrix(views, head.matrix);
     head.updateMatrixWorld(true);
     return head;
   }

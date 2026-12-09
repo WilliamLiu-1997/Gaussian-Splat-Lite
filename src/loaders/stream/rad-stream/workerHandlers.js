@@ -235,8 +235,8 @@ export function createRadStreamHandlers() {
           pageBytes.set([pageCpuBytes, pageGpuBytes], source * 2);
           request.views.forEach((view, index) => {
             const offset = (source * request.views.length + index) * stride;
-            multiplyMatrices(view.viewFromObject, transform, views, offset);
-            views[offset + 16] = view.pixelScale;
+            multiplyMatrices(view.modelView, transform, views, offset);
+            views[offset + 16] = view.scale;
             views[offset + 17] = lodBehindPenalty;
           });
         },

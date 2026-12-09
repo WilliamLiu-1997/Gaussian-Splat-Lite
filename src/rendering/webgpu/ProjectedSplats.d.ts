@@ -65,6 +65,7 @@ export declare class ProjectedSplats {
     geometry: SplatGeometry,
     radial: boolean,
     fastSort: boolean,
+    poseViews: readonly THREE.Camera[],
   ): boolean;
   /** Projection uniforms for one eye; eye 0 also serves mono draws. */
   private setEye;
