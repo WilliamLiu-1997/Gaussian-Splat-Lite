@@ -1,15 +1,16 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import { MathUtils, PerspectiveCamera, Scene, Vector3 } from "three";
 import { createRenderer } from "../../shared/exampleRenderer.js";
+import { frameBounds } from "../../shared/frameBounds.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { showModelCredits } from "../shared/modelCredits.js";
 import {
-  frameExampleModel,
   junkShop,
   littlestTokyo,
+  placeExampleModel,
 } from "../shared/models.js";
 import { SplatMorph } from "./SplatMorph.js";
 
@@ -25,7 +26,8 @@ const timeline = document.querySelector("#timeline");
 const clock = document.querySelector("#clock");
 const selectBackend = bindBackendSelect(setBackend);
 const scene = new Scene();
-const camera = new PerspectiveCamera(38, 1, 0.08, 150);
+const camera = new PerspectiveCamera(45, 1, 0.08, 150);
+const center = new Vector3(0, 2.6, 0);
 
 const endpointHold = 1;
 const travel = 4;
@@ -42,7 +44,12 @@ let morph;
 let disposed = false;
 
 function resetView() {
-  frameExampleModel(city, littlestTokyo, camera, active.controls);
+  const bounds = shop.getBoundingBox().applyMatrix4(shop.matrixWorld);
+  const distance = 20 / Math.min(1, camera.aspect);
+  const position = new Vector3()
+    .setFromSphericalCoords(distance, MathUtils.degToRad(70), 0)
+    .add(center);
+  frameBounds(bounds, camera, active.controls, position, center);
   active.requestFrame();
 }
 
@@ -125,14 +132,14 @@ async function setBackend(backend) {
     await city.initialized;
     if (disposed) return;
 
-    shop.rotation.x = junkShop.rotationX;
-    city.rotation.set(littlestTokyo.rotationX, -Math.PI / 5, 0, "YXZ");
-    city.scale.setScalar(6);
+    placeExampleModel(shop, junkShop);
+    placeExampleModel(city, littlestTokyo);
+
     scene.add(shop, city);
     morph = new SplatMorph({
       from: shop,
       to: city,
-      center: new Vector3(0, 2.6, 0),
+      center,
       duration: travel,
     });
     syncPlayback();
