@@ -7,7 +7,8 @@ import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
 import { bindModelSelect } from "../shared/modelSelect.js";
 import { frameExampleModel, placeExampleModel } from "../shared/models.js";
-import { bindDrag, deformModifier } from "./dragDeform.js";
+import { deformModifier } from "./deformModifier.js";
+import { bindDrag } from "./dragDeform.js";
 
 const shell = mountExampleShell({
   title: "Interactive Deform",

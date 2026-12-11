@@ -1,23 +1,6 @@
-import { SplatModifier } from "gaussian-splat-lite";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 
 import { bindEditPress } from "../shared/editPress.js";
-
-const shader = `
-  center += pullOffset * pullStrength *
-    (1.0 - smoothstep(0.0, pullRadius, distance(center, grabPoint)));
-`;
-
-export const deformModifier = new SplatModifier({
-  glsl: shader,
-  wgsl: shader,
-  uniforms: {
-    grabPoint: { type: "worldPosition", value: new Vector3() },
-    pullOffset: { type: "vec3", value: new Vector3() },
-    pullStrength: { type: "float", value: 1 },
-    pullRadius: { type: "float", value: 0.5 },
-  },
-});
 
 export function bindDrag({ renderer, controls }, camera, mesh, settings) {
   const canvas = renderer.domElement;
