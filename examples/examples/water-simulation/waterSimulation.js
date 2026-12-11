@@ -16,7 +16,7 @@ import { createGlass } from "./vessel.js";
 import { createWater } from "./water.js";
 
 const shell = mountExampleShell({
-  title: "Water Box",
+  title: "Water Simulation",
   viewportLabel: "Three-dimensional splat water",
   info: "Shake the water or send sea waves through it: choose under Controls → Action. Middle-drag, Ctrl-drag, or double-click and drag to do it by hand.",
 });
@@ -177,7 +177,7 @@ async function startWater() {
 async function buildWater() {
   lastTime = undefined;
   active.renderer.setAnimationLoop(null);
-  shell.showLoading({ name: "Water Box", size: 0 });
+  shell.showLoading({ name: "Water Simulation", size: 0 });
   shell.setLoadingDetail("Generating water splats…");
 
   water?.dispose(active.splats);
@@ -207,7 +207,7 @@ async function buildWater() {
   const waterCount = water.meshes[0].numSplats;
   const tankCount = glass.walls.numSplats + glass.base.numSplats;
   const duckCount = duckMesh.numSplats;
-  shell.showReady({ name: "Water Box" }, waterCount + tankCount + duckCount);
+  shell.showReady({ name: "Water Simulation" }, waterCount + tankCount + duckCount);
   document.querySelector("#file-stats").textContent =
     `Splats · Water ${waterCount.toLocaleString()} · Tank ${tankCount.toLocaleString()} · Duck ${duckCount.toLocaleString()}`;
   lastTime = performance.now();

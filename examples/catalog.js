@@ -37,10 +37,12 @@ export const examples = [
     ).href,
   },
   {
-    id: "water-box",
-    title: "Water Box",
-    thumbnail: new URL("./examples/water-box/thumbnail.webp", import.meta.url)
-      .href,
+    id: "water-simulation",
+    title: "Water Simulation",
+    thumbnail: new URL(
+      "./examples/water-simulation/thumbnail.webp",
+      import.meta.url,
+    ).href,
   },
   {
     id: "depth-of-field",

@@ -7,6 +7,10 @@ const stage = document.querySelector("#example-stage");
 const toggle = document.querySelector("#sidebar-toggle");
 const compact = window.matchMedia("(max-width: 640px)");
 const sidebarKey = "gsl.examples.sidebarExpanded";
+const legacyHashes = {
+  "#portal": "bubble-portals",
+  "#water-box": "water-simulation",
+};
 let preferredExpanded;
 
 try {
@@ -61,8 +65,7 @@ for (const { id, title, thumbnail } of examples) {
 }
 
 function showExample() {
-  const requestedId =
-    location.hash === "#portal" ? "bubble-portals" : location.hash.slice(1);
+  const requestedId = legacyHashes[location.hash] ?? location.hash.slice(1);
   const example = examples.find(({ id }) => id === requestedId) ?? examples[0];
   const hash = `#${example.id}`;
   if (location.hash !== hash) {
