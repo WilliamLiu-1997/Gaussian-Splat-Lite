@@ -1,0 +1,21 @@
+:root {
+  background: #000;
+}
+
+#viewport {
+  cursor: grab;
+}
+
+#viewport:active {
+  cursor: grabbing;
+}
+
+.water-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#act {
+  min-height: 1.5rem;
+}

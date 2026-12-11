@@ -557,6 +557,7 @@ class CameraController extends EventDispatcher {
   zooming;
   touchZooming;
   minDistance;
+  maxDistance = Infinity;
   minZoomLimit;
   wheelZoomEnabled = true;
   shiftDragPanEnabled = true;
@@ -702,6 +703,10 @@ class CameraController extends EventDispatcher {
   }
   get indicator() {
     return this.#pivotMesh;
+  }
+  /** Layers the pick ray tests: layer 0 unless more are enabled. */
+  get raycastLayers() {
+    return this.#raycaster.layers;
   }
   #clearPivotHideTimeout() {
     if (this.#pivotHideTimeout !== null) {
@@ -2103,9 +2108,11 @@ class CameraController extends EventDispatcher {
     );
   }
   #limitCameraDistance(pivotPosition) {
-    if (!this.#ellipsoid || this.#isCameraCenterMode()) return;
-    // Compute max allowed radius
-    const maxRadius = this.#ellipsoidMaxRadius * 3;
+    const maxRadius =
+      this.#ellipsoid && !this.#isCameraCenterMode()
+        ? Math.min(this.maxDistance, this.#ellipsoidMaxRadius * 3)
+        : this.maxDistance;
+    if (maxRadius === Infinity) return;
     // Get current camera distance from origin
     const currentDistance = this.#camera.position.length();
     // If the camera is already within limits, do nothing
