@@ -38,7 +38,10 @@ export function createStudioSurfaces() {
     stoneGrain(uv, seed, width) {
       // Sample only the stone interiors so the scan's joints stay out of the square tiles.
       const patch = vec2(seed, seed.mul(2).fract()).mul(2).floor();
-      const at = uv.mul(0.16).add(patch.mul(vec2(0.45, 0.25))).add(vec2(0.14, 0.5));
+      const at = uv
+        .mul(0.16)
+        .add(patch.mul(vec2(0.45, 0.25)))
+        .add(vec2(0.14, 0.5));
       const stone = tile(at, width.mul(0.16), 0, vec3(0.565));
       return stone.g.sub(0.565).mul(0.52).add(1);
     },

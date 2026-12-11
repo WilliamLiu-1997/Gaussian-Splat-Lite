@@ -3,7 +3,7 @@ import {
   SplatMesh,
   SplatModifier,
 } from "gaussian-splat-lite";
-import { Group, Matrix3, Matrix4, Vector2, Vector3 } from "three";
+import { Group, Matrix3, Vector2, Vector3 } from "three";
 import {
   Break,
   Fn,
@@ -25,7 +25,8 @@ import {
 } from "three/tsl";
 import { display } from "./display.js";
 import { layoutAround, layoutSplats, wallNet } from "./layout.js";
-import { netUniforms, reader, sendNet } from "./net.js";
+import { createNetTable } from "./net.js";
+import { lying, normalOf } from "./orient.js";
 import { throughWater } from "./refraction.js";
 
 // Waves 2.5 to 45 cm long, too short for the simulation: four bands of three
@@ -198,56 +199,79 @@ const wallReach = 1.3;
 const aroundSize = 0.7;
 const aroundSteps = 12;
 
-// Rotate the flat axis of a splat (its Z) onto a direction.
-function flatTo(direction) {
-  const axis = select(direction.z.lessThan(0), direction.negate(), direction);
-  return vec4(axis.y.negate(), axis.x, 0, axis.z.add(1)).normalize();
+// How far along a line the bounds from low to high end, for one axis: the
+// line starts at start and moves by step for each unit of its length.
+function exit(start, step, low, high) {
+  return select(step.greaterThan(0), high, low)
+    .sub(start)
+    .div(select(step.abs().lessThan(1e-6), 1e-6, step));
 }
 
-// The same, with the splat's long axis (its X) turned as near to a second
-// direction as that leaves room for.
-function lying(direction, along) {
-  const turned = flatTo(direction).toVar();
-  const way = along.toVar();
-  const lie = vec2(
-    way
-      .dot(
-        vec3(
-          turned.y.mul(turned.y).mul(-2).add(1),
-          turned.x.mul(turned.y).mul(2),
-          turned.w.mul(turned.y).mul(-2),
-        ),
-      )
-      .add(1e-5),
-    way.dot(
-      vec3(
-        turned.x.mul(turned.y).mul(2),
-        turned.x.mul(turned.x).mul(-2).add(1),
-        turned.w.mul(turned.x).mul(2),
-      ),
-    ),
-  ).toVar();
-  const heading = lie
-    .normalize()
-    .mul(select(lie.x.lessThan(0), -1, 1))
-    .toVar();
-  const half = heading.x.add(1).mul(0.5).sqrt().toVar();
-  const spin = heading.y.div(half.mul(2)).toVar();
-  return vec4(
-    turned.x.mul(half).add(turned.y.mul(spin)),
-    turned.y.mul(half).sub(turned.x.mul(spin)),
-    turned.w.mul(spin),
-    turned.w.mul(half),
-  );
+// How much of the light on the bed shows over water that is stirred this
+// much. A little motion brings out a little of it.
+function liveliness(stirring) {
+  return stirring
+    .pow2()
+    .div(stirring.pow2().add(0.2 ** 2))
+    .add(0.12);
+}
+
+// Follow a line up to where it leaves the water, between the lengths first
+// and last along it. under(length) tells how far under the surface the line
+// is at a length. found is 1 where the line leaves the water, and length is
+// how far along it does.
+function leaveWater(under, first, last) {
+  const found = float(0).toVar();
+  // The last place that was found under the surface, and the first one over
+  // it. Between them the line crosses about where straight lines would.
+  const near = first.toVar();
+  const nearGap = float(1e-6).toVar();
+  const far = first.toVar();
+  const farGap = float(0).toVar();
+  const cross = () =>
+    mix(near, far, nearGap.div(nearGap.sub(farGap).max(1e-6)));
+  const narrowed = float(0).toVar();
+  // Step along the line until it is over the surface, then narrow the place
+  // down twice.
+  Loop(aroundSteps + 3, ({ i }) => {
+    const stepped = float(i).div(aroundSteps);
+    If(found.lessThan(0.5).and(stepped.greaterThan(1)), () => {
+      Break();
+    });
+    const length = select(
+      found.greaterThan(0.5),
+      cross(),
+      mix(first, last, stepped),
+    ).toVar();
+    const gap = under(length).toVar();
+    If(found.greaterThan(0.5).or(gap.lessThanEqual(0)), () => {
+      If(gap.greaterThan(0), () => {
+        near.assign(length);
+        nearGap.assign(gap);
+      }).Else(() => {
+        far.assign(length);
+        farGap.assign(gap);
+      });
+      narrowed.addAssign(found);
+      found.assign(1);
+      If(narrowed.greaterThan(1.5), () => {
+        Break();
+      });
+    }).Else(() => {
+      near.assign(length);
+      nearGap.assign(gap);
+    });
+  });
+  return { found, length: cross() };
 }
 
 // count is the target splat count for each view (above or inside the water).
-// Add water.object to the scene and await each water.meshes entry's initialized promise.
-// backdrop(direction, position, width) returns the
-// linear color reflected from a world position. Without a refraction capture
-// it also supplies the transmitted color. width is the area width to average.
-// light(position, normal) returns the light that falls on a world position, for the
-// white water.
+// Add water.object to the scene and await each water.meshes entry's
+// initialized promise. backdrop(direction, position, width) returns the linear
+// color reflected from a world position. Without a refraction capture it also
+// supplies the transmitted color. width is the area width to average.
+// light(position, normal) returns the light that falls on a world position,
+// for the white water.
 export function createWater({
   fluid,
   refraction,
@@ -261,14 +285,7 @@ export function createWater({
   // An eye in the water sees the surface with splats of its own.
   const around = layoutAround(layout.centers.length / 3);
   const walls = wallNet(fluid);
-  const wallBlocks = netUniforms("r", walls);
-  const nets = [
-    { net: heights, blocks: netUniforms("h", heights) },
-    { net: churned, blocks: netUniforms("c", churned) },
-    { net: whitened, blocks: netUniforms("w", whitened) },
-    { net: drifted[0], blocks: netUniforms("x", drifted[0]) },
-    { net: drifted[1], blocks: netUniforms("z", drifted[1]) },
-  ];
+  const table = createNetTable([heights, churned, whitened, ...drifted, walls]);
 
   const modifier = new SplatModifier({
     uniforms: {
@@ -285,24 +302,10 @@ export function createWater({
       around: { type: "float", value: 0 },
       ground: { type: "float", value: 0 },
       span: { type: "vec2", value: new Vector2() },
-      ...Object.fromEntries(
-        [...nets, { blocks: wallBlocks }].flatMap(({ blocks }) =>
-          blocks.map(({ name }) => [
-            name,
-            { type: "mat4", value: new Matrix4() },
-          ]),
-        ),
-      ),
     },
     tsl(splat, u) {
       const { center, rotation, scale, color, shapeAmount, renderOrigin } =
         splat;
-      const surfaceAt = reader(u, "h", heights);
-      const churnAt = reader(u, "c", churned);
-      const whiteAt = reader(u, "w", whitened);
-      const driftX = reader(u, "x", drifted[0]);
-      const driftZ = reader(u, "z", drifted[1]);
-      const roomAt = reader(u, "r", walls);
       const seen = (direction, position, width) =>
         backdrop(direction, position.add(renderOrigin), width);
       const unit = u.basis
@@ -325,15 +328,11 @@ export function createWater({
         const from = u.inverse.mul(u.eye.sub(u.origin)).toVar();
         const ray = u.inverse.mul(center.sub(u.eye)).normalize().toVar();
         const climb = ray.y.max(1e-3);
-        const side = (start, step, low, high) =>
-          select(step.greaterThan(0), high, low)
-            .sub(start)
-            .div(select(step.abs().lessThan(1e-6), 1e-6, step));
         const last = u.span.y
           .sub(from.y)
           .div(climb)
           .min(
-            side(
+            exit(
               from.x,
               ray.x,
               heights.x,
@@ -341,7 +340,7 @@ export function createWater({
             ),
           )
           .min(
-            side(
+            exit(
               from.z,
               ray.z,
               heights.z,
@@ -349,539 +348,506 @@ export function createWater({
             ),
           )
           .toVar();
-        // How far under the surface the line is, a length along it.
-        const under = (length) =>
-          surfaceAt(from.xz.add(ray.xz.mul(length))).x.sub(
-            from.y.add(ray.y.mul(length)),
-          );
         const first = u.span.x.sub(from.y).div(climb).max(0).toVar();
-        // The last place that was found under the surface, and the first
-        // one over it. Between them the line crosses about where straight
-        // lines would.
-        const near = first.toVar();
-        const nearGap = float(1e-6).toVar();
-        const far = first.toVar();
-        const farGap = float(0).toVar();
-        const cross = () =>
-          mix(near, far, nearGap.div(nearGap.sub(farGap).max(1e-6)));
-        const narrowed = float(0).toVar();
-        found.assign(0);
-        // Step along the line until it is over the surface, then narrow the
-        // place down twice.
-        Loop(aroundSteps + 3, ({ i }) => {
-          const stepped = float(i).div(aroundSteps);
-          If(found.lessThan(0.5).and(stepped.greaterThan(1)), () => {
-            Break();
-          });
-          const length = select(
-            found.greaterThan(0.5),
-            cross(),
-            mix(first, last, stepped),
-          ).toVar();
-          const gap = under(length).toVar();
-          If(found.greaterThan(0.5).or(gap.lessThanEqual(0)), () => {
-            If(gap.greaterThan(0), () => {
-              near.assign(length);
-              nearGap.assign(gap);
-            }).Else(() => {
-              far.assign(length);
-              farGap.assign(gap);
-            });
-            narrowed.addAssign(found);
-            found.assign(1);
-            If(narrowed.greaterThan(1.5), () => {
-              Break();
-            });
-          }).Else(() => {
-            near.assign(length);
-            nearGap.assign(gap);
-          });
-        });
-        const place = from.xz.add(ray.xz.mul(cross())).toVar();
+        const out = leaveWater(
+          (length) =>
+            table
+              .at(heights, from.xz.add(ray.xz.mul(length)))
+              .height()
+              .sub(from.y.add(ray.y.mul(length))),
+          first,
+          last,
+        );
+        const place = from.xz.add(ray.xz.mul(out.length)).toVar();
         // Not where a wall stands.
-        wall.assign(roomAt(place).xyz);
-        found.mulAssign(step(0, wall.x));
+        found.assign(out.found);
+        If(found.greaterThan(0.5), () => {
+          wall.assign(table.at(walls, place).surface());
+          found.assign(step(0, wall.x));
+        });
         local.assign(vec3(place.x, u.ground, place.y));
         tag.assign(vec3(0));
       });
-      const wave = surfaceAt(local.xz).toVar();
-      // White water: air beaten into the water where a wave breaks.
-      const air = whiteAt(local.xz).x.max(0).toVar();
-      const stirred = churnAt(local.xz).x.clamp(0, 1).toVar();
-      // Very shallow water stays smooth.
-      const deep = smoothstep(0.004, 0.06, wave.x.sub(local.y)).toVar();
-      const stirring = stirred.mul(deep).toVar();
-      const chop = stirring.add(0.015).toVar();
-      const wander = wandering(local.xz, u.time);
-      const small = wavelet(local.xz, u.time, wander, chop);
-      // A steep face that moves turns white at once.
-      const beaten = air
-        .add(smoothstep(0.5, 1.1, wave.yz.length()).mul(stirred).mul(0.5))
-        .toVar();
-      // How much of this place it covers, and how high it stands.
-      const white = vec2(0).toVar();
-      // How steeply its lumps rise along X and Z.
-      const lumpy = vec2(0).toVar();
-      // How far the white water has come, and its fine grain.
-      const flow = vec2(0).toVar();
-      const grain = float(0).toVar();
-      If(beaten.greaterThan(0.01), () => {
-        // Its pattern travels with the water, and the small waves push it
-        // around.
-        flow.assign(vec2(driftX(local.xz).x, driftZ(local.xz).x));
-        const at = local.xz.add(flow).add(small.slope.mul(0.004)).toVar();
-        // No two stretches of it are alike: its pattern wanders, and it
-        // lies thicker in some places than in others.
-        const uneven = mx_noise_vec3(vec3(at.mul(0.9).add(40), 1.7)).toVar();
-        at.addAssign(uneven.xy.mul(0.22));
-        const amount = beaten
-          .mul(uneven.z.mul(1.2).add(1).clamp(0.45, 1.6))
-          .toVar();
-        // It fizzes.
-        grain.assign(
-          mx_noise_float(vec3(at.x.mul(70), at.y.mul(70), u.time.mul(2.5))),
-        );
-        // The pattern keeps its shape on a steep face. The lumps seethe.
-        const place = vec3(at.x, wave.x, at.y).toVar();
-        const rise = u.time.mul(0.2).toVar();
-        white.assign(surf(place, rise, amount));
-        const apart = 0.006;
-        lumpy.assign(
-          vec2(
-            surf(place.add(vec3(apart, 0, 0)), rise, amount).y,
-            surf(place.add(vec3(0, 0, apart)), rise, amount).y,
-          )
-            .sub(white.y)
-            .div(apart),
-        );
-      });
-      // Plenty of it stands above the water, and bulges from a steep
-      // face that breaks.
-      const swell = white.y
-        .mul(smoothstep(0.2, 0.8, beaten))
-        .mul(
-          smoothstep(0.4, 1.2, wave.yz.length())
-            .mul(air.min(1))
-            .mul(0.05)
-            .add(0.05),
-        );
-      const raised = wave.x.add(small.height).add(swell);
-      // Nothing of it stands above the rim.
-      const level = (
-        Number.isFinite(fluid.rim) ? raised.min(fluid.rim) : raised
-      ).toVar();
-      // Which way the splat faces, and how much water lies above and below it.
-      const depth = level.sub(local.y).toVar();
-      const facet = vec3(0, 1, 0).toVar();
-      const above = float(0).toVar();
-      const below = depth.max(0).toVar();
-      const shown = smoothstep(0, 0.003, depth).mul(found).toVar();
-      const open = float(1).toVar();
-      const size = scale.x.toVar();
-      // How fast the face turns along a wall, per unit of length.
-      const bend = float(0).toVar();
-      If(tag.r.greaterThan(0.5), () => {
-        // On a wall: the splat stays where it is.
-        const axis = rotation.normalize().toVar();
-        facet.assign(
-          vec3(
-            axis.x.mul(axis.z).add(axis.w.mul(axis.y)).mul(2),
-            axis.y.mul(axis.z).sub(axis.w.mul(axis.x)).mul(2),
-            axis.x.mul(axis.x).add(axis.y.mul(axis.y)).mul(-2).add(1),
-          ),
-        );
-        // The water against a wall ends at the surface and at the bed. A
-        // splat that would reach past either is drawn as the part of it that
-        // is left: so both ends are clean lines.
-        const half = scale.y.div(unit).mul(wallReach);
-        const height = tag.g.mul(layout.height);
-        const up = depth.min(half);
-        const down = height.min(half);
-        const left = up.add(down);
-        const shift = up.sub(down).mul(0.5);
-        center.addAssign(u.basis.mul(vec3(0, shift, 0)));
-        scale.y.mulAssign(left.div(half.mul(2)).max(0));
-        above.assign(depth.sub(shift).max(0));
-        below.assign(height.add(shift));
-        shown.assign(step(half.mul(0.3), left));
-        open.assign(0);
-        const turn = tag.b.div(0.45);
-        bend.assign(turn.mul(10).div(turn.oneMinus().max(0.05)));
+      If(found.lessThan(0.5), () => {
+        scale.assign(vec3(0));
       }).Else(() => {
-        // Where a sheet of water ends on dry ground, its edge is round.
-        const rim = wave.yz
-          .div(wave.yz.length().max(0.002))
-          .mul(smoothstep(0.006, 0, depth))
-          .mul(1.2);
-        const slope = vec3(
-          wave.y.add(small.slope.x).add(rim.x).negate(),
-          1,
-          wave.z.add(small.slope.y).add(rim.y).negate(),
+        const fine = table.at(heights, local.xz);
+        const coarse = table.at(churned, local.xz);
+        const wave = fine.surface().toVar();
+        // White water: air beaten into the water where a wave breaks.
+        const air = fine.height(whitened).max(0).toVar();
+        const stirred = coarse.height().clamp(0, 1).toVar();
+        // Very shallow water stays smooth.
+        const deep = smoothstep(0.004, 0.06, wave.x.sub(local.y)).toVar();
+        const stirring = stirred.mul(deep).toVar();
+        const chop = stirring.add(0.015).toVar();
+        const wander = wandering(local.xz, u.time);
+        const small = wavelet(local.xz, u.time, wander, chop);
+        // A steep face that moves turns white at once.
+        const beaten = air
+          .add(smoothstep(0.5, 1.1, wave.yz.length()).mul(stirred).mul(0.5))
+          .toVar();
+        // How much of this place it covers, and how high it stands.
+        const white = vec2(0).toVar();
+        // How steeply its lumps rise along X and Z.
+        const lumpy = vec2(0).toVar();
+        // How far the white water has come, and its fine grain.
+        const flow = vec2(0).toVar();
+        const grain = float(0).toVar();
+        If(beaten.greaterThan(0.01), () => {
+          // Its pattern travels with the water, and the small waves push it
+          // around.
+          flow.assign(
+            vec2(coarse.height(drifted[0]), coarse.height(drifted[1])),
+          );
+          const at = local.xz.add(flow).add(small.slope.mul(0.004)).toVar();
+          // No two stretches of it are alike: its pattern wanders, and it
+          // lies thicker in some places than in others.
+          const uneven = mx_noise_vec3(vec3(at.mul(0.9).add(40), 1.7)).toVar();
+          at.addAssign(uneven.xy.mul(0.22));
+          const amount = beaten
+            .mul(uneven.z.mul(1.2).add(1).clamp(0.45, 1.6))
+            .toVar();
+          // It fizzes.
+          grain.assign(
+            mx_noise_float(vec3(at.x.mul(70), at.y.mul(70), u.time.mul(2.5))),
+          );
+          // The pattern keeps its shape on a steep face. The lumps seethe.
+          const place = vec3(at.x, wave.x, at.y).toVar();
+          const rise = u.time.mul(0.2).toVar();
+          white.assign(surf(place, rise, amount));
+          const apart = 0.006;
+          lumpy.assign(
+            vec2(
+              surf(place.add(vec3(apart, 0, 0)), rise, amount).y,
+              surf(place.add(vec3(0, 0, apart)), rise, amount).y,
+            )
+              .sub(white.y)
+              .div(apart),
+          );
+        });
+        // Plenty of it stands above the water, and bulges from a steep
+        // face that breaks.
+        const swell = white.y
+          .mul(smoothstep(0.2, 0.8, beaten))
+          .mul(
+            smoothstep(0.4, 1.2, wave.yz.length())
+              .mul(air.min(1))
+              .mul(0.05)
+              .add(0.05),
+          );
+        const raised = wave.x.add(small.height).add(swell);
+        // Nothing of it stands above the rim.
+        const level = (
+          Number.isFinite(fluid.rim) ? raised.min(fluid.rim) : raised
         ).toVar();
-        facet.assign(u.normals.mul(slope).normalize());
-        center.assign(
-          u.origin.add(
-            u.basis.mul(
-              vec3(local.x, level, local.z).add(
-                vec3(slope.x, 0, slope.z).mul(swell.div(slope.length())),
+        // Which way the splat faces, and how much water lies above and below it.
+        const depth = level.sub(local.y).toVar();
+        const facet = vec3(0, 1, 0).toVar();
+        const above = float(0).toVar();
+        const below = depth.max(0).toVar();
+        const shown = smoothstep(0, 0.003, depth).toVar();
+        const open = float(1).toVar();
+        const size = scale.x.toVar();
+        // How fast the face turns along a wall, per unit of length.
+        const bend = float(0).toVar();
+        If(tag.r.greaterThan(0.5), () => {
+          // On a wall: the splat stays where it is.
+          facet.assign(normalOf(rotation));
+          // The water against a wall ends at the surface and at the bed. A
+          // splat that would reach past either is drawn as the part of it that
+          // is left: so both ends are clean lines.
+          const half = scale.y.div(unit).mul(wallReach);
+          const height = tag.g.mul(layout.height);
+          const up = depth.min(half);
+          const down = height.min(half);
+          const left = up.add(down);
+          const shift = up.sub(down).mul(0.5);
+          center.addAssign(u.basis.mul(vec3(0, shift, 0)));
+          scale.y.mulAssign(left.div(half.mul(2)).max(0));
+          above.assign(depth.sub(shift).max(0));
+          below.assign(height.add(shift));
+          shown.assign(step(half.mul(0.3), left));
+          open.assign(0);
+          const turn = tag.b.div(0.45);
+          bend.assign(turn.mul(10).div(turn.oneMinus().max(0.05)));
+        }).Else(() => {
+          // Where a sheet of water ends on dry ground, its edge is round.
+          const rim = wave.yz
+            .div(wave.yz.length().max(0.002))
+            .mul(smoothstep(0.006, 0, depth))
+            .mul(1.2);
+          const slope = vec3(
+            wave.y.add(small.slope.x).add(rim.x).negate(),
+            1,
+            wave.z.add(small.slope.y).add(rim.y).negate(),
+          ).toVar();
+          facet.assign(u.normals.mul(slope).normalize());
+          center.assign(
+            u.origin.add(
+              u.basis.mul(
+                vec3(local.x, level, local.z).add(
+                  vec3(slope.x, 0, slope.z).mul(swell.div(slope.length())),
+                ),
               ),
             ),
-          ),
-        );
-        // Splats on a slope cover more surface.
-        size.mulAssign(slope.length().min(1.5));
-        // White water that has travelled is drawn out along its way: turn
-        // the splat's long axis that way.
-        rotation.assign(lying(facet, u.basis.mul(vec3(flow.x, 0, flow.y))));
-        // Not on a steep face: there it would smear the white water down
-        // the slope.
-        const drawnOut = smoothstep(0.02, 0.2, flow.length())
-          .mul(white.x)
-          .mul(smoothstep(0.4, 0.9, wave.yz.length()).oneMinus());
-        scale.assign(
-          vec3(
-            size.mul(drawnOut.mul(1.4).add(1)),
-            size.mul(drawnOut.mul(-0.2).add(1)),
-            size.mul(0.12),
-          ),
-        );
-        // Around an eye in the water, it is turned to the eye and fills its
-        // share of the view.
-        If(projected.and(found.greaterThan(0.5)), () => {
-          const away = center.sub(u.eye).toVar();
-          const gaze = away.normalize().toVar();
-          size.assign(away.length().mul(around.spacing * aroundSize));
-          // The water ends at a wall, in a clean line: a splat that would
-          // reach past the nearest wall, as the eye sees it, is drawn as
-          // the part of it that is left.
-          const half = size.mul(wallReach).toVar();
-          const toward = u.basis.mul(vec3(wall.y, 0, wall.z).negate()).toVar();
-          const apart = toward.length().toVar();
-          const toWall = toward.div(apart.max(1e-6)).mul(wall.x.mul(unit));
-          const across = toWall.sub(gaze.mul(toWall.dot(gaze))).toVar();
-          // Midway between two walls neither is the nearest: nothing is cut.
-          const room = select(
-            apart.greaterThan(1e-4),
-            across.length(),
-            half,
-          ).toVar();
-          const edge = across.div(across.length().max(1e-6)).toVar();
-          const kept = room.min(half);
-          center.addAssign(edge.mul(kept.sub(half).mul(0.5)));
-          rotation.assign(lying(gaze, edge));
+          );
+          // Splats on a slope cover more surface.
+          size.mulAssign(slope.length().min(1.5));
+          // White water that has travelled is drawn out along its way: turn
+          // the splat's long axis that way.
+          rotation.assign(lying(facet, u.basis.mul(vec3(flow.x, 0, flow.y))));
+          // Not on a steep face: there it would smear the white water down
+          // the slope.
+          const drawnOut = smoothstep(0.02, 0.2, flow.length())
+            .mul(white.x)
+            .mul(smoothstep(0.4, 0.9, wave.yz.length()).oneMinus());
           scale.assign(
             vec3(
-              size.mul(kept.add(half).div(half.mul(2))),
-              size,
+              size.mul(drawnOut.mul(1.4).add(1)),
+              size.mul(drawnOut.mul(-0.2).add(1)),
               size.mul(0.12),
             ),
           );
-        });
-      });
-      shapeAmount.assign(0.25);
-      const position = center.toVar();
-      const towards = u.eye.sub(position).normalize().toVar();
-      // The eye is in the air (0), in the water (1) or under the water (2).
-      const inside = u.eyeAt.greaterThan(0.5).and(u.eyeAt.lessThan(1.5));
-      const under = u.eyeAt.greaterThan(1.5);
-      // From under the water, a face that turns away is seen through the
-      // bed, which bends the ray on its way in. The bed is taken to be level.
-      const fromBelow = under.and(facet.dot(towards).lessThan(0));
-      const view = select(
-        fromBelow,
-        towards
-          .negate()
-          .refract(vec3(0, -1, 0), 1 / 1.333)
-          .negate(),
-        towards,
-      ).toVar();
-      const facing = facet.dot(view).toVar();
-      // The ray comes to the face through the water, or through the air.
-      const wet = inside.or(fromBelow);
-      const sheet = open.greaterThan(0.5);
-      // An eye in the water looks out through the walls: the capture shows
-      // what stands behind them.
-      shown.mulAssign(select(wet, select(inside, open, 1), step(0, facing)));
-
-      If(shown.greaterThan(0), () => {
-        const cosine = facing.max(0);
-        const mirrored = view.negate().reflect(facet).toVar();
-        // The way out of the water through the face, for a ray in the water:
-        // there is none where the face mirrors all of the light.
-        const outward = facet.mul(select(facing.greaterThan(0), -1, 1)).toVar();
-        const leaving = view.negate().refract(outward.negate(), 1.333).toVar();
-        const escapes = leaving.dot(outward).toVar();
-        const passes = escapes
-          .oneMinus()
-          .pow(5)
-          .mul(0.98)
-          .add(0.02)
-          .oneMinus()
-          .mul(step(1e-4, escapes))
-          .toVar();
-        // The ray whose end the capture shows. From the air, it bends into
-        // the water. In the water, the face mirrors it back into the water:
-        // but the surface seen through the bed lets it out above.
-        const bent = select(
-          wet,
-          select(fromBelow.and(sheet), leaving, mirrored),
-          view.negate().refract(facet, 1 / 1.333),
-        ).toVar();
-
-        // Follow that ray to the bed. A ray that climbs first reflects
-        // off the underside of the surface on its way.
-        const fall = select(
-          bent.y.lessThan(0),
-          below,
-          above.mul(2).add(below),
-        ).mul(unit);
-        const run = fall.div(bent.y.abs().max(0.05)).toVar();
-        // From the air, a ray is followed no further than this. An eye in
-        // the water sees far along the underside of the surface.
-        const reach = run.min(unit.mul(select(inside, 12, 2.6))).toVar();
-        const travel = bent.mul(reach).toVar();
-        const waterline = above.mul(unit);
-        // Fold the path at the waterline. A grazing ray can reach the
-        // distance limit while it is still above the bed.
-        const landing = position
-          .add(
-            select(
-              fromBelow,
-              bent.mul(unit.mul(8)),
+          // Around an eye in the water, it is turned to the eye and fills its
+          // share of the view.
+          If(projected, () => {
+            const away = center.sub(u.eye).toVar();
+            const gaze = away.normalize().toVar();
+            size.assign(away.length().mul(around.spacing * aroundSize));
+            // The water ends at a wall, in a clean line: a splat that would
+            // reach past the nearest wall, as the eye sees it, is drawn as
+            // the part of it that is left.
+            const half = size.mul(wallReach).toVar();
+            const toward = u.basis
+              .mul(vec3(wall.y, 0, wall.z).negate())
+              .toVar();
+            const apart = toward.length().toVar();
+            const toWall = toward.div(apart.max(1e-6)).mul(wall.x.mul(unit));
+            const across = toWall.sub(gaze.mul(toWall.dot(gaze))).toVar();
+            // Midway between two walls neither is the nearest: nothing is cut.
+            const room = select(
+              apart.greaterThan(1e-4),
+              across.length(),
+              half,
+            ).toVar();
+            const edge = across.div(across.length().max(1e-6)).toVar();
+            const kept = room.min(half);
+            center.addAssign(edge.mul(kept.sub(half).mul(0.5)));
+            rotation.assign(lying(gaze, edge));
+            scale.assign(
               vec3(
-                travel.x,
-                waterline.sub(waterline.sub(travel.y).abs()),
-                travel.z,
+                size.mul(kept.add(half).div(half.mul(2))),
+                size,
+                size.mul(0.12),
               ),
-            ),
-          )
-          .toVar();
-        // The rest of the light comes from the surroundings. From the air,
-        // the face mirrors them. In the water, the surface shows them beyond
-        // it, all of the air squeezed into a round window overhead.
-        const beyond = mirrored.toVar();
-        If(sheet, () => {
-          If(inside.and(escapes.greaterThan(1e-4)), () => {
-            beyond.assign(leaving);
-          });
-        })
-          .ElseIf(fromBelow, () => {
-            // A wall seen through the bed mirrors the ray up to the surface,
-            // which lets it out.
-            const out = mirrored.refract(
-              vec3(wave.y, -1, wave.z).normalize(),
-              1.333,
             );
-            If(out.dot(out).greaterThan(0.5), () => {
-              beyond.assign(out);
+          });
+        });
+        shapeAmount.assign(0.25);
+        const position = center.toVar();
+        const towards = u.eye.sub(position).normalize().toVar();
+        // The eye is in the air (0), in the water (1) or under the water (2).
+        const inside = u.eyeAt.greaterThan(0.5).and(u.eyeAt.lessThan(1.5));
+        const under = u.eyeAt.greaterThan(1.5);
+        // From under the water, a face that turns away is seen through the
+        // bed, which bends the ray on its way in. The bed is taken to be level.
+        const fromBelow = under.and(facet.dot(towards).lessThan(0));
+        const view = select(
+          fromBelow,
+          towards
+            .negate()
+            .refract(vec3(0, -1, 0), 1 / 1.333)
+            .negate(),
+          towards,
+        ).toVar();
+        const facing = facet.dot(view).toVar();
+        // The ray comes to the face through the water, or through the air.
+        const wet = inside.or(fromBelow);
+        const sheet = open.greaterThan(0.5);
+        // An eye in the water looks out through the walls: the capture shows
+        // what stands behind them.
+        shown.mulAssign(select(wet, select(inside, open, 1), step(0, facing)));
+
+        If(shown.greaterThan(0), () => {
+          const cosine = facing.max(0);
+          const mirrored = view.negate().reflect(facet).toVar();
+          // The way out of the water through the face, for a ray in the water:
+          // there is none where the face mirrors all of the light.
+          const outward = facet
+            .mul(select(facing.greaterThan(0), -1, 1))
+            .toVar();
+          const leaving = view
+            .negate()
+            .refract(outward.negate(), 1.333)
+            .toVar();
+          const escapes = leaving.dot(outward).toVar();
+          const passes = escapes
+            .oneMinus()
+            .pow(5)
+            .mul(0.98)
+            .add(0.02)
+            .oneMinus()
+            .mul(step(1e-4, escapes))
+            .toVar();
+          // The ray whose end the capture shows. From the air, it bends into
+          // the water. In the water, the face mirrors it back into the water:
+          // but the surface seen through the bed lets it out above.
+          const bent = select(
+            wet,
+            select(fromBelow.and(sheet), leaving, mirrored),
+            view.negate().refract(facet, 1 / 1.333),
+          ).toVar();
+
+          // Follow that ray to the bed. A ray that climbs first reflects
+          // off the underside of the surface on its way.
+          const fall = select(
+            bent.y.lessThan(0),
+            below,
+            above.mul(2).add(below),
+          ).mul(unit);
+          const run = fall.div(bent.y.abs().max(0.05)).toVar();
+          // From the air, a ray is followed no further than this. An eye in
+          // the water sees far along the underside of the surface.
+          const reach = run.min(unit.mul(select(inside, 12, 2.6))).toVar();
+          const travel = bent.mul(reach).toVar();
+          const waterline = above.mul(unit);
+          // Fold the path at the waterline. A grazing ray can reach the
+          // distance limit while it is still above the bed.
+          const landing = position
+            .add(
+              select(
+                fromBelow,
+                bent.mul(unit.mul(8)),
+                vec3(
+                  travel.x,
+                  waterline.sub(waterline.sub(travel.y).abs()),
+                  travel.z,
+                ),
+              ),
+            )
+            .toVar();
+          // The rest of the light comes from the surroundings. From the air,
+          // the face mirrors them. In the water, the surface shows them beyond
+          // it, all of the air squeezed into a round window overhead.
+          const beyond = mirrored.toVar();
+          If(sheet, () => {
+            If(inside.and(escapes.greaterThan(1e-4)), () => {
+              beyond.assign(leaving);
             });
           })
-          .ElseIf(under, () => {
-            // A wall seen from under the water mirrors the ray down from the
-            // surface to the ground, which the capture shows from below: the
-            // surroundings stand in for it.
-            beyond.assign(vec3(bent.x, bent.y.abs().negate(), bent.z));
-          });
-        // How much of the light the surroundings give.
-        const fresnel = select(
-          wet,
-          select(sheet, select(inside, passes, passes.oneMinus()), 1),
-          cosine.oneMinus().pow(5).mul(0.98).add(0.02).mul(open),
-        );
-        // What a wall shows through the bed has come a long and bent way.
-        const reflection = seen(
-          beyond,
-          position,
-          size.mul(select(fromBelow.and(sheet.not()), 4, 1)),
-        ).toVar();
-        // The light on the bed does not show through the bed.
-        const distant = select(
-          fromBelow,
-          1,
-          smoothstep(0.75, 1, run.div(unit.mul(2.6))),
-        );
-        // What the capture shows there, how much of the path is left where
-        // something stands in it, and whether the face is in sight at all.
-        const captured = vec3(0).toVar();
-        const fraction = float(1).toVar();
-        const sight = float(1).toVar();
-        if (refraction)
-          If(inside, () => {
-            const image = refraction.reflected(
-              position.sub(u.eye),
-              landing.sub(u.eye),
-              size,
-            );
-            // A mirrored ray that leaves the view shows the last of the view
-            // along it, blurred.
-            captured.assign(image.color);
-            sight.assign(select(image.visible, 1, 0));
-          }).Else(() => {
-            // Light that leaves the surface at a low angle comes from a
-            // wide stretch of what lies beyond.
-            const hit = refraction.sample(
-              position.sub(u.eye),
-              landing.sub(u.eye),
-              size
-                .mul(2)
-                .mul(select(fromBelow, escapes.max(0.08).reciprocal(), 1)),
-            );
-            captured.assign(
-              select(
-                under.and(wet.not()).and(sheet.not()),
-                mix(reflection, hit.color, distant),
-                hit.color,
-              ),
-            );
-            fraction.assign(select(fromBelow, 1, hit.fraction));
-            sight.assign(select(hit.visible, 1, 0));
-          });
-        const bedPoint = refraction
-          ? mix(position, landing, fraction)
-          : landing;
-        const landingLocal = u.inverse.mul(bedPoint.sub(u.origin)).toVar();
-        // Light that the surface bends by its slope lands a quarter of the
-        // depth times that slope away.
-        const lever = above.add(below).mul(0.25).toVar();
-        // A little motion brings out a little of the net.
-        const lively = stirring
-          .pow2()
-          .div(stirring.pow2().add(0.2 ** 2))
-          .add(0.12)
-          .toVar();
-        const caustic = bedLight(
-          landingLocal.xz,
-          surfaceAt(landingLocal.xz).yz,
-          lever,
-          lively,
-          u.time,
-        );
-        // One splat sees a patch of the bed that a slanting ray stretches,
-        // and a curved face spreads further. Detail finer than the patch
-        // fades instead of breaking into dots, and so does the net.
-        const width = size.mul(
-          bent.y
-            .abs()
-            .max(0.08)
-            .reciprocal()
-            .mul(1.2)
-            .add(reach.mul(bend).div(unit).mul(0.5)),
-        );
-        const onBed = mix(
-          caustic,
-          1,
-          smoothstep(unit.mul(0.006), unit.mul(0.02), width),
-        ).mul(0.88);
-        // A solid thing in the water takes the light from the water
-        // and the bed under it: where the path ends early at one, or
-        // passes close by it.
-        const through = refraction
-          ? captured
-              .mul(mix(onBed, 1, distant))
-              .mul(fraction.oneMinus().mul(0.45).oneMinus())
-          : mix(
-              seen(
-                vec3(bent.x, bent.y.abs().negate(), bent.z),
-                landing,
-                width,
-              ).mul(onBed),
-              seen(bent, position, width),
-              distant,
-            );
-        const body = throughWater(
-          through,
-          select(fromBelow, 0, refraction ? reach.mul(fraction) : reach).div(
-            unit,
-          ),
-        );
+            .ElseIf(fromBelow, () => {
+              // A wall seen through the bed mirrors the ray up to the surface,
+              // which lets it out.
+              const out = mirrored.refract(
+                vec3(wave.y, -1, wave.z).normalize(),
+                1.333,
+              );
+              If(out.dot(out).greaterThan(0.5), () => {
+                beyond.assign(out);
+              });
+            })
+            .ElseIf(under, () => {
+              // A wall seen from under the water mirrors the ray down from the
+              // surface to the ground, which the capture shows from below: the
+              // surroundings stand in for it.
+              beyond.assign(vec3(bent.x, bent.y.abs().negate(), bent.z));
+            });
+          // How much of the light the surroundings give.
+          const fresnel = select(
+            wet,
+            select(sheet, select(inside, passes, passes.oneMinus()), 1),
+            cosine.oneMinus().pow(5).mul(0.98).add(0.02).mul(open),
+          );
+          // What a wall shows through the bed has come a long and bent way.
+          const reflection = seen(
+            beyond,
+            position,
+            size.mul(select(fromBelow.and(sheet.not()), 4, 1)),
+          ).toVar();
+          // The light on the bed does not show through the bed.
+          const distant = select(
+            fromBelow,
+            1,
+            smoothstep(0.75, 1, run.div(unit.mul(2.6))),
+          );
+          // What the capture shows there, how much of the path is left where
+          // something stands in it, and whether the face is in sight at all.
+          const captured = vec3(0).toVar();
+          const fraction = float(1).toVar();
+          const sight = float(1).toVar();
+          if (refraction)
+            If(inside, () => {
+              const image = refraction.reflected(
+                position.sub(u.eye),
+                landing.sub(u.eye),
+                size,
+              );
+              // A mirrored ray that leaves the view shows the last of the view
+              // along it, blurred.
+              captured.assign(image.color);
+              sight.assign(select(image.visible, 1, 0));
+            }).Else(() => {
+              // Light that leaves the surface at a low angle comes from a
+              // wide stretch of what lies beyond.
+              const hit = refraction.sample(
+                position.sub(u.eye),
+                landing.sub(u.eye),
+                size
+                  .mul(2)
+                  .mul(select(fromBelow, escapes.max(0.08).reciprocal(), 1)),
+              );
+              captured.assign(
+                select(
+                  under.and(wet.not()).and(sheet.not()),
+                  mix(reflection, hit.color, distant),
+                  hit.color,
+                ),
+              );
+              fraction.assign(select(fromBelow, 1, hit.fraction));
+              sight.assign(select(hit.visible, 1, 0));
+            });
+          // One splat sees a patch of the bed that a slanting ray stretches,
+          // and a curved face spreads further. Detail finer than the patch
+          // fades instead of breaking into dots, and so does the net.
+          const width = size.mul(
+            bent.y
+              .abs()
+              .max(0.08)
+              .reciprocal()
+              .mul(1.2)
+              .add(reach.mul(bend).div(unit).mul(0.5)),
+          );
+          const blur = smoothstep(
+            unit.mul(0.006),
+            unit.mul(0.02),
+            width,
+          ).toVar();
+          const onBed = float(0.88).toVar();
+          If(
+            blur.lessThan(1).and(distant.lessThan(1)).and(sight.greaterThan(0)),
+            () => {
+              const bedPoint = refraction
+                ? mix(position, landing, fraction)
+                : landing;
+              const at = u.inverse.mul(bedPoint.sub(u.origin)).xz.toVar();
+              const caustic = bedLight(
+                at,
+                table.at(heights, at).surface().yz,
+                above.add(below).mul(0.25),
+                liveliness(stirring),
+                u.time,
+              );
+              onBed.mulAssign(mix(caustic, 1, blur));
+            },
+          );
+          // A solid thing in the water takes the light from the water
+          // and the bed under it: where the path ends early at one, or
+          // passes close by it.
+          const through = refraction
+            ? captured
+                .mul(mix(onBed, 1, distant))
+                .mul(fraction.oneMinus().mul(0.45).oneMinus())
+            : mix(
+                seen(
+                  vec3(bent.x, bent.y.abs().negate(), bent.z),
+                  landing,
+                  width,
+                ).mul(onBed),
+                seen(bent, position, width),
+                distant,
+              );
+          const body = throughWater(
+            through,
+            select(fromBelow, 0, refraction ? reach.mul(fraction) : reach).div(
+              unit,
+            ),
+          );
 
-        // Solid things in the water show in its surface.
-        if (refraction?.mirrored)
-          If(sheet.and(wet.not()), () => {
-            const image = refraction.mirrored(position.sub(u.eye), mirrored);
-            reflection.assign(mix(reflection, image.color, image.cover));
-          });
-        const rgb = mix(body, reflection, fresnel).toVar();
-        If(beaten.greaterThan(0.01), () => {
-          // Its lumps face the light around them each their own way.
-          const lumpFacet = u.normals
-            .mul(vec3(lumpy.x, 0, lumpy.y).mul(-0.03))
-            .add(facet)
-            .normalize();
-          const lit = light(position.add(renderOrigin), lumpFacet).toVar();
-          // The water under it is full of fine bubbles: milky from
-          // above. Through a wall they show as a cloud that hangs from
-          // the surface in tatters, and rises.
-          const cloud = float(1).toVar();
-          If(open.lessThan(0.5), () => {
-            const hang = mx_noise_float(
-              vec3(local.x, local.y.sub(u.time.mul(0.25)), local.z).mul(
-                vec3(9, 6, 9),
+          // Solid things in the water show in its surface.
+          if (refraction?.mirrored)
+            If(sheet.and(wet.not()), () => {
+              const image = refraction.mirrored(position.sub(u.eye), mirrored);
+              reflection.assign(mix(reflection, image.color, image.cover));
+            });
+          const rgb = mix(body, reflection, fresnel).toVar();
+          If(beaten.greaterThan(0.01), () => {
+            // Its lumps face the light around them each their own way.
+            const lumpFacet = u.normals
+              .mul(vec3(lumpy.x, 0, lumpy.y).mul(-0.03))
+              .add(facet)
+              .normalize();
+            const lit = light(position.add(renderOrigin), lumpFacet).toVar();
+            // The water under it is full of fine bubbles: milky from
+            // above. Through a wall they show as a cloud that hangs from
+            // the surface in tatters, and rises.
+            const cloud = float(1).toVar();
+            If(open.lessThan(0.5), () => {
+              const hang = mx_noise_float(
+                vec3(local.x, local.y.sub(u.time.mul(0.25)), local.z).mul(
+                  vec3(9, 6, 9),
+                ),
+              );
+              cloud.assign(
+                smoothstep(
+                  air.min(2).mul(hang.mul(0.12).add(0.16)).add(0.02),
+                  0,
+                  above,
+                ),
+              );
+            });
+            const dense = cloud.mul(cloud).mul(open.oneMinus());
+            rgb.assign(
+              mix(
+                rgb,
+                mix(vec3(0.66, 0.84, 0.86), vec3(0.9, 0.96, 0.97), dense).mul(
+                  lit,
+                ),
+                air.min(1).mul(cloud).mul(dense.mul(0.3).add(0.6)),
               ),
             );
-            cloud.assign(
-              smoothstep(
-                air.min(2).mul(hang.mul(0.12).add(0.16)).add(0.02),
-                0,
-                above,
+            // Taller foam catches more light.
+            const bright = white.y
+              .mul(0.14)
+              .add(0.96)
+              // Its grain glistens.
+              .add(grain.mul(0.1))
+              .add(grain.max(0).pow(3).mul(1.2))
+              .toVar();
+            // Its hollows take on the color of the water.
+            const tone = mix(
+              vec3(0.74, 0.9, 0.93),
+              vec3(1, 1, 1.01),
+              smoothstep(0.7, 1, bright),
+            );
+            rgb.assign(
+              mix(
+                rgb,
+                lit.mul(bright).mul(tone),
+                white.x
+                  .mul(smoothstep(0.02, 0.5, beaten).mul(0.4).add(0.6))
+                  .mul(grain.mul(0.3).add(0.85).clamp(0.6, 1))
+                  .mul(open),
               ),
             );
           });
-          const dense = cloud.mul(cloud).mul(open.oneMinus());
-          rgb.assign(
-            mix(
-              rgb,
-              mix(vec3(0.66, 0.84, 0.86), vec3(0.9, 0.96, 0.97), dense).mul(
-                lit,
+          // The water that the ray has crossed before the face: from an eye
+          // in the water, or from the bed.
+          If(wet, () => {
+            rgb.assign(
+              throughWater(
+                rgb,
+                select(
+                  inside,
+                  position.sub(u.eye).length(),
+                  above.add(below).mul(unit).div(view.y.abs().max(0.3)),
+                ).div(unit),
               ),
-              air.min(1).mul(cloud).mul(dense.mul(0.3).add(0.6)),
-            ),
-          );
-          // Taller foam catches more light.
-          const bright = white.y
-            .mul(0.14)
-            .add(0.96)
-            // Its grain glistens.
-            .add(grain.mul(0.1))
-            .add(grain.max(0).pow(3).mul(1.2))
-            .toVar();
-          // Its hollows take on the color of the water.
-          const tone = mix(
-            vec3(0.74, 0.9, 0.93),
-            vec3(1, 1, 1.01),
-            smoothstep(0.7, 1, bright),
-          );
-          rgb.assign(
-            mix(
-              rgb,
-              lit.mul(bright).mul(tone),
-              white.x
-                .mul(smoothstep(0.02, 0.5, beaten).mul(0.4).add(0.6))
-                .mul(grain.mul(0.3).add(0.85).clamp(0.6, 1))
-                .mul(open),
-            ),
-          );
+            );
+          });
+          color.rgb.assign(display(rgb));
+          color.a.assign(shown.mul(sight));
         });
-        // The water that the ray has crossed before the face: from an eye
-        // in the water, or from the bed.
-        If(wet, () => {
-          rgb.assign(
-            throughWater(
-              rgb,
-              select(
-                inside,
-                position.sub(u.eye).length(),
-                above.add(below).mul(unit).div(view.y.abs().max(0.3)),
-              ).div(unit),
-            ),
-          );
-        });
-        color.rgb.assign(display(rgb));
-        color.a.assign(shown.mul(sight));
-      });
-      // A line of sight that meets no water has nothing to draw.
-      If(found.lessThan(0.5), () => {
-        scale.assign(vec3(0));
       });
     },
   });
@@ -910,7 +876,6 @@ export function createWater({
   for (const drawn of meshes) {
     if (refraction) drawn.layers.set(refraction.waterLayer);
     drawn.setShaderModifiers([modifier]);
-    sendNet(drawn, wallBlocks, walls);
   }
   const position = new Vector3();
   const local = new Vector3();
@@ -925,48 +890,40 @@ export function createWater({
   const eyeLocal = uniform(local);
   const toLocal = uniform(inverse);
   if (refraction) {
-    const shared = Object.fromEntries(
-      nets
-        .slice(0, 2)
-        .flatMap(({ blocks }) =>
-          blocks.map(({ name, matrix }) => [name, uniform(matrix)]),
-        ),
-    );
-    const surfaceAt = reader(shared, "h", heights);
-    const churnAt = reader(shared, "c", churned);
     const { minX, minZ, nx, nz, cell } = fluid.grid;
     // How far the water reaches along a ray from the eye: to the sides of
     // its bounds.
     const reach = (ray) => {
       const step = toLocal.mul(ray).toVar();
-      const side = (from, step, low, high) =>
-        select(step.greaterThan(0), high, low)
-          .sub(from)
-          .div(select(step.abs().lessThan(1e-6), 1e-6, step));
-      return side(eyeLocal.x, step.x, minX, minX + nx * cell)
-        .min(side(eyeLocal.z, step.z, minZ, minZ + nz * cell))
+      return exit(eyeLocal.x, step.x, minX, minX + nx * cell)
+        .min(exit(eyeLocal.z, step.z, minZ, minZ + nz * cell))
         .max(0);
     };
-    refraction.setWater(reach, (place) => {
+    refraction.setWater(reach, (place, inWater) => {
       const at = toLocal.mul(place).add(eyeLocal).toVar();
-      const wave = surfaceAt(at.xz).toVar();
-      const depth = wave.x.sub(at.y).toVar();
-      const stirring = churnAt(at.xz)
-        .x.clamp(0, 1)
-        .mul(smoothstep(0.004, 0.06, depth))
+      // Take derivatives before branching on depth or pixel width.
+      const detail = smoothstep(0.02, 0.006, at.xz.fwidth().length())
+        .mul(0.55)
         .toVar();
-      const lively = stirring
-        .pow2()
-        .div(stirring.pow2().add(0.2 ** 2))
-        .add(0.12);
-      // The splats of the surface show the net blurred, each over its own
-      // width: here it is as faint as that leaves it. Lines finer than a
-      // pixel fade.
-      return mix(
-        1,
-        bedLight(at.xz, wave.yz, depth.max(0).mul(0.25), lively, time),
-        smoothstep(0.02, 0.006, at.xz.fwidth().length()).mul(0.55),
-      );
+      const brightness = float(1).toVar();
+      If(inWater.and(detail.greaterThan(0)), () => {
+        const wave = table.at(heights, at.xz).surface().toVar();
+        const depth = wave.x.sub(at.y).toVar();
+        const stirring = table
+          .at(churned, at.xz)
+          .height()
+          .clamp(0, 1)
+          .mul(smoothstep(0.004, 0.06, depth));
+        const caustic = bedLight(
+          at.xz,
+          wave.yz,
+          depth.max(0).mul(0.25),
+          liveliness(stirring),
+          time,
+        );
+        brightness.assign(mix(1, caustic, detail));
+      });
+      return brightness;
     });
   }
 
@@ -983,12 +940,6 @@ export function createWater({
       drawn.setParameter("normals", normals);
     }
   }
-  // Tell a mesh how the water stands.
-  function describe(drawn) {
-    drawn.setParameter("time", fluid.time);
-    for (const { net, blocks } of nets) sendNet(drawn, blocks, net);
-  }
-
   return {
     // Add this to the scene, where the fluid is.
     object,
@@ -997,8 +948,9 @@ export function createWater({
     // Call after stepping the fluid.
     update() {
       place();
+      table.update();
       time.value = fluid.time;
-      for (const drawn of meshes) if (drawn.visible) describe(drawn);
+      for (const drawn of meshes) drawn.setParameter("time", fluid.time);
     },
     setView(camera) {
       place();
@@ -1032,12 +984,8 @@ export function createWater({
         }
         overhead.setParameter("span", span.set(low - 0.003, high + 0.003));
       }
-      const around = immersed || warming-- > 0;
-      if (overhead.visible !== around || mesh.visible === immersed) {
-        overhead.visible = around;
-        mesh.visible = !immersed;
-        describe(immersed ? overhead : mesh);
-      }
+      overhead.visible = immersed || warming-- > 0;
+      mesh.visible = !immersed;
     },
     dispose(splats) {
       object.removeFromParent();

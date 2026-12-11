@@ -44,6 +44,7 @@ import {
   workingToColorSpace,
 } from "three/tsl";
 import { NodeMaterial, QuadMesh } from "three/webgpu";
+import { rollOff } from "./display.js";
 
 // How many pixels the longer side of the mirror image has.
 const mirrorSize = 2048;
@@ -266,16 +267,11 @@ export function createWaterRefraction(
       // Beyond the water it is as bright as the air leaves it.
       const wet = reach ? reach(place.div(length)).toVar() : length;
       const lit = workingToColorSpace(seen, LinearSRGBColorSpace).rgb.mul(
-        light ? select(length.lessThan(wet), light(place), 1) : 1,
+        light ? light(place, length.lessThan(wet)) : 1,
       );
       const dimmed = throughWater(lit, length.min(wet).mul(immersed)).toVar();
-      // Bright light rolls off instead of clipping.
-      const over = dimmed.sub(0.85).max(0);
       seen.rgb.assign(
-        colorSpaceToWorking(
-          vec4(dimmed.min(0.85).add(over.div(over.div(0.15).add(1))), 1),
-          LinearSRGBColorSpace,
-        ).rgb,
+        colorSpaceToWorking(vec4(rollOff(dimmed), 1), LinearSRGBColorSpace).rgb,
       );
     });
     return seen;
@@ -292,6 +288,61 @@ export function createWaterRefraction(
   const displayLayers = splats.layers.mask;
   splats.layers.set(waterLayer);
   scene.add(background, solids, images, backdrop);
+
+  // Place the eye under the surface, as far under it as the camera is above
+  // it: under. Close to the surface it would have to see all the way round.
+  function aimMirror(under) {
+    const { area, level } = mirror;
+    const depth = Math.max(
+      under,
+      0.02 * Math.max(area.max.x - area.min.x, area.max.y - area.min.y),
+    );
+    // As the camera draws: its depth convention above all.
+    mirrorView.copy(camera, false);
+    mirrorView.position.set(eye.x, level - depth, eye.z);
+    mirrorView.quaternion.copy(upward);
+    mirrorView.scale.set(1, 1, 1);
+    mirrorView.updateMatrix();
+    mirrorView.near = depth;
+    mirrorView.far = depth + camera.far;
+    frame.left = area.min.x - eye.x;
+    frame.right = area.max.x - eye.x;
+    frame.bottom = area.min.y - eye.z;
+    frame.top = area.max.y - eye.z;
+    mirrorView.updateProjectionMatrix();
+    mirrorView.layers.set(solidLayer);
+    mirrorView.layers.enable(mirrorPass);
+    mirrorEye.value.set(0, -under - depth, 0, depth);
+    mirrorArea.value.set(
+      frame.left,
+      frame.bottom,
+      1 / (frame.right - frame.left),
+      1 / (frame.top - frame.bottom),
+    );
+    const wide = (frame.right - frame.left) / (frame.top - frame.bottom);
+    // Within the space the shared texture has for it.
+    const longest = sharedMirror
+      ? Math.min(
+          mirrorSize,
+          wide >= 1
+            ? Math.min(sharedMirror.width, sharedMirror.height * wide)
+            : Math.min(sharedMirror.height, sharedMirror.width / wide),
+        )
+      : mirrorSize;
+    const width = Math.round(longest * Math.min(1, wide));
+    const height = Math.round(longest / Math.max(1, wide));
+    mirrorTarget.setSize(width, height);
+    if (shared) {
+      // In its bottom left corner.
+      shared.viewport.set(0, shared.height - height, width, height);
+      mirrorPlace.value.set(
+        0.5 / shared.width,
+        1 - (height - 0.5) / shared.height,
+        (width - 1) / shared.width,
+        (height - 1) / shared.height,
+      );
+    } else mirrorPlace.value.set(0, 0, 1, 1);
+  }
 
   function capture() {
     camera.updateWorldMatrix(true, false);
@@ -313,64 +364,11 @@ export function createWaterRefraction(
     solids.visible = splats.visible && floating.size > 0;
     hasSolids.value = Number(solids.visible);
 
-    // The eye under the surface. Close to the surface it would have to see
-    // all the way round.
     eye.setFromMatrixPosition(camera.matrixWorld);
-    const { area, level } = mirror;
-    const under = eye.y - level;
-    images.visible = solids.visible && under > 0 && !area.isEmpty();
+    const under = eye.y - mirror.level;
+    images.visible = solids.visible && under > 0 && !mirror.area.isEmpty();
     mirrorEye.value.set(0, 0, 0, 0);
-    if (images.visible) {
-      const depth = Math.max(
-        under,
-        0.02 * Math.max(area.max.x - area.min.x, area.max.y - area.min.y),
-      );
-      // As the camera draws: its depth convention above all.
-      mirrorView.copy(camera, false);
-      mirrorView.position.set(eye.x, level - depth, eye.z);
-      mirrorView.quaternion.copy(upward);
-      mirrorView.scale.set(1, 1, 1);
-      mirrorView.updateMatrix();
-      mirrorView.near = depth;
-      mirrorView.far = depth + camera.far;
-      frame.left = area.min.x - eye.x;
-      frame.right = area.max.x - eye.x;
-      frame.bottom = area.min.y - eye.z;
-      frame.top = area.max.y - eye.z;
-      mirrorView.updateProjectionMatrix();
-      mirrorView.layers.set(solidLayer);
-      mirrorView.layers.enable(mirrorPass);
-      mirrorEye.value.set(0, -under - depth, 0, depth);
-      mirrorArea.value.set(
-        frame.left,
-        frame.bottom,
-        1 / (frame.right - frame.left),
-        1 / (frame.top - frame.bottom),
-      );
-      const wide = (frame.right - frame.left) / (frame.top - frame.bottom);
-      // Within the space the shared texture has for it.
-      const longest = sharedMirror
-        ? Math.min(
-            mirrorSize,
-            wide >= 1
-              ? Math.min(sharedMirror.width, sharedMirror.height * wide)
-              : Math.min(sharedMirror.height, sharedMirror.width / wide),
-          )
-        : mirrorSize;
-      const width = Math.round(longest * Math.min(1, wide));
-      const height = Math.round(longest / Math.max(1, wide));
-      mirrorTarget.setSize(width, height);
-      if (shared) {
-        // In its bottom left corner.
-        shared.viewport.set(0, shared.height - height, width, height);
-        mirrorPlace.value.set(
-          0.5 / shared.width,
-          1 - (height - 0.5) / shared.height,
-          (width - 1) / shared.width,
-          (height - 1) / shared.height,
-        );
-      } else mirrorPlace.value.set(0, 0, 1, 1);
-    }
+    if (images.visible) aimMirror(under);
 
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x, size.y, 2);
@@ -445,6 +443,15 @@ export function createWaterRefraction(
       colors.sample(uv).depth(layer).level(level),
       LinearSRGBColorSpace,
     ).rgb;
+  // The copy of the capture that is as blurred as width is wide at a
+  // distance, and the more blurred the less of a ray the view holds.
+  const blurred = (width, distance, inView) =>
+    pixels
+      .mul(width)
+      .div(distance.max(1e-5))
+      .max(1)
+      .log2()
+      .add(inView.oneMinus().mul(5));
 
   return {
     waterLayer,
@@ -489,15 +496,6 @@ export function createWaterRefraction(
           .mul(mirrorEye.w.greaterThan(0).and(ahead.y.greaterThan(0))),
       };
     },
-    // The capture at a position relative to the eye that rendered it, as
-    // blurred as width is wide there.
-    colorAt(position, width = 0) {
-      const clip = projection.mul(vec4(position, 1)).toVar();
-      return readColor(
-        clipToUV(clip),
-        pixels.mul(width).div(clip.w.max(1e-5)).max(1).log2(),
-      );
-    },
     // Tell where the eye is: in the air (0), in the water (1), whose unit of
     // length is unit long in the world, or under the water (2).
     eyeAt(where, unit = 1) {
@@ -517,8 +515,7 @@ export function createWaterRefraction(
     // What a face of the water mirrors to an eye inside the water: the
     // capture where the mirrored ray ends. Both positions are relative to the
     // eye. A ray that leaves the view shows the last of the view along it,
-    // the more blurred the sooner it leaves: inView is how much of the ray
-    // the view holds.
+    // the more blurred the sooner it leaves.
     reflected(surface, landing, width = 0) {
       const start = projection.mul(vec4(surface, 1)).toVar();
       const end = projection.mul(vec4(landing, 1)).toVar();
@@ -526,14 +523,8 @@ export function createWaterRefraction(
       return {
         color: readColor(
           clipToUV(mix(start, end, inView)),
-          pixels
-            .mul(width)
-            .div(start.w.max(1e-5))
-            .max(1)
-            .log2()
-            .add(inView.oneMinus().mul(5)),
+          blurred(width, start.w, inView),
         ),
-        inView,
         visible: depthAt(clipToUV(start)).greaterThan(start.w),
       };
     },
@@ -570,16 +561,7 @@ export function createWaterRefraction(
         });
       });
       return {
-        color: readColor(
-          sourceUV,
-          pixels
-            .mul(width)
-            .div(start.w.max(1e-5))
-            .max(1)
-            .log2()
-            .add(inView.oneMinus().mul(5)),
-          layer,
-        ),
+        color: readColor(sourceUV, blurred(width, start.w, inView), layer),
         fraction,
         visible: gap.greaterThan(0),
       };

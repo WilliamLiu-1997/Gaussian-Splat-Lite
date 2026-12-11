@@ -207,7 +207,10 @@ async function buildWater() {
   const waterCount = water.meshes[0].numSplats;
   const tankCount = glass.walls.numSplats + glass.base.numSplats;
   const duckCount = duckMesh.numSplats;
-  shell.showReady({ name: "Water Simulation" }, waterCount + tankCount + duckCount);
+  shell.showReady(
+    { name: "Water Simulation" },
+    waterCount + tankCount + duckCount,
+  );
   document.querySelector("#file-stats").textContent =
     `Splats · Water ${waterCount.toLocaleString()} · Tank ${tankCount.toLocaleString()} · Duck ${duckCount.toLocaleString()}`;
   lastTime = performance.now();

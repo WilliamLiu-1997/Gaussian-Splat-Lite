@@ -58,11 +58,6 @@ export function layoutSplats(fluid, count) {
     }
     used++;
   }
-  const height = (x, z, fallback) => {
-    const y = bed(x, z);
-    return Number.isFinite(y) ? y : fallback;
-  };
-
   function build(spacing) {
     used = 0;
     seed = 11;

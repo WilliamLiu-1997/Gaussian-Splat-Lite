@@ -72,7 +72,11 @@ function floorColor(hit, sizes, surfaces) {
   const at = xz.div(tile);
   const seed = cellHash(at.floor());
   const shade = seed.mul(0.043).add(0.843);
-  const grain = surfaces.stoneGrain(at.fract(), seed, sizes.x.max(sizes.y).div(tile));
+  const grain = surfaces.stoneGrain(
+    at.fract(),
+    seed,
+    sizes.x.max(sizes.y).div(tile),
+  );
   const stone = vec3(0.0235, 0.0118, -0.0157).add(shade).mul(grain);
 
   const light = mix(

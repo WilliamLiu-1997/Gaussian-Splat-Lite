@@ -17,6 +17,7 @@ import {
 import { mix, select, vec3 } from "three/tsl";
 import { display } from "./display.js";
 import { floorY, inside, outline, perimeter, wallHeight } from "./footprint.js";
+import { normalOf } from "./orient.js";
 
 // The walls are this much wider than the water they hold.
 const thick = 1.0125;
@@ -200,12 +201,7 @@ export function createGlass(backdrop) {
   const modifier = new SplatModifier({
     uniforms: { eye: { type: "worldPosition", value: new Vector3() } },
     tsl({ center, rotation, scale, color, shapeAmount, renderOrigin }, u) {
-      const axis = rotation.normalize().toVar();
-      const normal = vec3(
-        axis.x.mul(axis.z).add(axis.w.mul(axis.y)).mul(2),
-        axis.y.mul(axis.z).sub(axis.w.mul(axis.x)).mul(2),
-        axis.x.mul(axis.x).add(axis.y.mul(axis.y)).mul(-2).add(1),
-      ).toVar();
+      const normal = normalOf(rotation).toVar();
       const away = u.eye.sub(center).toVar();
       const toEye = away.normalize().toVar();
       const kind = color.rgb.toVar();
