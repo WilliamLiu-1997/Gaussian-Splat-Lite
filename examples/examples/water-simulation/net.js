@@ -29,6 +29,31 @@ function weights(t) {
   };
 }
 
+// Inlining every block exceeds WebKit’s 8 KiB limit on private shader variables.
+const sampleBlock = Fn(([points, dx, dz, spacing]) => {
+  const bx = weights(dx);
+  const bz = weights(dz);
+  const row = points.mul(bz.value).toVar();
+  return vec4(
+    bx.value.dot(row),
+    bx.slope.dot(row).div(spacing.x),
+    bx.value.dot(points.mul(bz.slope)).div(spacing.y),
+    bx.curve
+      .dot(row)
+      .div(spacing.x.mul(spacing.x))
+      .add(bx.value.dot(points.mul(bz.curve)).div(spacing.y.mul(spacing.y))),
+  );
+}).setLayout({
+  name: "waterSampleBlock",
+  type: "vec4",
+  inputs: [
+    { name: "points", type: "mat4" },
+    { name: "dx", type: "vec4" },
+    { name: "dz", type: "vec4" },
+    { name: "spacing", type: "vec2" },
+  ],
+});
+
 // The blocks of a net, for uniforms named prefix0, prefix1, ...
 export function netUniforms(prefix, { size }) {
   const blocks = size / 4;
@@ -57,20 +82,6 @@ export function sendNet(mesh, blocks, { values, size }) {
 // derivatives.
 export function reader(uniforms, prefix, { size, x, z, stepX, stepZ }) {
   const blocks = size / 4;
-  const block = Fn(([points, dx, dz]) => {
-    const bx = weights(dx);
-    const bz = weights(dz);
-    const row = points.mul(bz.value).toVar();
-    return vec4(
-      bx.value.dot(row),
-      bx.slope.dot(row).div(stepX),
-      bx.value.dot(points.mul(bz.slope)).div(stepZ),
-      bx.curve
-        .dot(row)
-        .div(stepX * stepX)
-        .add(bx.value.dot(points.mul(bz.curve)).div(stepZ * stepZ)),
-    );
-  });
   return Fn(([xz]) => {
     const t = xz
       .sub(vec2(x, z))
@@ -95,10 +106,11 @@ export function reader(uniforms, prefix, { size, x, z, stepX, stepZ }) {
                 .lessThan(3.5),
               () => {
                 sum.addAssign(
-                  block(
+                  sampleBlock(
                     uniforms[prefix + (p + q * blocks)],
                     vec4(t.x.sub(4 * p)).sub(offsets),
                     vec4(t.y.sub(4 * q)).sub(offsets),
+                    vec2(stepX, stepZ),
                   ),
                 );
               },
