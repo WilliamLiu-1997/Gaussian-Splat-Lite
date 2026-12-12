@@ -239,6 +239,10 @@ struct Resampled {
   value: vec4f,
   span: vec4f,
 };
+fn colorSpan(middle: vec4f, left: vec4f, right: vec4f, above: vec4f, below: vec4f) -> vec4f {
+  return max(max(max(middle, left), max(right, above)), below) -
+    min(min(min(middle, left), min(right, above)), below);
+}
 fn catmullRomSpan(image: texture_2d<f32>, uv: vec2f) -> Resampled {
   let position: vec2f = uv * P.size;
 ${CATMULL_ROM_WEIGHTS}
@@ -257,8 +261,7 @@ ${CATMULL_ROM_WEIGHTS}
   result += below * (w12.x * w3.y);
   var out: Resampled;
   out.value = result / (w12.x * w12.y + (w0.x + w3.x) * w12.y + w12.x * (w0.y + w3.y));
-  out.span = max(max(max(middle, left), max(right, above)), below) -
-    min(min(min(middle, left), min(right, above)), below);
+  out.span = colorSpan(middle, left, right, above, below);
   return out;
 }
 fn catmullRom(image: texture_2d<f32>, uv: vec2f) -> vec4f {
@@ -838,7 +841,8 @@ fn blockMean(state: texture_2d<f32>, centre: vec2f) -> vec4f {
   let cd: vec2f = chroma(featureFiltered.rgb) - chroma(dr.rgb);
   let colorHeld: f32 = sqrt(dot(apart, apart) + 1e-12) * valid;
   let distance: f32 = sqrt((yd - ydr) * (yd - ydr) + dot(cd, cd) + 1e-12);
-  let fs0: vec4f = vec4f(abs(y - ys), trust.x, motion * motion, aux.y * valid / ${float(weights.accumulatedFrames)});
+  // Keep the history feature in its training range as a still view settles.
+  let fs0: vec4f = vec4f(abs(y - ys), trust.x, motion * motion, min(1.0, aux.y * valid / ${float(weights.accumulatedFrames)}));
   let fs1: vec4f = vec4f(motion, relative, relative * motion, lowpass);
   let fs2: vec4f = vec4f(slowNow, slowFast, deviation, 0.25 * rough);
   let fs5: vec4f = vec4f(
@@ -1005,7 +1009,21 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
   var same: f32 = 1.0;
   let sparse: f32 = blockSparse(p);
   var sparseMotion: f32 = 0.0;
-  if (P.historyValid > 0.5) {
+  if (P.historyValid > 0.5 && P.cameraStill > 0.5) {
+    // Only camera motion needs reprojection. Keep the same neighbourhood
+    // for stabilization so moving objects still settle smoothly.
+    valid = 1.0;
+    sr = max(textureLoad(previousAccumulated, p, 0), vec4f(0.0));
+    dr = max(textureLoad(previousDenoised, p, 0), vec4f(0.0));
+    aux = textureLoad(previousAux, p, 0);
+    previous.value = textureLoad(previousOutput, p, 0);
+    // At a pixel centre the outer Catmull-Rom taps are at -1 and +2.
+    previous.span = colorSpan(previous.value,
+      textureLoad(previousOutput, bounded(p - vec2i(1, 0)), 0),
+      textureLoad(previousOutput, bounded(p + vec2i(2, 0)), 0),
+      textureLoad(previousOutput, bounded(p - vec2i(0, 1)), 0),
+      textureLoad(previousOutput, bounded(p + vec2i(0, 2)), 0));
+  } else if (P.historyValid > 0.5) {
     let z: f32 = blockDepth(p);
     let h: History = reproject(position.xy, z);
     valid = h.valid;
@@ -1027,28 +1045,18 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
     let other: f32 = f32(abs(seen - h.previousZ) > ${float(weights.surfaceApart)} * max(seen, h.previousZ));
     same = 1.0 - other * speed * speed / (speed * speed + ${float(weights.surfaceKnee * weights.surfaceKnee)});
     previous = catmullRomSpan(previousOutput, h.uv);
-    var a: vec4f;
-    if (P.cameraStill > 0.5) {
-      // Object motion still goes through the network and history rejection.
-      // Only camera reprojection needs interpolation between history pixels.
-      sr = max(textureLoad(previousAccumulated, p, 0), vec4f(0.0));
-      dr = max(textureLoad(previousDenoised, p, 0), vec4f(0.0));
-      a = textureLoad(previousAux, p, 0);
-      previous.value = textureLoad(previousOutput, p, 0);
-    } else {
 ${
   weights.compact
-    ? `      // The accumulated history keeps many frames while the camera moves
-      // slowly: read bilinearly, it lost detail with every one of them.
-      sr = max(catmullRom(previousAccumulated, h.uv), vec4f(0.0));
-      dr = max(textureSampleLevel(previousDenoised, linearSampler, h.uv, 0.0), vec4f(0.0));`
-    : `      // Full Catmull-Rom avoids the Lanczos cross kernel's frequency gain
-      // when periodic surface detail is reprojected over many frames.
-      sr = max(catmullRomNine(previousAccumulated, h.uv), vec4f(0.0));
-      dr = max(catmullRomNine(previousDenoised, h.uv), vec4f(0.0));`
+    ? `    // The accumulated history keeps many frames while the camera moves
+    // slowly: read bilinearly, it lost detail with every one of them.
+    sr = max(catmullRom(previousAccumulated, h.uv), vec4f(0.0));
+    dr = max(textureSampleLevel(previousDenoised, linearSampler, h.uv, 0.0), vec4f(0.0));`
+    : `    // Full Catmull-Rom avoids the Lanczos cross kernel's frequency gain
+    // when periodic surface detail is reprojected over many frames.
+    sr = max(catmullRomNine(previousAccumulated, h.uv), vec4f(0.0));
+    dr = max(catmullRomNine(previousDenoised, h.uv), vec4f(0.0));`
 }
-      a = previousStatistics(h.uv);
-    }
+    let a: vec4f = previousStatistics(h.uv);
     // Where a block has no depth of its own, where to read its history is a
     // guess, so while the camera moves it keeps little of the accumulated
     // history, and what was misread fades in a few frames.
@@ -1089,7 +1097,9 @@ ${
   // Kept finite: an infinite square in a half-float mean never recovers.
   let y2: f32 = (aux.x * ws + min(yc * yc, 30000.0)) / ds;
   let slow: f32 = (aux.w * ws + luma(d.rgb)) / ds;
-  let ns: f32 = min(ds, ${float(weights.accumulatedFrames)});
+  // Allow twice as many samples while still. Motion restores the usual
+  // limit before blending, and the network can still reject object motion.
+  let ns: f32 = min(ds, ${float(weights.accumulatedFrames)} * (1.0 + P.cameraStill));
   // Denoised path: spatially filtered frames, with a short history.
   let wh: f32 = aux.z * trust.y;
   let dh: f32 = wh + 1.0;
