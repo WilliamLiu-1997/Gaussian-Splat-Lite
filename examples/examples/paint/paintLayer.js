@@ -1,21 +1,33 @@
 import { SplatModifier } from "gaussian-splat-lite";
-import { DataTexture } from "three";
+import { DataArrayTexture } from "three";
 import * as N from "three/tsl";
 
 export function createPaintLayer(mesh, cellSize) {
-  const width = Math.ceil(Math.sqrt(mesh.numSplats));
-  const height = Math.ceil(mesh.numSplats / width);
-  const pixels = new Uint8ClampedArray(width * height * 4);
-  const texture = new DataTexture(new Uint8Array(pixels.buffer), width, height);
+  // Nearby Splats tend to share a layer. Upload only the layers a stroke touches.
+  const side = 128;
+  const layerSize = side * side;
+  const depth = Math.ceil(mesh.numSplats / layerSize);
+  const pixels = new Uint8ClampedArray(depth * layerSize * 4);
+  const texture = new DataArrayTexture(
+    new Uint8Array(pixels.buffer),
+    side,
+    side,
+    depth,
+  );
   texture.needsUpdate = true;
+  const paintedLayers = new Set();
 
   const modifier = new SplatModifier({
     tsl({ color, storageIndex }) {
+      // A new renderer needs the whole painting, including earlier strokes.
+      texture.clearLayerUpdates();
       const uv = N.ivec2(
-        storageIndex.mod(width),
-        storageIndex.div(N.uint(width)),
+        storageIndex.mod(side),
+        storageIndex.div(N.uint(side)).mod(side),
       );
-      const paint = N.textureLoad(texture, uv).toVar();
+      const paint = N.textureLoad(texture, uv)
+        .depth(storageIndex.div(N.uint(layerSize)))
+        .toVar();
       // RGB stores the accumulated paint premultiplied by its coverage.
       color.rgb.assign(color.rgb.mul(paint.a.oneMinus()).add(paint.rgb));
     },
@@ -73,6 +85,9 @@ export function createPaintLayer(mesh, cellSize) {
               pixels[p + 1] = g + pixels[p + 1] * keep;
               pixels[p + 2] = b + pixels[p + 2] * keep;
               pixels[p + 3] = weight + pixels[p + 3] * keep;
+              const layer = Math.floor(index / layerSize);
+              paintedLayers.add(layer);
+              texture.addLayerUpdate(layer);
               painted = true;
             }
           }
@@ -81,7 +96,12 @@ export function createPaintLayer(mesh, cellSize) {
       if (painted) refresh();
     },
     clear() {
-      pixels.fill(0);
+      if (!paintedLayers.size) return;
+      for (const layer of paintedLayers) {
+        pixels.fill(0, layer * layerSize * 4, (layer + 1) * layerSize * 4);
+        texture.addLayerUpdate(layer);
+      }
+      paintedLayers.clear();
       refresh();
     },
     dispose() {

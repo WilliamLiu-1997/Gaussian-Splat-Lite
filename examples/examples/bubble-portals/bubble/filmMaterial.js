@@ -15,7 +15,6 @@ import {
   screenCoordinate,
   select,
   sqrt,
-  step,
   uniformTexture,
   varying,
   vec3,
@@ -44,7 +43,6 @@ export function createFilmMaterial(target) {
     ({ object }) => object.userData.preview,
   );
   const material = new MeshBasicNodeMaterial({
-    alphaTest: 0.5,
     side: DoubleSide,
     toneMapped: false,
   });
@@ -115,8 +113,6 @@ export function createFilmMaterial(target) {
     punctures,
     burst,
   );
-  const ahead = tear.w.sub(burst);
-  material.opacityNode = step(0, ahead);
   // The close-up cap meets the rim at its equator; the full film meets it at grazing incidence.
   const filmFacing = varying(
     select(useCap, positionGeometry.z, shape.normal.dot(direction)).mul(
@@ -124,13 +120,14 @@ export function createFilmMaterial(target) {
     ),
   ).div(filmPosition.w);
   material.colorNode = Fn(() => {
+    tear.w.lessThan(burst).discard();
     const seen = preview.load(screenCoordinate.sub(previewOrigin)).rgb.toVar();
     const glow = filmFacing.abs().saturate().oneMinus().pow2().mul(0.12);
     seen.assign(mix(seen, vec3(0.9, 0.85, 1), glow));
-    If(burst.greaterThanEqual(0), () => {
+    const edge = tearEdge(tear, burst, time);
+    If(edge.greaterThan(0), () => {
       const facing = normalView.dot(positionView.negate().normalize()).abs();
       const film = thinFilm(normal, facing, time);
-      const edge = tearEdge(tear, burst, time);
       seen.assign(mix(seen, pearl(film, 0.1), edge.mul(0.85)));
     });
     return seen;

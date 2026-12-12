@@ -60,49 +60,50 @@ const glsl = (layered) => `
   float falloff = ${layered ? `mix(${dustLightFalloff}, ${lightFalloff}, surface)` : lightFalloff};
   float lamp = lightPower * exp(-falloff * nearestSq * inverseScale * inverseScale);
   vec3 lampColor = lamp * (.18 + .90 * color.rgb);
+  float rim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${layered ? surfaceRimCenter : rimWidth}));
   ${
     layered
       ? `
-  vec3 pointColor = color.rgb * (.78 + .55 * variation) + vec3(.10 * variation * variation);
-  float grain = float(h & 65535u) / 65535.;
-  float lit = smoothstep(0., ${pointFeather}, rippleFront - ${pointDelay} * variation);
-  float dust = lit * smoothstep(.69, .88, grain);
-  float pointRim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${pointRimCenter}));
-  float visible = max(pointRim, max(lamp, dust));
-  float tint = dust * (1. - lamp);
-  vec3 dustColor = mix(color.rgb * .72, vec3(.94, .95, .96), .12 + .62 * pow(variation, 4.));
-  pointColor = mix(pointColor, dustColor, tint);
-  vec3 litPoint = pointColor + lampColor;
-  float chroma = max(max(litPoint.r, litPoint.g), litPoint.b) - min(min(litPoint.r, litPoint.g), litPoint.b);
-  if (chroma > ${particleChromaLimit}) {
-    float luma = dot(litPoint, vec3(.2126, .7152, .0722));
-    pointColor += (luma - litPoint) * (1. - ${particleChromaLimit} / chroma);
-  }
-  color.a *= mix(visible, 1., surface);
+  if (surface < 1.) {
+    vec3 pointColor = color.rgb * (.78 + .55 * variation) + vec3(.10 * variation * variation);
+    float grain = float(h & 65535u) / 65535.;
+    float lit = smoothstep(0., ${pointFeather}, rippleFront - ${pointDelay} * variation);
+    float dust = lit * smoothstep(.69, .88, grain);
+    float pointRim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${pointRimCenter}));
+    rim = max(rim, pointRim);
+    float visible = max(pointRim, max(lamp, dust));
+    float tint = dust * (1. - lamp);
+    vec3 dustColor = mix(color.rgb * .72, vec3(.94, .95, .96), .12 + .62 * pow(variation, 4.));
+    pointColor = mix(pointColor, dustColor, tint);
+    vec3 litPoint = pointColor + lampColor;
+    float chroma = max(max(litPoint.r, litPoint.g), litPoint.b) - min(min(litPoint.r, litPoint.g), litPoint.b);
+    if (chroma > ${particleChromaLimit}) {
+      float luma = dot(litPoint, vec3(.2126, .7152, .0722));
+      pointColor += (luma - litPoint) * (1. - ${particleChromaLimit} / chroma);
+    }
+    color.a *= mix(visible, 1., surface);
 
-  float middleAxis = clamp(scale.z, min(scale.x, scale.y), max(scale.x, scale.y));
-  float drift = particleMotion.x * (1. - surface);
-  if (drift > 0.) {
-    float a = particleMotion.y + variation * ${2 * Math.PI};
-    float b = particleMotion.y * .61 + grain * ${2 * Math.PI};
-    vec3 localOffset = middleAxis * drift * vec3(cos(a) * cos(b), sin(a) * cos(b), sin(b));
-    vec4 q = normalize(rotation);
-    vec3 t = 2. * cross(q.xyz, localOffset);
-    center += localOffset + q.w * t + cross(q.xyz, t);
-  }
+    float middleAxis = clamp(scale.z, min(scale.x, scale.y), max(scale.x, scale.y));
+    float drift = particleMotion.x * (1. - surface);
+    if (drift > 0.) {
+      float a = particleMotion.y + variation * ${2 * Math.PI};
+      float b = particleMotion.y * .61 + grain * ${2 * Math.PI};
+      vec3 localOffset = middleAxis * drift * vec3(cos(a) * cos(b), sin(a) * cos(b), sin(b));
+      vec4 q = normalize(rotation);
+      vec3 t = 2. * cross(q.xyz, localOffset);
+      center += localOffset + q.w * t + cross(q.xyz, t);
+    }
 
-  // Let the original major axis reappear first, following the orientation of each surface.
-  vec3 axes = scale / max(max(scale.x, max(scale.y, scale.z)), .00001);
-  vec3 growth = mix(vec3(surface * surface), vec3(surface * (2. - surface)), axes);
-  scale = mix(max(scale, middleAxis) * ${pointScaleFactor}, scale, growth);
-  vec3 revealed = mix(pointColor, color.rgb, surface);`
+    // Let the original major axis reappear first, following the orientation of each surface.
+    vec3 axes = scale / max(max(scale.x, max(scale.y, scale.z)), .00001);
+    vec3 growth = mix(vec3(surface * surface), vec3(surface * (2. - surface)), axes);
+    scale = mix(max(scale, middleAxis) * ${pointScaleFactor}, scale, growth);
+    color.rgb = mix(pointColor, color.rgb, surface);
+  }`
       : `
-  color.a *= rippleFront > 0. ? 1. : lamp;
-  vec3 revealed = color.rgb;`
+  color.a *= rippleFront > 0. ? 1. : lamp;`
   }
-  float rim = 1. - smoothstep(${rimCoreWidth}, ${rimWidth}, abs(rippleFront - ${layered ? surfaceRimCenter : rimWidth}));
-  revealed = mix(revealed, vec3(1.), .87 * ${layered ? "max(pointRim, rim)" : "rim"});
-  color.rgb = revealed + lampColor;
+  color.rgb = mix(color.rgb, vec3(1.), .87 * rim) + lampColor;
 `;
 
 function tsl({ center, scale, rotation, color, seed }, u, layered) {
@@ -173,83 +174,83 @@ function tsl({ center, scale, rotation, color, seed }, u, layered) {
     )
     .toVar();
   const lampColor = color.rgb.mul(0.9).add(0.18).mul(lamp).toVar();
-  let revealed;
   const rimAt = (offset) =>
     N.smoothstep(
       rimCoreWidth,
       rimWidth,
       rippleFront.sub(offset).abs(),
     ).oneMinus();
-  let rim = rimAt(layered ? surfaceRimCenter : rimWidth);
+  const rim = rimAt(layered ? surfaceRimCenter : rimWidth).toVar();
   if (layered) {
-    let pointColor = color.rgb
-      .mul(variation.mul(0.55).add(0.78))
-      .add(variation.mul(variation).mul(0.1));
-    const lit = N.smoothstep(
-      0,
-      pointFeather,
-      rippleFront.sub(variation.mul(pointDelay)),
-    );
-    const dust = lit.mul(N.smoothstep(0.69, 0.88, grain)).toVar();
-    const pointRim = rimAt(pointRimCenter).toVar();
-    const visible = N.max(pointRim, N.max(lamp, dust));
-    rim = N.max(pointRim, rim);
-    const tint = dust.mul(lamp.oneMinus()).toVar();
-    const dustColor = N.mix(
-      color.rgb.mul(0.72),
-      N.vec3(0.94, 0.95, 0.96),
-      variation.pow(4).mul(0.62).add(0.12),
-    );
-    pointColor = N.mix(pointColor, dustColor, tint).toVar();
-    const litPoint = pointColor.add(lampColor).toVar();
-    const chroma = N.max(litPoint.r, litPoint.g, litPoint.b)
-      .sub(N.min(litPoint.r, litPoint.g, litPoint.b))
-      .toVar();
-    N.If(chroma.greaterThan(particleChromaLimit), () => {
-      const luma = litPoint.dot(N.vec3(0.2126, 0.7152, 0.0722));
-      pointColor.addAssign(
-        luma
-          .sub(litPoint)
-          .mul(N.float(particleChromaLimit).div(chroma).oneMinus()),
+    N.If(surface.lessThan(1), () => {
+      let pointColor = color.rgb
+        .mul(variation.mul(0.55).add(0.78))
+        .add(variation.mul(variation).mul(0.1));
+      const lit = N.smoothstep(
+        0,
+        pointFeather,
+        rippleFront.sub(variation.mul(pointDelay)),
       );
-    });
-    color.a.mulAssign(N.mix(visible, 1, surface));
-    const middleAxis = N.clamp(
-      scale.z,
-      N.min(scale.x, scale.y),
-      N.max(scale.x, scale.y),
-    ).toVar();
-    const drift = u.particleMotion.x.mul(surface.oneMinus()).toVar();
-    N.If(drift.greaterThan(0), () => {
-      const a = u.particleMotion.y.add(variation.mul(2 * Math.PI));
-      const b = u.particleMotion.y.mul(0.61).add(grain.mul(2 * Math.PI));
-      const direction = N.vec3(
-        a.cos().mul(b.cos()),
-        a.sin().mul(b.cos()),
-        b.sin(),
+      const dust = lit.mul(N.smoothstep(0.69, 0.88, grain)).toVar();
+      const pointRim = rimAt(pointRimCenter).toVar();
+      const visible = N.max(pointRim, N.max(lamp, dust));
+      rim.assign(N.max(pointRim, rim));
+      const tint = dust.mul(lamp.oneMinus()).toVar();
+      const dustColor = N.mix(
+        color.rgb.mul(0.72),
+        N.vec3(0.94, 0.95, 0.96),
+        variation.pow(4).mul(0.62).add(0.12),
       );
-      const localOffset = direction.mul(middleAxis.mul(drift)).toVar();
-      const q = rotation.normalize().toVar();
-      const t = q.xyz.cross(localOffset).mul(2).toVar();
-      center.addAssign(localOffset.add(q.w.mul(t)).add(q.xyz.cross(t)));
+      pointColor = N.mix(pointColor, dustColor, tint).toVar();
+      const litPoint = pointColor.add(lampColor).toVar();
+      const chroma = N.max(litPoint.r, litPoint.g, litPoint.b)
+        .sub(N.min(litPoint.r, litPoint.g, litPoint.b))
+        .toVar();
+      N.If(chroma.greaterThan(particleChromaLimit), () => {
+        const luma = litPoint.dot(N.vec3(0.2126, 0.7152, 0.0722));
+        pointColor.addAssign(
+          luma
+            .sub(litPoint)
+            .mul(N.float(particleChromaLimit).div(chroma).oneMinus()),
+        );
+      });
+      color.a.mulAssign(N.mix(visible, 1, surface));
+      const middleAxis = N.clamp(
+        scale.z,
+        N.min(scale.x, scale.y),
+        N.max(scale.x, scale.y),
+      ).toVar();
+      const drift = u.particleMotion.x.mul(surface.oneMinus()).toVar();
+      N.If(drift.greaterThan(0), () => {
+        const a = u.particleMotion.y.add(variation.mul(2 * Math.PI));
+        const b = u.particleMotion.y.mul(0.61).add(grain.mul(2 * Math.PI));
+        const direction = N.vec3(
+          a.cos().mul(b.cos()),
+          a.sin().mul(b.cos()),
+          b.sin(),
+        );
+        const localOffset = direction.mul(middleAxis.mul(drift)).toVar();
+        const q = rotation.normalize().toVar();
+        const t = q.xyz.cross(localOffset).mul(2).toVar();
+        center.addAssign(localOffset.add(q.w.mul(t)).add(q.xyz.cross(t)));
+      });
+      const axes = scale.div(
+        N.max(N.max(scale.x, N.max(scale.y, scale.z)), 0.00001),
+      );
+      const growth = N.mix(
+        N.vec3(surface.mul(surface)),
+        N.vec3(surface.mul(N.float(2).sub(surface))),
+        axes,
+      );
+      scale.assign(
+        N.mix(N.max(scale, middleAxis).mul(pointScaleFactor), scale, growth),
+      );
+      color.rgb.assign(N.mix(pointColor, color.rgb, surface));
     });
-    const axes = scale.div(
-      N.max(N.max(scale.x, N.max(scale.y, scale.z)), 0.00001),
-    );
-    const growth = N.mix(
-      N.vec3(surface.mul(surface)),
-      N.vec3(surface.mul(N.float(2).sub(surface))),
-      axes,
-    );
-    scale.assign(
-      N.mix(N.max(scale, middleAxis).mul(pointScaleFactor), scale, growth),
-    );
-    revealed = N.mix(pointColor, color.rgb, surface);
   } else {
     color.a.mulAssign(N.select(rippleFront.greaterThan(0), 1, lamp));
-    revealed = color.rgb;
   }
-  color.rgb.assign(N.mix(revealed, N.vec3(1), rim.mul(0.87)).add(lampColor));
+  color.rgb.assign(N.mix(color.rgb, N.vec3(1), rim.mul(0.87)).add(lampColor));
 }
 
 function createRevealModifier(layered, prefix) {

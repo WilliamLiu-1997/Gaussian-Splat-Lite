@@ -14,44 +14,17 @@ export function createMorphModifier(
     },
     tsl({ center, scale, color, storageIndex }, { morphTravel, morphCenter }) {
       N.If(morphTravel.notEqual(0), () => {
-        const uv = N.ivec2(
-          storageIndex.mod(width),
-          storageIndex.div(N.uint(width)),
-        );
-        const pair = N.textureLoad(texture, uv).toVar();
         const grain = N.hash(storageIndex).toVar();
         const start = center.sub(morphCenter).div(effectScale).toVar();
         const delay = grain.mul(0.06).add(0.1);
-        const flight = N.smoothstep(
-          delay,
-          delay.oneMinus(),
-          morphTravel.fract(),
-        ).toVar();
-        const offset = N.select(morphTravel.lessThan(0), flight.sub(1), flight);
-        const world = start.add(pair.xyz.mul(offset).div(effectScale));
-        const position = stormPosition(world, flight, storageIndex, grain);
-        center.assign(position.mul(effectScale).add(morphCenter));
-
-        const rgb = N.uint(pair.w);
-        const midpointColor = N.vec3(
-          rgb.bitAnd(255),
-          rgb.shiftRight(8).bitAnd(255),
-          rgb.shiftRight(16),
-        ).div(255);
         const peel = N.smoothstep(-4.6, 4.4, start.y)
           .oneMinus()
           .mul(0.1)
           .add(grain.mul(0.045));
         const unfoldStart = N.mix(delay, peel.add(0.16), 0.5);
         const unfoldTime = morphTravel.abs().add(peel.mul(0.1));
-        const dust = N.smoothstep(peel, unfoldStart, unfoldTime);
+        const dust = N.smoothstep(peel, unfoldStart, unfoldTime).toVar();
         const glint = N.hash(storageIndex.add(157));
-        const size = glint.mul(0.015).add(0.009);
-        scale.assign(N.mix(scale, N.vec3(size.mul(particleScale)), dust));
-
-        // Both meshes meet at the mean of the paired splats' base colors.
-        const towardMidpoint = flight.min(flight.oneMinus()).mul(2);
-        color.rgb.assign(N.mix(color.rgb, midpointColor, towardMidpoint));
         const visible =
           fraction === 1
             ? N.float(1)
@@ -66,6 +39,39 @@ export function createMorphModifier(
           0,
         );
         color.a.assign(N.mix(color.a, alpha, dust));
+        N.If(color.a.greaterThan(0), () => {
+          const uv = N.ivec2(
+            storageIndex.mod(width),
+            storageIndex.div(N.uint(width)),
+          );
+          const pair = N.textureLoad(texture, uv).toVar();
+          const flight = N.smoothstep(
+            delay,
+            delay.oneMinus(),
+            morphTravel.fract(),
+          ).toVar();
+          const offset = N.select(
+            morphTravel.lessThan(0),
+            flight.sub(1),
+            flight,
+          );
+          const world = start.add(pair.xyz.mul(offset).div(effectScale));
+          const position = stormPosition(world, flight, storageIndex, grain);
+          center.assign(position.mul(effectScale).add(morphCenter));
+
+          const rgb = N.uint(pair.w);
+          const midpointColor = N.vec3(
+            rgb.bitAnd(255),
+            rgb.shiftRight(8).bitAnd(255),
+            rgb.shiftRight(16),
+          ).div(255);
+          const size = glint.mul(0.015).add(0.009);
+          scale.assign(N.mix(scale, N.vec3(size.mul(particleScale)), dust));
+
+          // Both meshes meet at the mean of the paired splats' base colors.
+          const towardMidpoint = flight.min(flight.oneMinus()).mul(2);
+          color.rgb.assign(N.mix(color.rgb, midpointColor, towardMidpoint));
+        });
       });
     },
   });
