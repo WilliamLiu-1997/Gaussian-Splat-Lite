@@ -32,6 +32,7 @@ export async function convert(
     splats = await readInput(input, options.maxSh, workspace, Splats, {
       withinDist: options.withinDist,
       blind: options.blind,
+      rootSplats: options.rootSplats,
     });
     splats.retain();
     if (splats.maxSh < splats.inputSh)

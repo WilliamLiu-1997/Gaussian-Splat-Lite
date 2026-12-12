@@ -45,7 +45,10 @@ export function buildLod(splats, lodBase, pool, shCodebook) {
   splats.prepareShapes();
   // mergeSh() reads the SH bands in ascending order after the tree is built.
   workspace.rest(splats.sh.slice(0, splats.maxSh));
-  splats.shOrder = sortSplats(splats, pool, splats.maxSh > 0);
+  const sorted = sortSplats(splats);
+  splats.reorder(splats.maxSh ? sorted : sorted.consumingRange(), pool);
+  if (splats.maxSh) splats.shOrder = sorted;
+  else sorted.dispose();
   mergeLevels(splats, pool, 1, splats.maxSh);
   const root = splats.length - 1;
 

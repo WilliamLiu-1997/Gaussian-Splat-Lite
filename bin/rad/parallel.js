@@ -500,7 +500,7 @@ export class Pool {
     Atomics.store(control, VERSION, this.sent);
     Atomics.store(control, COLLECTED, 0);
     Atomics.store(control, GEN, gen);
-    wakePool(this.workers, control, GEN, gen);
+    wakePool(this.workers, control, GEN, gen, job === SEARCH_SORTED);
     if (job !== SEARCH_AHEAD) this.finish(job, count);
   }
 

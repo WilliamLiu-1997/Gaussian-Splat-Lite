@@ -36,6 +36,9 @@ class BrowserThread {
   }
 }
 export const createThread = ({ workerData }) => new BrowserThread(workerData);
-export function wakePool(workers, _control, _word, gen) {
+export function wakePool(workers, _control, _word, gen, diskSearch) {
+  // Only the coordinator can read spilled pages. Keep its spatial search order
+  // instead of retrying worker misses later in queue order.
+  if (diskSearch) return;
   for (const worker of workers) worker.postMessage({ round: gen });
 }

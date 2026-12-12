@@ -75,7 +75,7 @@ Conversion is lossy, so colors and shape can differ from the source. Codebooks c
 gsl-build-rad scene.ply --memory-budget 16 --temp-dir /fast-disk/rad-temp
 ```
 
-`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). Lower targets can slow conversion and require more temporary disk space; output quality is unchanged. Leave room for the operating system and other applications.
+`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). If Node.js reports a process memory limit, the CLI caps the target at 90% of that limit. Lower targets can slow conversion and require more temporary disk space; output quality is unchanged. Leave room for the operating system and other applications.
 
 `--temp-dir` defaults to the system temporary directory. Use a fast disk with enough free space: temporary files can be much larger than the input. They are removed when conversion finishes or fails; cleanup failures report their paths.
 

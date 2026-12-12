@@ -487,7 +487,6 @@ export class Splats {
       this.length,
       "Preparing splat order",
     );
-    this.sizes.dispose();
     const sizes = this.sizes;
     const bounds = {
       min: [0, 1, 2].map(() => Number.POSITIVE_INFINITY),

@@ -8,7 +8,6 @@ import {
   renameSync,
   statSync,
 } from "#gsl/files";
-import { Buffer } from "#gsl/host";
 import { chunkDirectory, openOutput, publishManifest } from "#gsl/output";
 import { dirname, join } from "#gsl/path";
 import { GENERATOR } from "../generator.js";
@@ -19,6 +18,7 @@ import { removePath, sharedBuffer } from "../rad/storage.js";
 import { orderChunks } from "./chunk-order.js";
 import { planChunks } from "./chunk-plan.js";
 import { encodeChunk } from "./encode.js";
+import { writeManifest } from "./manifest.js";
 import { finishTree } from "./regions.js";
 import { SH_DIMS } from "./splats.js";
 import { releaseWebp } from "./webp.js";
@@ -109,9 +109,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     }));
     const active = new Set();
 
-    let rangeCount = 0;
     for (const [level, leaves] of regions.leavesByLevel.entries()) {
-      rangeCount += leaves.length;
       const source = rows.levels[level];
       let first = 0;
       for (let start = 0, end; start < leaves.length; start = end) {
@@ -178,13 +176,10 @@ export async function writeScene(rows, regions, output, options, kernel) {
       source.dispose();
     }
     await Promise.all(active);
-    // The manifest may take the threads' memory and their chunks'.
     await closeEncoder();
     idle.length = 0;
     workspace.settle();
-    workspace.expect(
-      regions.leafCount * 1536 + rangeCount * 256 + filenames.length * 512,
-    );
+    workspace.expect(0);
     const manifest = {
       version: 1,
       asset: { generator: GENERATOR },
@@ -198,7 +193,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     };
     const path = join(staging, "lod-meta.json");
     bytes += await writeFile(openOutput(path, output, workspace), (write) =>
-      write(Buffer.from(JSON.stringify(manifest))),
+      writeManifest(manifest, write),
     );
     workspace.check();
     mkdirSync(chunks);

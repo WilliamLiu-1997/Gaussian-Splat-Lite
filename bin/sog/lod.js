@@ -1,8 +1,8 @@
 import { sortSplats } from "../rad/heap.js";
 import { mergeLevels } from "../rad/lod.js";
 import { Pool } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
 import { Splats as RadSplats, refresh } from "../rad/splats.js";
+import { Permutation } from "../rad/storage.js";
 import { nextLodCount } from "./lod-config.js";
 import { collectBlindValues, collectLevels } from "./lod-levels.js";
 import { selectLevels } from "./lod-select.js";
@@ -10,30 +10,49 @@ import { Splats } from "./splats.js";
 
 const MAX_HALF = 65504;
 
-function prepareTree(input, tree) {
-  const block = 4096;
-  const rows = new Float32Array(block * 16);
-  const sizes = new Float32Array(block);
-  const progress = new Progress("Preparing LOD leaves", input.length);
-  for (let base = 0; base < input.length; base += block) {
-    const count = Math.min(block, input.length - base);
-    input.records.read(base * 16, rows, count * 16);
-    for (let i = 0; i < count; i++) {
-      const at = i * 16;
-      // The merge search stores colors as halves; the finest level keeps the input's.
-      for (let d = 4; d < 7; d++)
-        rows[at + d] = Math.max(-MAX_HALF, Math.min(MAX_HALF, rows[at + d]));
-      refresh(rows, at);
-      if (!Number.isFinite(rows[at + 14]) || !Number.isFinite(rows[at + 15]))
-        throw new Error("LOD scale overflow");
-      sizes[i] = rows[at + 14];
-    }
-    tree.records.write(base * 16, rows, count * 16);
-    tree.sizes.write(base, sizes, count);
-    progress.update(base + count);
-  }
+function prepareTree(input, tree, pool, attributes) {
+  const order = sortSplats(input);
+  const permutation = new Permutation(
+    input.workspace,
+    attributes ? order : order.consumingRange(),
+    input.length,
+    "Preparing splat order",
+  );
+  if (!attributes) order.dispose();
   tree.length = input.length;
-  progress.finish();
+  tree.bounds = input.box;
+  tree.records = permutation.apply(input.records, 16, pool, {
+    keep: true,
+    label: "Reordering splats",
+    visit(records, start, end) {
+      const sizes = new Float32Array(records.items / 16);
+      for (let base = start; base < end; ) {
+        const offset = records.offset(base * 16);
+        const count = Math.min(end - base, (records.items - offset) / 16);
+        const rows = records.page(base * 16, true);
+        for (let i = 0; i < count; i++) {
+          const at = offset + i * 16;
+          // Only the merge tree needs half-range colors.
+          for (let d = 4; d < 7; d++)
+            rows[at + d] = Math.max(
+              -MAX_HALF,
+              Math.min(MAX_HALF, rows[at + d]),
+            );
+          refresh(rows, at);
+          if (
+            !Number.isFinite(rows[at + 14]) ||
+            !Number.isFinite(rows[at + 15])
+          )
+            throw new Error("LOD scale overflow");
+          sizes[i] = rows[at + 14];
+        }
+        tree.sizes.write(base, sizes, count);
+        base += count;
+      }
+    },
+  });
+  permutation.dispose();
+  if (attributes) return order;
 }
 
 export async function buildLevels(input, rootSplats, factor, density) {
@@ -49,6 +68,7 @@ export async function buildLevels(input, rootSplats, factor, density) {
     targets.push(target);
   }
   if (!targets.length) {
+    input.sizes?.dispose();
     console.log(`LOD counts: ${length}`);
     return [input];
   }
@@ -61,13 +81,14 @@ export async function buildLevels(input, rootSplats, factor, density) {
     let order;
     try {
       pool.ready();
-      prepareTree(input, tree);
+
       // After merging, collection reads attributes before the region split.
       const columns = input.sh.slice(0, maxSh);
       if (input.blindValues) columns.push(input.blindValues);
-      workspace.rest([...columns, input.centers, input.records]);
+      workspace.rest([...columns, input.centers]);
       const attributes = columns.length > 0;
-      order = sortSplats(tree, pool, attributes);
+      order = prepareTree(input, tree, pool, attributes);
+      workspace.rest([...columns, input.centers, input.records]);
       // Every merge down to one splat, for the levels to choose from.
       mergeLevels(tree, pool, 1, attributes);
       const ranges = selectLevels(tree, length, targets, density);

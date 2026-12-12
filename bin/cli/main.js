@@ -1,4 +1,5 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
+import { GIB } from "../units.js";
 import { codebookKernel } from "./modules.js";
 import { cliWorkspace, start } from "./worker.js";
 
@@ -17,6 +18,16 @@ export async function main(entry, format, convert, parse, help) {
     for (const method of ["log", "warn", "error"])
       console[method] = (...args) => parentPort.postMessage({ method, args });
     const { options, cancelled } = workerData;
+
+    const limit = process.constrainedMemory();
+    const target = Math.floor(limit * 0.9);
+    if (target && options.budget > target) {
+      options.budget = target;
+      console.warn(
+        `Process memory limit: ${(limit / GIB).toFixed(3)} GiB. Using a ${(options.budget / GIB).toFixed(3)} GiB target.`,
+      );
+    }
+
     const kernel =
       options.maxSh && options.shCodebook !== 0 ? codebookKernel() : undefined;
     let failed = 0;

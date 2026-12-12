@@ -11,6 +11,7 @@ import { collect, outsideBytes, sharedBuffer } from "#gsl/memory";
 import { join } from "#gsl/path";
 export { collect, sharedBuffer } from "#gsl/memory";
 import { checkRun } from "../run-state.js";
+import { bucketOrder, bucketSpan } from "./bucket-order.js";
 import { Progress } from "./progress.js";
 import { PAGE_BYTES, Spill } from "./spill.js";
 import { Writeback } from "./writeback.js";
@@ -645,9 +646,10 @@ export class ArenaViews {
   get(Type) {
     let views = this.types.get(Type);
     if (!views) {
+      // Explicit lengths avoid length-tracking views on growable shared buffers.
       views = this.arenas.map((arena) => ({
-        values: new Type(arena),
-        words: new Uint32Array(arena),
+        values: new Type(arena, 0, arena.byteLength / Type.BYTES_PER_ELEMENT),
+        words: new Uint32Array(arena, 0, arena.byteLength / 4),
       }));
       this.types.set(Type, views);
     }
@@ -809,10 +811,23 @@ export class Permutation {
       output.share(source.stripes);
       source.share();
     } else output.stripes = source.stripes;
+    const rowBytes = stride * source.Type.BYTES_PER_ELEMENT;
+    const span = !words && bucketSpan(this, rowBytes);
+    if (span)
+      return bucketOrder(
+        this,
+        source,
+        output,
+        stride,
+        span,
+        keep,
+        visit,
+        label,
+      );
+
     const record = words ? new Uint32Array(stride) : new source.Type(stride);
     const targets = pool?.nodes ?? this.block;
     const later = pool?.later;
-    const rowBytes = stride * source.Type.BYTES_PER_ELEMENT;
     const pages = Math.floor(this.workspace.capacity / PAGE_BYTES);
     const targetBytes = targets.BYTES_PER_ELEMENT;
     const block = Math.min(

@@ -273,7 +273,7 @@ export function sortItems(items, count, workspace, byKey, label) {
 // Sorts the splats by feature size, and splats of equal size by index. Sizes,
 // items and the order go a block at a time, as in sortItems(). Only later
 // attribute passes need to keep the sorted-to-input mapping.
-export function sortSplats(splats, pool, keepOrder) {
+export function sortSplats(splats) {
   const workspace = splats.workspace;
   const count = splats.length;
   const progress = new Progress("Preparing splat sort", count);
@@ -307,7 +307,6 @@ export function sortSplats(splats, pool, keepOrder) {
   }
   sorted.dispose();
   ordering.finish();
-  splats.reorder(keepOrder ? order : order.consumingRange(), pool);
-  if (keepOrder) return order;
-  order.dispose();
+  splats.sizes.dispose();
+  return order;
 }

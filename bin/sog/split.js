@@ -536,7 +536,6 @@ export async function buildRegions(rows, limit) {
   const { workspace, levels, length, starts } = rows;
   const root = { start: 0, count: length };
   const leavesByLevel = levels.map(() => []);
-  let leafCount = 0;
   workspace.settle();
   // Region IDs span all levels until arrange() converts them to per-level rows.
   const RowId = length - 1 > 0xffffffff ? Float64Array : Uint32Array;
@@ -693,7 +692,6 @@ export async function buildRegions(rows, limit) {
           continue;
         }
         let at = node.start;
-        leafCount++;
         for (const level in node.lods) {
           const count = node.lods[level];
           leavesByLevel[level].push(node);
@@ -717,7 +715,7 @@ export async function buildRegions(rows, limit) {
     // The centers and the threads are gone: the cache may take their memory.
     workspace.settle();
     workspace.expect(0);
-    return { root, leavesByLevel, leafCount, order: arranged };
+    return { root, leavesByLevel, order: arranged };
   } catch (error) {
     arranged.dispose();
     throw error;

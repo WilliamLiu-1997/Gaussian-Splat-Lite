@@ -1,4 +1,10 @@
-import { MIN_ASPECT, SCALE, area, halfBits } from "../rad/math.js";
+import {
+  MIN_ASPECT,
+  SCALE,
+  area,
+  halfBits,
+  opacityRadius,
+} from "../rad/math.js";
 import { Progress } from "../rad/progress.js";
 import { PagedArray } from "../rad/storage.js";
 import { BlindInput } from "./blind.js";
@@ -21,6 +27,7 @@ export class Splats {
     // fields that every splat needs and how far each has arrived, the
     // splats checked, and the first `kept` of them, which stay.
     this.withinDist = filter?.withinDist;
+    this.rootSplats = filter?.rootSplats;
     this.blind = filter?.blind?.length
       ? new BlindInput(filter.blind, CHECKED)
       : undefined;
@@ -64,6 +71,8 @@ export class Splats {
       if (base > 0xffffffff) throw new Error("Input exceeds u32 index limit");
       this.inputSh = values[0];
       this.maxSh = Math.min(this.maxSh, this.inputSh);
+      if (base > this.rootSplats)
+        this.sizes = new PagedArray(this.workspace, Float32Array);
       this.resize(base);
       this.fields = ["center", "opacity", "rgb", "scale", "quat"];
       for (let band = 0; band < this.maxSh; band++)
@@ -286,6 +295,8 @@ export class Splats {
         this.cropped++;
         continue;
       }
+      if (this.sizes)
+        this.sizes.push(2 * maxScale * opacityRadius(records[at + 3]));
       blind?.keep(start + i, stay);
       if (stay !== i) {
         records.copyWithin(stay * 16, at, at + 16);
@@ -308,6 +319,7 @@ export class Splats {
   }
 
   dispose() {
+    this.sizes?.dispose();
     this.blindValues?.dispose();
     this.records.dispose();
     this.centers.dispose();

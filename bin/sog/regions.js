@@ -15,14 +15,13 @@ export class Levels {
 
 export function finishTree(root) {
   const stack = [root];
-  const nodes = [];
   while (stack.length) {
-    const node = stack.pop();
-    nodes.push(node);
-    if (node.children) stack.push(...node.children);
-  }
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    const node = nodes[i];
+    const node = stack.at(-1);
+    if (node.children && node.children[0].count !== undefined) {
+      stack.push(...node.children);
+      continue;
+    }
+    stack.pop();
     if (node.children)
       for (const child of node.children)
         for (let d = 0; d < 3; d++) {
