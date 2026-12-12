@@ -29,7 +29,7 @@ Your callback runs once, right away, to record the calculation; it does not run 
 
 A transform never adds, removes, or reorders Splats, and each Splat keeps its [index](Splats.md#indices) in the file.
 
-To change a model after it has loaded, use [SplatMesh properties](SplatMesh.md#properties) or [SDF edits](SplatEdit.md) instead.
+After loading, use [SplatMesh properties](SplatMesh.md#properties), [SDF edits](SplatEdit.md), or [shader modifiers](SplatModifiers.md) to change how the model is drawn.
 
 ## Splat fields
 

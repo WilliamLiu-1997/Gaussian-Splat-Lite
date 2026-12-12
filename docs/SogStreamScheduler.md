@@ -7,9 +7,7 @@ Shows large SOG `lod-meta.json` scenes with camera-driven detail, keeping coarse
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new SogStreamScheduler({
-  splatBudget: 3_000_000,
-});
+const streaming = new SogStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 const sourceId = streaming.addSource({ url: "/scene/lod-meta.json" });
@@ -37,7 +35,7 @@ To display a streamed scene:
 3. Add each input with `streaming.addSource(options)`.
 4. Call `streaming.update()` before every render. In XR, see [WebXR](#webxr) for where to call it.
 
-Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only. Read a hit with `hit.object.splats.getSplat(hit.index)`. The [index](Splats.md#indices) is the Splat's position in the chunk file that `hit.object` shows, and stays the same when the detail changes. `getSplat()` returns `undefined` once that Splat is no longer shown.
+Streamed data is read-only. You can [pick Splats](SplatMesh.md#raycasting) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input. Read a hit with `hit.object.splats.getSplat(hit.index)`. The [index](Splats.md#indices) is the Splat's position in the chunk file that `hit.object` shows, and stays the same when the detail changes. `getSplat()` returns `undefined` once that Splat is no longer shown.
 
 Use a scene-level [SplatEditBlind](SplatEditBlind.md) edit to select SOG v3 Blind fields throughout the streamed scene. Set `blindData: false` if you do not need them, to reduce memory use.
 
@@ -46,6 +44,8 @@ Read the application-defined `extras` of an input's `lod-meta.json` with `stream
 ## Detail and loading
 
 The scene first appears at coarse detail and refines as finer data loads. Detail already on screen stays visible until its replacement is ready, and changes fade over `fadeDurationMs`.
+
+`splatBudget` sets a target across all inputs, including enabled environments. The visible count can exceed it during loading and fades or when an environment alone exceeds the budget. Reduce `maxSh` or the budget to use less memory.
 
 ## Multiple inputs
 
@@ -111,7 +111,7 @@ Detail depends on distance and camera direction, so cameras need no resolution. 
 
 ### WebXR
 
-In WebXR, register `renderer.xr.getCamera()`. Detail is chosen from the midpoint between the eyes using their average viewing direction. For updating in `scene.onBeforeRender` or before `renderer.render()`, see the [WebXR update examples](RadStreamScheduler.md#webxr).
+In WebXR, register `renderer.xr.getCamera()`. Call `streaming.update()` after Three.js updates the eyes, for example in `scene.onBeforeRender`. See the [WebXR update examples](RadStreamScheduler.md#webxr).
 
 ## Options
 
@@ -125,7 +125,7 @@ In WebXR, register `renderer.xr.getCamera()`. Detail is chosen from the midpoint
 | `lodMultiplier` | `2` | Default distance multiplier between successive LOD levels in both modes. Must be finite and at least `1`. Values below `1.2` are raised to `1.2` |
 | `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
 | `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
-| `cooldownMs` | `0` | How long to keep unused regions and decoded chunks for reuse. A decoded chunk can expire while its regions are still visible. |
+| `cooldownMs` | `0` | How long to keep unused data for reuse, in milliseconds. Set to `0` to allow immediate release |
 | `maxConcurrentLoads` | `4` | Maximum number of chunk files loading at once; input metadata loads independently |
 | `onChange` | — | Called when the scene needs a redraw |
 | `onError` | Logs to the console | Called when loading fails: `(error, url)` |
@@ -180,6 +180,8 @@ Request a redraw from `onChange`, and keep calling `update()` on every animation
 New data reaches the screen only when you render, so keep rendering while waiting for `firstRenderable`, even before anything is visible.
 
 ## Error recovery
+
+Errors thrown by `onChange` or `onError` are reported without stopping streaming.
 
 Temporary chunk download failures are retried automatically, waiting longer after each attempt, up to 30 seconds. This covers network errors and HTTP 408, 425, 429, and 5xx responses. Each retry calls `onChange`, so an on-demand render loop resumes loading when the connection returns.
 

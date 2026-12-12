@@ -83,13 +83,13 @@ Names use letters, digits, and underscores, and start with a letter. A name cann
 
 ### World positions
 
-`center` is not a world position: it is measured from `renderOrigin`, a point near the camera. This keeps positions exact in GIS/ECEF scenes, where world coordinates are in the millions.
+`center` is measured from `renderOrigin`, a point near the camera. This preserves precision in GIS/ECEF scenes with large world coordinates.
 
 A `worldPosition` uniform arrives in the shader as a `vec3` measured from the same origin. Compare it with `center` directly, as `center - anchor` does above, or assign it to `center` to place a Splat at that point.
 
 ## Parameters
 
-Parameters hold the uniform values of one mesh or streaming input. Each modifier on it reads the parameter named like its uniform, and uses the uniform's declared `value` while none is set. Models that share a modifier can therefore animate it independently.
+Parameters hold the uniform values of one mesh or streaming input. Each modifier reads parameters by uniform name. If a parameter is unset, the modifier uses that uniform's default `value`.
 
 | Method | Description |
 | --- | --- |
@@ -123,36 +123,27 @@ mesh.setShaderModifiers([]);          // Clear this mesh's modifiers.
 - **Sharing.** Several meshes or streaming inputs can use the same modifier and animate it independently. Setting a parameter does not compile shaders.
 - **Parameter names.** A parameter set on a mesh or input applies to every modifier there with a uniform of that name. Give uniforms distinct names to control them separately.
 - **Shader code is fixed.** To change a modifier's shader code, pass the new modifier in the desired position.
-- **A new list builds shaders.** The first use of an ordered list builds its shaders, and the renderer keeps them for the next time; see [Preparing and caching](#preparing-and-caching). Animate with parameters rather than by changing the list.
 
 To detach a modifier, pass the modifiers you want to keep to each mesh or streaming input that uses it. Disposing a mesh detaches its modifiers.
 
 ## Preparing and caching
 
-Every ordered list of modifiers needs its own shaders, and `[wave, tint]` and `[tint, wave]` are different lists. Preparing `[wave]` and `[tint]` separately does not prepare `[wave, tint]`. The renderer builds the shaders of a list the first time it is used and keeps them until you release them, so going back to a list used before does not build it again.
-
-To compile a list before an effect starts, await preparation on the renderer that draws it.
+To avoid a pause when an effect starts, prepare it in advance. Use the same modifiers in the same order on each renderer that draws the effect.
 
 ```js
-await splatRenderer.prepareShaderModifiers([wave, tint]); // For meshes and streaming inputs
-splatRenderer.getCachedShaderModifiers(); // [[wave, tint]] if this is the only cached list
+await splatRenderer.prepareShaderModifiers([wave, tint]);
+mesh.setShaderModifiers([wave, tint]);
 
-mesh.setShaderModifiers([wave, tint]); // Already built
-
-// When the effect is no longer needed:
+// When the effect ends
+mesh.setShaderModifiers([]);
 splatRenderer.releaseShaderModifiers([wave, tint]);
 ```
 
 | Method | Description |
 | --- | --- |
-| `prepareShaderModifiers(modifiers)` | Precompile the shaders this renderer needs to draw meshes and streaming inputs with this list. Returns a promise that resolves when they are ready |
-| `getCachedShaderModifiers()` | Return the lists this renderer has cached, whether prepared or used. Changing the returned arrays does not change the cache |
-| `releaseShaderModifiers(modifiers)` | Remove this list from the renderer's cache. A list that is not cached is ignored |
-
-- **Without preparing.** A list given to a mesh or streaming input is built and cached when the renderer first draws it.
-- **Releasing a list in use.** The list leaves the cache at once, but meshes and streaming inputs that use it keep drawing with it. Its shaders are freed once each of them has switched to another list, or been disposed or removed. A mesh taken out of the scene but not disposed still holds its list. Preparing the list, or giving it to another mesh or streaming input, before then puts it back in the cache.
-- **Several renderers.** Each renderer keeps its own cache. Prepare and release a list on each renderer that draws it.
-- **Memory.** `shrinkResources()` preserves prepared and previously used modifier lists. Their shaders stay cached until you release the list or dispose the renderer. If your app creates new `SplatModifier` objects for each effect, release their lists when the effect ends. Reuse the same modifier objects in the same order to reuse their cached shaders.
+| `prepareShaderModifiers(modifiers)` | Returns a promise that resolves when the effects are ready. Skip this step to prepare them on first use |
+| `getCachedShaderModifiers()` | List the modifier combinations available for reuse on this renderer |
+| `releaseShaderModifiers(modifiers)` | Release a saved combination. Effects already in use keep working |
 
 ## Splat fields
 

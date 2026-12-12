@@ -32,6 +32,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 | **Large-scene streaming** | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions |
 | **RAD / SOG conversion** | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
 | **Stochastic rendering** | Optional transparency mode, with an experimental neural denoiser to smooth it |
+| **[Depth of field](docs/GaussianSplatRenderer.md#depth-of-field)** | Focus on a subject and blur nearer and farther Splats with a perspective camera |
 | **Offscreen capture** | Render Splats to images, cube maps, and environment maps for reflections |
 | **SDF edits** | Recolor or hide parts of a model without moving Splats |
 | **Shader modifiers** | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL |
@@ -101,7 +102,7 @@ For the classic WebGL renderer, replace the WebGPU renderer creation and initial
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 ```
 
-Keep the rest of the example unchanged.
+Keep the rest of the example unchanged. If you switch between native WebGPU and WebGL2 at runtime, reload your models and recreate any streaming schedulers.
 
 ## Stochastic rendering
 
@@ -117,17 +118,16 @@ This mode produces visible noise. Smooth it with the [experimental neural denois
 
 Use `RadStreamScheduler` for RAD scenes with levels of detail (LOD), `SogStreamScheduler` for SOG `lod-meta.json` scenes, or `Lcc2StreamScheduler` for `.lcc2` scenes. All three load detail as the camera moves and work on WebGPU and WebGL2.
 
-All three schedulers start empty. Each call to `addSource()` immediately returns a stable ID. Use `await streaming.getSource(id).initialized` to wait for that input's metadata, or `removeSource(id)` to cancel or remove it.
+Each `addSource()` call returns a stable ID immediately. Use [`streaming.getSource(id)`](docs/StreamSource.md) to change that input or await its `initialized` promise for metadata. To wait for visible data, start the render loop and await `streaming.firstRenderable`.
+
+The default budget is 1.5 million Splats on mobile and 2.5 million on desktop. Set `splatBudget` to override it. For WebXR, [update streaming after the eye cameras](docs/RadStreamScheduler.md#webxr).
 
 For RAD, replace the `SplatMesh` loading and animation loop in the quick start with:
 
 ```js
 import { RadStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new RadStreamScheduler({
-  splatBudget: 3_000_000,
-  fadeDurationMs: 200, // Smooth LOD transitions (default).
-});
+const streaming = new RadStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 streaming.setResolutionFromRenderer(camera, renderer); // CSS pixels; again after resizing.
@@ -151,10 +151,7 @@ For streamed SOG, create an empty scheduler and add each input with `addSource()
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new SogStreamScheduler({
-  splatBudget: 3_000_000,
-  fadeDurationMs: 200, // Smooth LOD transitions (default).
-});
+const streaming = new SogStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 const sourceId = streaming.addSource({
@@ -176,7 +173,7 @@ For LCC2, use `Lcc2StreamScheduler` and a `.lcc2` index URL with the same camera
 ```js
 import { Lcc2StreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new Lcc2StreamScheduler({ splatBudget: 3_000_000 });
+const streaming = new Lcc2StreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 const sourceId = streaming.addSource({ url: "/assets/scene/meta.lcc2" });
@@ -188,7 +185,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 
 **Rendering**
 
-- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Rendering options, sorting, and on-demand rendering.
+- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Depth of field, sorting, and on-demand rendering.
 - [Splat shader modifiers](docs/SplatModifiers.md) — Move, resize, rotate, or recolor Splats while rendering.
 - [Stochastic rendering](docs/StochasticRendering.md) — The optional transparency mode and how to smooth its noise.
 - [Neural denoising (Experimental)](docs/NeuralDenoiseNode.md) — Neural denoising on WebGPU and WebGL2, including per-eye WebXR rendering with `NeuralDenoiseXR`.

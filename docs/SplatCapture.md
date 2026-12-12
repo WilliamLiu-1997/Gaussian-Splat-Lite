@@ -18,7 +18,7 @@ const rgba = await capture.renderReadTarget({ scene, camera });
 
 Captures do not disturb what is on screen. Your render loop can keep running while one is in progress, and the display keeps its own camera and settings.
 
-[SDF edits](SplatEdit.md) and [shader modifiers](SplatModifiers.md) apply to captures as they do on screen, including modifiers set on a mesh or streaming input.
+Captures use the current [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md), and [depth of field](GaussianSplatRenderer.md#depth-of-field) settings. Focus distance is measured from the capture camera.
 
 Coming from 1.1.8? These were methods and options of `GaussianSplatRenderer`. They keep the same names on `SplatCapture`, except the cube captures' `update` option, which is gone: every capture shows the current scene and reuses earlier work while nothing has changed.
 

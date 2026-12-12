@@ -56,7 +56,7 @@ Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them th
 
 | Property | Type / default | Description |
 | --- | --- | --- |
-| `initialized` | `Promise<SplatMesh>` | Resolves when loading and the `onLoad` callback have finished. Rejects with `AbortError` if the mesh is disposed, also while it is loading |
+| `initialized` | `Promise<SplatMesh>` | Resolves when loading and the `onLoad` callback have finished. Disposing the mesh rejects a pending initialization with `AbortError`. Reading `initialized` after disposal also gives a rejected promise |
 | `isInitialized` | `boolean` | Whether loading has finished |
 | `numSplats` | `number` | Current Splat count |
 | `recolor` | `THREE.Color(1, 1, 1)` | Color multiplier for the whole model |
@@ -90,7 +90,7 @@ Shader modifiers run in array order. Repeated modifiers run once, at their first
 `getBoundingBox()` returns a new `Box3` in the mesh's local space; the mesh must be initialized first. To avoid creating a box each time, pass one as the second argument: `mesh.getBoundingBox(true, target)`.
 
 - Pass `false` to cover each Splat's full size instead of only its center. Nearly transparent Splats, with opacity below `0.01`, are left out.
-- The box describes the loaded data. It does not follow renderer settings, `opacity`, streaming fades, or SDF edits.
+- The box describes the loaded data. Renderer settings, mesh opacity, streaming fades, SDF edits, and shader modifiers leave it unchanged.
 - For streamed models, the box follows the detail that is currently shown. With RAD it can be somewhat larger.
 
 For a box in world space, update the world matrix and apply `mesh.matrixWorld` to the result.
@@ -150,7 +150,7 @@ const splat = new SplatMesh({
 scene.add(splat);
 ```
 
-If `onFrame` throws, the error comes out of the render or `update()` call that ran it. Changes the callback already made are kept.
+If `onFrame` throws, automatic updates log the error and a manual `update()` rejects. Changes already made by the callback are kept.
 
 For GIS/ECEF scenes, keep the model's own coordinates small and put the large offset in the mesh transform. This preserves detail; precision already lost in the source file cannot be restored.
 

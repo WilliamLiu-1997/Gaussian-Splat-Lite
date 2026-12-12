@@ -9,12 +9,7 @@ To convert your own models, see [Building RAD files](BuildRad.md).
 ```js
 import { RadStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new RadStreamScheduler({
-  splatBudget: 3_000_000,
-  splatBudgetTolerance: 0.1, // Allow up to 10% extra Splats; 0 forbids overshoot.
-  maxResidentCpuBytes: 2 * 1024 * 1024 * 1024, // 2 GiB
-  maxResidentGpuBytes: 1024 * 1024 * 1024, // 1 GiB
-});
+const streaming = new RadStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 streaming.setResolutionFromRenderer(camera, renderer); // Again after resizing.
@@ -33,13 +28,14 @@ await streaming.firstRenderable;
 // streaming.group.removeFromParent();
 ```
 
-The three steps that matter:
+To display a streamed scene, follow these steps.
 
 1. Add `streaming.group` to the scene. Move, rotate, scale, or hide the scene through this group.
 2. Register the camera and its resolution.
-3. Call `streaming.update()` before every render. In XR, follow one of the [WebXR update examples](#webxr).
+3. Add each input with `streaming.addSource(options)`.
+4. Call `streaming.update()` before every render. In XR, follow one of the [WebXR update examples](#webxr).
 
-Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only.
+Streamed data is read-only. You can [pick Splats](SplatMesh.md#raycasting) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input.
 
 ## Multiple inputs
 
@@ -74,7 +70,9 @@ streaming.getSource(building).setTransform(
 );
 ```
 
-`firstRenderable` resolves when the first selected data is displayed; it does not wait for every input to finish loading. `stats` describes the combined scene. `splatBudget` and both memory budgets must be large enough to hold the coarsest detail of every nonempty input.
+A metadata failure rejects `source.initialized`, calls `onError`, and removes that input. Removing a pending input rejects its `initialized` promise with `AbortError`.
+
+`firstRenderable` resolves when the first data is displayed or additions and removals leave the scene empty. It does not reset for later additions. `stats` describes the combined scene. Allow enough space in `splatBudget` and both memory budgets for the coarsest detail of every nonempty input.
 
 ## Cameras and resolution
 
@@ -84,7 +82,7 @@ Register several cameras to load detail for all of them. They share one selectio
 
 ### WebXR
 
-Register `renderer.xr.getCamera()` in place of your camera. RAD selects detail from the midpoint between the eyes using their average viewing direction. It uses the finer detail scale from the two eye projections and their viewport sizes, so you can omit `setResolution()` in XR.
+Register `renderer.xr.getCamera()` for the XR session. You can omit `setResolution()` in XR.
 
 ```js
 const xrCamera = renderer.xr.getCamera();
@@ -137,7 +135,7 @@ renderer.setAnimationLoop(() => {
 | `maxResidentCpuBytes` | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
 | `maxResidentGpuBytes` | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
 | `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
-| `cooldownMs` | `0` | How long to keep unused detail for reuse. Positive values delay release unless a memory budget is reached. |
+| `cooldownMs` | `0` | How long to retain unused detail, in milliseconds. `0` allows immediate release. Memory pressure can shorten the delay |
 | `maxConcurrentLoads` | `4` | Maximum number of simultaneous loads |
 | `onChange` | — | Called when the scene needs a redraw |
 | `onError` | Logs to the console | Called when loading fails: `(error, url)` |
@@ -207,8 +205,10 @@ if (hits.length && hits[0].index !== undefined) {
 
 ## Error recovery
 
+Errors thrown by `onChange` or `onError` are reported without stopping streaming.
+
 Temporary download failures are retried automatically, waiting longer after each attempt, up to 30 seconds. This covers network errors and HTTP 408, 425, 429, and 5xx responses. Each retry calls `onChange`, so an on-demand render loop resumes loading when the connection returns.
 
 Invalid data, out-of-memory errors, and other HTTP errors are reported to `onError` and are not retried.
 
-If the scheduler can no longer choose detail after an internal failure, it calls `onError` and keeps showing its current detail without refining further. Create a new scheduler to try again.
+If the scene stops refining after an error, the current view remains available. Create a new scheduler to retry and dispose of the old one when you finish using it.

@@ -19,7 +19,7 @@ await mesh.initialized;
 
 ## Input arrays
 
-Each array is a `Float32Array` with one entry per Splat, in the same order. Only `centers` is required.
+Use a `Float32Array` for each attribute, with Splats in the same order across arrays. Only `centers` is required. For `n` Splats, supply `3 * n` center values.
 
 | Array | Values per Splat | Default |
 | --- | --- | --- |
@@ -29,8 +29,8 @@ Each array is a `Float32Array` with one entry per Splat, in the same order. Only
 | `quaternions` | 4: rotation in XYZW order | No rotation |
 | `opacities` | 1: opacity, 0 or more | `1` |
 
-- **The arrays are handed over.** They are empty after the constructor returns. Copy them first if you still need the values.
-- **Indices match your arrays.** Splat `i` is entry `i` of each array, for `getSplat()`, `forEachSplat()`, and raycast hits.
+- **The constructor takes ownership of the buffers.** Passing arrays directly detaches their buffers, including any other views of the same buffers. Use `.slice()` first to keep a copy.
+- **Indices match your arrays.** `getSplat(i)`, the callback's `index`, and raycast hits use the original input order. For shader lookups, use the callback's [`storageIndex`](Splats.md#indices).
 - **Opacity above 1** makes a Splat solid over a wider area, up to a fixed maximum.
 - **Invalid input fails.** Arrays of the wrong type or length throw from the constructor. A center that is not finite, or a negative scale or opacity, rejects `initialized`.
 

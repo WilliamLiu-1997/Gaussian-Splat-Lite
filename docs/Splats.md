@@ -7,12 +7,13 @@
 Wait for loading to finish before reading:
 
 ```js
-await splat.initialized;
-const data = splat.splats;
-const item = data.getSplat(0);
+await mesh.initialized;
+const splats = mesh.splats;
+const item = splats.getSplat(0);
+if (item) console.log(item.center);
 ```
 
-For SOG v3 models, `splats.blindFields` lists the available Blind fields, and `getSplat(index).blind` returns their values by name, for example `item.blind?.confidence`. It is `undefined` when the model has no Blind data or was loaded with `blindData: false`. Normalized fields are returned in their declared `range`, or `[0, 1]` when omitted. If two groups share a field name, the first is used. To recolor or hide Splats by these fields, see [SplatEditBlind](SplatEditBlind.md).
+For SOG v3 models, `splats.blindFields` lists the available Blind fields, and `item?.blind?.confidence` reads a field named `confidence`. The `blind` property is `undefined` when the model has no Blind data or was loaded with `blindData: false`. Normalized fields are returned in their declared `range`, or `[0, 1]` when omitted. If two groups share a field name, the first is used. To recolor or hide Splats by these fields, see [SplatEditBlind](SplatEditBlind.md).
 
 `splats.extra` holds the application-defined `extras` of a SOG file's `meta.json`, also for the SOG chunks of an [LCC2](Lcc2StreamScheduler.md) scene. For [streamed SOG](SogStreamScheduler.md), `splats.sceneExtra` holds the `extras` of the scene's `lod-meta.json`. Both are returned as stored, and are `undefined` when the file has none.
 
@@ -44,8 +45,9 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 | `initialized` / `isInitialized` | Promise that resolves when loading finishes, and whether it has |
 | `initialize(options)` | Load new data from a URL, file, or bytes, replacing what was there. Returns the new `initialized` promise |
 | `getNumSplats()` / `getNumSh()` | Splat count, and the level of view-dependent color (spherical harmonics degree) the model has |
-| `getByteLength()` | Memory used by the data, in bytes |
-| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices); both flags default to `true`. Set `includeSh` or `includeBlind` to `false` to skip decoding and omit `sh` or `blind`, respectively |
+| `getByteLength()` | Estimated CPU memory used by the model in bytes |
+| `getTextureByteLength()` | Estimated GPU memory used by the model's textures in bytes |
+| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices), or `undefined` if unavailable. Both flags default to `true`. Pass `false` to skip `sh` or `blind` |
 | `extra` | Application-defined JSON from the current SOG file, or `undefined` when absent |
 | `sceneExtra` | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent |
 | `forEachCenter(callback)` | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index |
@@ -54,12 +56,14 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 
 Calling `initialize()` again or `dispose()` cancels a load still in progress; its promise rejects with `AbortError`.
 
-Set any of `center`, `scales`, `quaternion`, `opacity`, or `color` to `false` in the options to skip decoding that field and omit it from the callback object. For example, to read just position and color for a lookup table:
+### Sampling Splats
+
+Set `step` to a positive integer (default `1`) and unwanted attributes to `false`. This example reads the position and color of every tenth Splat. The order may differ from the file.
 
 ```js
 splats.forEachSplat(
-  ({ storageIndex, center, color }) => writePoint(storageIndex, center, color),
-  { scales: false, quaternion: false, opacity: false },
+  ({ index, center, color }) => writePoint(index, center, color),
+  { step: 10, scales: false, quaternion: false, opacity: false },
 );
 ```
 
@@ -85,7 +89,7 @@ for (const id of streaming.sourceIds) {
 
 ## Indices
 
-The `index` field of `forEachSplat()` and the first argument of `forEachCenter()` is the file `index` used by `getSplat(index)` and returned as `hit.index` by [raycasting](SplatMesh.md#raycasting).
+Use the `index` from `forEachSplat()`, `forEachCenter()`, or a [raycast hit](SplatMesh.md#raycasting) to read the same Splat with `getSplat(index)`.
 
 The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`, so you can use it to fill a lookup table for that model. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
 
@@ -106,6 +110,7 @@ An index keeps pointing at the same Splat for as long as the data exists, but no
 - **Reads return copies.** `getSplat()` returns new `center`, `scales`, `quaternion`, `opacity`, `color`, `sh`, and `blind` values on each call; changing them does not change the model. `sh` holds 0, 3, 8, 15, or 24 RGB coefficients, depending on the model's degree (SH0–SH4).
 - **`forEachSplat()` reuses its objects.** The same objects are passed for every Splat, so clone anything you want to keep after the callback returns.
 - **Streamed data is read-only.** Data from [RadStreamScheduler](RadStreamScheduler.md), [SogStreamScheduler](SogStreamScheduler.md), or [Lcc2StreamScheduler](Lcc2StreamScheduler.md) cannot be reinitialized.
+- **Switching renderers.** Reload the data when switching between native WebGPU and WebGL2. For streamed scenes, create a new scheduler for the new backend.
 - **Bounds live on the mesh.** Use [`mesh.getBoundingBox()`](SplatMesh.md#bounding-box).
 
 To change a model, use [postDecode](PostDecode.md) while loading, [SplatMesh properties](SplatMesh.md#properties) and [SDF edits](SplatEdit.md) for display color and opacity, or [shader modifiers](SplatModifiers.md) to move and recolor Splats as they are drawn.

@@ -42,11 +42,22 @@ Every option except `renderer` and `timer` is also a property, so you can change
 
 A Splat's radius on screen is limited automatically to the short side of the viewport.
 
+### Depth of field
+
+With a perspective camera, these settings keep a subject 5 world units ahead of the camera in focus.
+
+```js
+splatRenderer.focusDistance = 5;
+splatRenderer.apertureRadius = 0.02;
+```
+
+Measure `focusDistance` along the camera's forward axis. Increasing `apertureRadius` adds more blur away from the focal plane. Set it to `0` to turn the effect off. Orthographic cameras ignore these settings.
+
 ## Sorting and blending options
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `sortRadial` | `boolean` | `false` | Sort by distance from the camera instead of by depth. Depth suits most models; distance is steadier while the camera rotates |
+| `sortRadial` | `boolean` | `false` | Sort by distance from the camera for steadier results during rotation. Stochastic rendering always uses depth |
 | `fastSort` | `boolean` | `true` | Faster, lower-precision sorting. Has no effect on stochastic rendering |
 | `minSortIntervalMs` | `number` | `0` | Minimum time between sorts on WebGL. Not used on native WebGPU |
 | `transparent` | `boolean` | `true` | Blend Splats as transparent objects |
@@ -54,7 +65,7 @@ A Splat's radius on screen is limited automatically to the short side of the vie
 | `depthTest` | `boolean` | `true` | Let other geometry hide the Splats behind it |
 | `depthWrite` | `boolean` | `false` | Write Splat depth. Normally leave off, because most of a Splat is transparent |
 
-On native WebGPU, Splats are sorted before every draw. On WebGL, mesh changes appear while sorting runs in the background, so a moving mesh may briefly use the previous blending order. Streaming fades and changes to or from zero mesh opacity wait for the pending sort to finish.
+On WebGL2, a moving model may briefly show overlapping Splats in the previous order. If you update manually, await `splatRenderer.update({ scene, camera })` before rendering.
 
 ## Stochastic rendering options
 
@@ -79,9 +90,9 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | --- | --- |
 | `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
-| `prepareShaderModifiers(modifiers)` | Precompile and cache the shaders for meshes and streaming inputs that use this ordered list; returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
+| `prepareShaderModifiers(modifiers)` | Prepare effects before you show them. Returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
 | `getCachedShaderModifiers()` | Return a copy of each ordered modifier list currently cached by this renderer |
-| `releaseShaderModifiers(modifiers)` | Remove a modifier list from the cache. Its shaders are freed once nothing uses it |
+| `releaseShaderModifiers(modifiers)` | Release a saved list without interrupting active effects |
 | `clearSplats()` | Clear the Splats from the display without removing models from the scene |
 | `dispose()` | Release this renderer's resources |
 
@@ -95,11 +106,13 @@ await splatRenderer.update({ scene, camera });
 renderer.render(scene, camera);
 ```
 
-Errors during automatic updates are logged to the console, once per message, and rendering continues. Errors from your own `update()` calls are thrown to you.
+Automatic update errors are logged once per message. Explicit `update()` and `shrinkResources()` calls reject on failure.
 
 ## WebXR and multiple views
 
-WebXR needs no extra setup: render with your application camera as usual. A Splat model on either eye's layers is visible in both eyes.
+Render with your application camera as usual. A Splat model on either eye's layers is visible in both eyes.
+
+For streamed scenes, register `renderer.xr.getCamera()` and call `streaming.update()` after Three.js updates the eyes. See the [WebXR update examples](RadStreamScheduler.md#webxr).
 
 On native WebGPU, stereo shader preparation starts when the XR session begins. Splats appear in both eyes once their shaders are ready. The renderer reuses them on later sessions.
 

@@ -10,12 +10,14 @@ const source = streaming.getSource(id);
 
 // Changes made now apply before the input's first Splats appear.
 source.setTransform(new THREE.Matrix4().makeTranslation(60, 0, 0));
-source.setShaderModifiers([modifier]);
+source.setLodBehindPenalty(2);
 
 await source.initialized; // Metadata is ready.
 ```
 
-`getSource(id)` works as soon as `addSource()` returns, and returns `undefined` once the input is removed or the scheduler is disposed. A source object you kept keeps its `id`, but its getters, `scheduler`, and `getNumSplats()` then return `undefined`, `forEachSplat()` visits nothing, and its setters throw.
+Use `source.initialized` to wait for this input's metadata. For the first visible data from any input, keep updating and rendering while you await `streaming.firstRenderable`.
+
+After removing an input or disposing of the scheduler, stop using that source. `streaming.getSource(id)` returns `undefined` and setters on the old source throw.
 
 ## Properties
 
@@ -30,7 +32,7 @@ await source.initialized; // Metadata is ready.
 | Method | Description |
 | --- | --- |
 | `getTransform()` / `setTransform(matrix)` | Read a copy of the input's placement in `streaming.group`, or set it. The matrix must be finite and invertible |
-| `getLodBehindPenalty()` / `setLodBehindPenalty(value)` | Read or change this input's `lodBehindPenalty`. Pass `undefined` to follow the scheduler again |
+| `getLodBehindPenalty()` / `setLodBehindPenalty(value)` | Set a finite value of at least `1`, or pass `undefined` to follow the scheduler again |
 | `getShaderModifiers()` / `setShaderModifiers(modifiers)` | Read a copy of the ordered [shader modifiers](SplatModifiers.md), or replace them. Pass `[]` to clear them |
 | `getEdits()` / `setEdits(edits)` | Read a copy of the [edit groups](SplatEdit.md#streaming-inputs), or replace them. Pass `[]` to clear them |
 | `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this input |
@@ -40,7 +42,9 @@ await source.initialized; // Metadata is ready.
 | `forEachSplat(callback, options?)` | Visit the Splats this input shows. Pass `{ step: 10 }` to visit every tenth Splat. See [Reading Splats](#reading-splats) |
 | `getNumSplats()` | Number of Splats this input shows |
 
-Every mesh loaded for the input uses its modifiers, edits, and parameters, also as its detail changes.
+Your effects and edits stay in place as new detail loads.
+
+The LOD getters return the input's override, or `undefined` when it inherits the scheduler's value. For example, `source.getLodBehindPenalty() ?? streaming.lodBehindPenalty` gives the effective setting.
 
 ### SOG and LCC2
 
@@ -50,12 +54,12 @@ SOG and LCC2 inputs also have:
 | --- | --- |
 | `getEnvironment()` / `setEnvironment(enabled)` | Read or change whether this input loads its environment |
 | `getLodBaseDistance()` / `setLodBaseDistance(value)` | Read or change this input's `lodBaseDistance`. Pass `undefined` to follow the scheduler again |
-| `getLodMultiplier()` / `setLodMultiplier(value)` | Read or change this input's `lodMultiplier`. Pass `undefined` to follow the scheduler again |
+| `getLodMultiplier()` / `setLodMultiplier(value)` | Set a finite value of at least `1`. Values below `1.2` are raised to `1.2`. Pass `undefined` to inherit |
 | `getSceneExtra()` | SOG only: the application-defined `extras` of the input's `lod-meta.json`; `undefined` while metadata is pending or if it has none |
 
 ## Bounds
 
-For SOG and LCC2, the box is empty until metadata loads and then stays the same as detail changes. For RAD, the box is empty until the input's first data loads; it is approximate and can grow as finer detail loads.
+SOG and LCC2 bounds are empty until metadata loads, then stay the same as detail changes. RAD bounds are empty until the first data loads and can change with the displayed detail.
 
 To get a box around the whole scene, combine the boxes of every input:
 
@@ -67,4 +71,7 @@ for (const id of streaming.sourceIds)
 
 ## Reading Splats
 
-Each callback object includes `index` and `storageIndex`. The five attributes use the input's own coordinates and follow the same field options as [Splats](Splats.md). The modifier receives the same `storageIndex`. A RAD `index` is the Splat's [index](Splats.md#indices) in the whole RAD file. A SOG or LCC2 `index` is the Splat's position in its chunk, so two chunks of the same input can report the same index. `storageIndex` can be reused as detail changes. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for world coordinates.
+During a fade, `forEachSplat()` and `getNumSplats()` include both levels of detail. Positions are relative to the input. Clone any vectors or colors you keep. See [Reading streaming Splats](Splats.md#reading-streaming-splats) for sampling and world coordinates.
+
+- `index` identifies the record in the whole RAD model or in one SOG or LCC2 chunk. Different chunks can report the same index.
+- `storageIndex` matches the [shader modifier](SplatModifiers.md#splat-fields) for the current mesh. It can repeat across meshes and be reused as detail changes.
