@@ -1016,13 +1016,15 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
     sr = max(textureLoad(previousAccumulated, p, 0), vec4f(0.0));
     dr = max(textureLoad(previousDenoised, p, 0), vec4f(0.0));
     aux = textureLoad(previousAux, p, 0);
-    previous.value = textureLoad(previousOutput, p, 0);
-    // At a pixel centre the outer Catmull-Rom taps are at -1 and +2.
-    previous.span = colorSpan(previous.value,
-      textureLoad(previousOutput, bounded(p - vec2i(1, 0)), 0),
-      textureLoad(previousOutput, bounded(p + vec2i(2, 0)), 0),
-      textureLoad(previousOutput, bounded(p - vec2i(0, 1)), 0),
-      textureLoad(previousOutput, bounded(p + vec2i(0, 2)), 0));
+    if (P.stabilize > 0.5) {
+      previous.value = textureLoad(previousOutput, p, 0);
+      // At a pixel centre the outer Catmull-Rom taps are at -1 and +2.
+      previous.span = colorSpan(previous.value,
+        textureLoad(previousOutput, bounded(p - vec2i(1, 0)), 0),
+        textureLoad(previousOutput, bounded(p + vec2i(2, 0)), 0),
+        textureLoad(previousOutput, bounded(p - vec2i(0, 1)), 0),
+        textureLoad(previousOutput, bounded(p + vec2i(0, 2)), 0));
+    }
   } else if (P.historyValid > 0.5) {
     let z: f32 = blockDepth(p);
     let h: History = reproject(position.xy, z);
@@ -1044,7 +1046,6 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
     let seen: f32 = textureLoad(depthPrevious, clamp(vec2i(floor(h.uv * P.size * 0.5)), vec2i(0), vec2i(floor(P.size * 0.5)) - 1), 0).r;
     let other: f32 = f32(abs(seen - h.previousZ) > ${float(weights.surfaceApart)} * max(seen, h.previousZ));
     same = 1.0 - other * speed * speed / (speed * speed + ${float(weights.surfaceKnee * weights.surfaceKnee)});
-    previous = catmullRomSpan(previousOutput, h.uv);
 ${
   weights.compact
     ? `    // The accumulated history keeps many frames while the camera moves
@@ -1063,6 +1064,9 @@ ${
     sparseMotion = sparse * speed * speed / (speed * speed + ${float(weights.sparseKnee * weights.sparseKnee)});
     let limit: f32 = mix(${float(weights.accumulatedFrames)}, ${float(weights.sparseFrames)}, sparseMotion);
     aux = vec4f(a.x, min(a.y * valid * same, limit), a.z * valid * same, a.w);
+    if (P.stabilize > 0.5) {
+      previous = catmullRomSpan(previousOutput, h.uv);
+    }
   }
   ${weights.correction ? "var" : "let"} trust: vec4f = coarse(trustBlocks, position.xy, 4.0) * valid * same;
   ${weights.correction ? "var" : "let"} strength: f32 = coarse(strengthBlocks, position.xy, 4.0).r;
