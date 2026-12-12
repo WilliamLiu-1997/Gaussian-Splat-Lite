@@ -17,7 +17,7 @@ export type ChunkStreamSourceOptions = StreamRequestOptions &
     environment?: boolean;
     /** Base LOD distance in world units; inherits the scheduler's value when omitted. Must be finite and positive. */
     lodBaseDistance?: number;
-    /** Distance multiplier between LOD levels; inherits the scheduler's value when omitted. Must be finite and at least 1. */
+    /** Distance multiplier between LOD levels; inherits the scheduler's value when omitted. Must be finite and at least 1. Values below 1.2 are raised to 1.2. */
     lodMultiplier?: number;
     /** Behind-camera distance multiplier; inherits the scheduler's value when omitted. Must be finite and at least 1. */
     lodBehindPenalty?: number;

@@ -11,7 +11,7 @@ export type ChunkStreamSchedulerOptions = StreamSchedulerOptions & {
   splatBudgetMode?: LodBudgetMode;
   /** Default base LOD distance in world units; defaults to 100. In "target" mode it only sets inputs' relative detail. Must be finite and positive. */
   lodBaseDistance?: number;
-  /** Distance multiplier between LOD levels in both modes; defaults to 2. Must be finite and at least 1. */
+  /** Distance multiplier between LOD levels in both modes; defaults to 2. Must be finite and at least 1. Values below 1.2 are raised to 1.2. */
   lodMultiplier?: number;
 };
 export type ChunkStreamStats = StreamStats & {

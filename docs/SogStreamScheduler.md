@@ -122,7 +122,7 @@ In WebXR, register `renderer.xr.getCamera()`. Detail is chosen from the midpoint
 | `blindData` | `true` | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md). Set at creation; `false` omits it when using the built-in loader |
 | `splatBudgetMode` | `"target"` | `"target"` refines detail across inputs toward the budget. `"limit"` caps detail at the configured distance bands and reduces it when needed to fit the budget |
 | `lodBaseDistance` | `100` | Default base LOD distance in world units, compensated for the camera's field of view. Sets the requested detail in `"limit"` mode and the relative detail between inputs in `"target"` mode. Must be finite and positive |
-| `lodMultiplier` | `2` | Default distance multiplier between successive LOD levels in both modes. Must be finite and at least `1` |
+| `lodMultiplier` | `2` | Default distance multiplier between successive LOD levels in both modes. Must be finite and at least `1`. Values below `1.2` are raised to `1.2` |
 | `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
 | `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
 | `cooldownMs` | `0` | How long to keep unused regions and decoded chunks for reuse. A decoded chunk can expire while its regions are still visible. |
@@ -140,7 +140,7 @@ Each `addSource(options)` call accepts:
 | `edits` | `[]` | SDF or Blind edit groups for this input |
 | `environment` | `true` | Load the input's environment; set to `false` to skip it |
 | `lodBaseDistance` | Scheduler value | Override the base LOD distance for this input. Must be finite and positive |
-| `lodMultiplier` | Scheduler value | Override the distance multiplier for this input. Must be finite and at least `1` |
+| `lodMultiplier` | Scheduler value | Override the distance multiplier for this input. Must be finite and at least `1`. Values below `1.2` are raised to `1.2` |
 | `lodBehindPenalty` | Scheduler value | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1` |
 | `manager` | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers |
 | `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Headers and credentials are not sent to files on other origins |

@@ -47,13 +47,15 @@ function sourceSettings({
   if (typeof url !== "string" || !url.trim())
     throw new TypeError("Expected a streaming source URL");
   if (lodBaseDistance !== undefined) checkLodBaseDistance(lodBaseDistance);
-  if (lodMultiplier !== undefined) checkLodMultiplier(lodMultiplier);
   if (lodBehindPenalty !== undefined) checkLodBehindPenalty(lodBehindPenalty);
   return {
     transform: checkStreamTransform(transform).clone(),
     environment: checkEnvironment(environment),
     lodBaseDistance,
-    lodMultiplier,
+    lodMultiplier:
+      lodMultiplier === undefined
+        ? undefined
+        : checkLodMultiplier(lodMultiplier),
     lodBehindPenalty,
   };
 }
@@ -239,8 +241,9 @@ export class ChunkStreamScheduler {
     return this._lodMultiplier;
   }
   set lodMultiplier(value) {
-    if (value === this._lodMultiplier) return;
-    this._lodMultiplier = checkLodMultiplier(value);
+    const multiplier = checkLodMultiplier(value);
+    if (multiplier === this._lodMultiplier) return;
+    this._lodMultiplier = multiplier;
     void this.requestSelection();
   }
   /** Effective distance multiplier directly behind a camera; 1 disables it. */

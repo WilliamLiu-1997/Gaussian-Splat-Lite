@@ -70,7 +70,7 @@ export const chunkLodOptions = [
     label: "LOD multiplier",
     description:
       "Distance spacing between LOD levels in both Target and Limit modes.",
-    min: 1,
+    min: 1.2,
     max: 4,
     step: "any",
     defaultValue: 1.5,

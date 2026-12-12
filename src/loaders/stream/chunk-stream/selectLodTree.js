@@ -1,3 +1,7 @@
+function comparePriority(a, b) {
+  return a.key - b.key || b.level - a.level || a.id - b.id;
+}
+
 /** Walk only the refinements reached by the shared distance/budget scale. */
 export function selectLodTree(inputs, request) {
   const heap = [];
@@ -6,7 +10,7 @@ export function selectLodTree(inputs, request) {
     heap.push(item);
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (heap[parent].key <= item.key) break;
+      if (comparePriority(heap[parent], item) <= 0) break;
       heap[i] = heap[parent];
       i = parent;
     }
@@ -19,9 +23,12 @@ export function selectLodTree(inputs, request) {
       let i = 0;
       while (i * 2 + 1 < heap.length) {
         let child = i * 2 + 1;
-        if (child + 1 < heap.length && heap[child + 1].key < heap[child].key)
+        if (
+          child + 1 < heap.length &&
+          comparePriority(heap[child + 1], heap[child]) < 0
+        )
           child++;
-        if (last.key <= heap[child].key) break;
+        if (comparePriority(last, heap[child]) <= 0) break;
         heap[i] = heap[child];
         i = child;
       }
@@ -44,7 +51,7 @@ export function selectLodTree(inputs, request) {
     };
   });
   const visit = (state, node, parentKey = Number.NEGATIVE_INFINITY) => {
-    const { index, visibility, cameras, settings } = state;
+    const { index, visibility, cameras, settings, nodeBase } = state;
     const distance = visibility.measure(
       node,
       cameras,
@@ -56,51 +63,37 @@ export function selectLodTree(inputs, request) {
       Math.log(distance / settings.lodBaseDistance) -
         (level - 1) * Math.log(settings.lodMultiplier),
     );
-    const item = { state, node, key, distance };
+    const item = { state, node, id: nodeBase + node, level, key, distance };
+    selected.set(item.id, item);
     if (
       index.childOffsets[node] !== index.childOffsets[node + 1] &&
       (request.splatBudgetMode !== "limit" || key < 0)
     )
       push(item);
-    return item;
   };
+
   for (const state of states) {
-    const { index, nodeBase } = state;
+    const { index } = state;
     for (const n of index.roots) {
-      selected.set(nodeBase + n, visit(state, n));
+      visit(state, n);
       total += index.ranges[n * 4 + 3];
     }
   }
+
   while (heap.length) {
-    const key = heap[0].key;
-    const changes = [];
-    let delta = 0;
-    // Equal thresholds, including multiplier=1, change as one group.
-    do {
-      const item = pop();
-      const { state, node } = item;
-      const { index } = state;
-      const children = [];
-      delta -= index.ranges[node * 4 + 3];
-      for (
-        let i = index.childOffsets[node];
-        i < index.childOffsets[node + 1];
-        i++
-      ) {
-        const child = index.children[i];
-        children.push(visit(state, child, key));
-        delta += index.ranges[child * 4 + 3];
-      }
-      changes.push({ item, children });
-    } while (heap.length && heap[0].key === key);
+    const { state, node, id, key } = pop();
+    const { childOffsets, children, ranges } = state.index;
+    const start = childOffsets[node];
+    const end = childOffsets[node + 1];
+    let delta = -ranges[node * 4 + 3];
+    for (let i = start; i < end; i++) delta += ranges[children[i] * 4 + 3];
     if (total + delta > request.budget) break;
+
     total += delta;
-    for (const { item, children } of changes) {
-      const base = item.state.nodeBase;
-      selected.delete(base + item.node);
-      for (const child of children) selected.set(base + child.node, child);
-    }
+    selected.delete(id);
+    for (let i = start; i < end; i++) visit(state, children[i], key);
   }
+
   const ordered = [...selected.values()].sort(
     (a, b) =>
       a.distance - b.distance ||
@@ -108,8 +101,9 @@ export function selectLodTree(inputs, request) {
       a.node - b.node,
   );
   const result = new Uint32Array(ordered.length * 2);
-  ordered.forEach(({ state, node }, i) =>
-    result.set([state.settings.id, state.nodeBase + node], i * 2),
-  );
+  ordered.forEach(({ state, id }, i) => {
+    result[i * 2] = state.settings.id;
+    result[i * 2 + 1] = id;
+  });
   return result;
 }

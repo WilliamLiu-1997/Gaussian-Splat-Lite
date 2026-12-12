@@ -12,10 +12,11 @@ export function checkLodBaseDistance(value) {
     throw new Error("lodBaseDistance must be finite and positive");
   return value;
 }
+
 export function checkLodMultiplier(value) {
   if (!Number.isFinite(value) || value < 1)
     throw new Error("lodMultiplier must be finite and at least 1");
-  return value;
+  return Math.max(1.2, value);
 }
 
 export class ChunkStreamSource extends StreamSource {
@@ -58,8 +59,10 @@ export class ChunkStreamSource extends StreamSource {
     return this.readSettings()?.lodMultiplier;
   }
   setLodMultiplier(value) {
-    if (value !== undefined) checkLodMultiplier(value);
-    this.setLod("lodMultiplier", value);
+    this.setLod(
+      "lodMultiplier",
+      value === undefined ? undefined : checkLodMultiplier(value),
+    );
   }
 
   setLod(name, value) {

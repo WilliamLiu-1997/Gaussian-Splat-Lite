@@ -38,6 +38,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - On WebGL2, streamed scenes spend less time on the main thread when their detail changes. They keep 12 more bytes for each Splat they hold, and RAD scenes 4 more for each Splat they show.
 - On WebGL2, changes to a mesh, such as moving it, show on the next frame while a sort runs in the background. A moving mesh can briefly blend in the previous order; streaming fades and changes to or from zero mesh opacity still wait for the sort.
 - On WebGL2, streamed RAD scenes do less work while detail fades in or out: only the data that is fading is updated.
+- Streamed SOG and LCC2 can refine some equally ranked regions when the budget cannot fit them all. Both schedulers now raise `lodMultiplier` values below `1.2` to `1.2`.
 - In WebXR, RAD, SOG, and LCC2 streaming select detail once per region from the midpoint and average viewing direction of the eyes.
 - In WebXR, call `streaming.update()` after Three.js has updated the eye cameras: in `scene.onBeforeRender`, or after your own `renderer.xr.updateCamera(camera)`. Called earlier, the first frame of a session can select detail from the world origin, where it kept the current detail before. See [WebXR](docs/RadStreamScheduler.md#webxr).
 - Reduced GPU uploads when resizing WebGPU projection and sorting buffers, initializing WebGL draw order textures, and allocating storage for streamed RAD pages.
