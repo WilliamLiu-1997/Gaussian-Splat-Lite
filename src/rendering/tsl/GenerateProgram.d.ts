@@ -12,6 +12,7 @@ export declare function createGenerateProgram({
 }): (
   index: Node<"uint">,
   emit: (splat: {
+    finishColor?: () => Node<"vec3">;
     center: Node<"vec3">;
     lnScales: Node<"vec3">;
     quaternion: Node<"vec4">;
@@ -19,4 +20,5 @@ export declare function createGenerateProgram({
     shapeAmount: Node<"float">;
     stochasticSeed: Node<"uint">;
   }) => void,
+  onCenter?: (center: Node<"vec3">) => void,
 ) => Node<"uint">;

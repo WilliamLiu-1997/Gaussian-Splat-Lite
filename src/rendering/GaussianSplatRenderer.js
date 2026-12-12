@@ -559,7 +559,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     }
     const refreshDuringSort = this.sorting && !request.shrinkResources;
     if (refreshDuringSort) {
-      this.updateWebGLFrame(request.scene, request.camera, this.frameCallbacks);
+      this.updateWebGLFrame(
+        request.scene,
+        request.camera,
+        this.frameCallbacks,
+        insideDraw,
+      );
       this.display.updateMeshes({
         ...request,
         renderer: this.renderer,
@@ -578,6 +583,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     }
     this.queuedUpdate = {
       ...request,
+      // Only an immediate update can reuse Three's world matrices for this draw.
+      insideDraw: insideDraw && !this.updateRunning,
       frameCallbacks: this.frameCallbacks && !refreshDuringSort,
       shrinkResources:
         request.shrinkResources || !!this.queuedUpdate?.shrinkResources,
@@ -600,21 +607,22 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       this.updateRunning = false;
     }
   }
-  updateWebGLFrame(scene, camera, frameCallbacks) {
-    if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+  updateWebGLFrame(scene, camera, frameCallbacks, insideDraw) {
+    if (!insideDraw && scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
     if (isStandaloneCamera(camera)) camera.updateWorldMatrix(true, false);
     if (this.ownsTimer && frameCallbacks) this.timer.update();
   }
   async performUpdate({
     scene,
     camera: updateCamera,
+    insideDraw,
     frameCallbacks,
     shrinkResources,
     excludedObjects,
   }) {
     const next = this.takeAccumulator();
     const renderer = this.renderer;
-    this.updateWebGLFrame(scene, updateCamera, frameCallbacks);
+    this.updateWebGLFrame(scene, updateCamera, frameCallbacks, insideDraw);
     // Read the mode when the update runs; queued requests may predate a switch.
     const stochastic = this._stochastic;
     const modeChanged = stochastic !== this.sortedStochastic;

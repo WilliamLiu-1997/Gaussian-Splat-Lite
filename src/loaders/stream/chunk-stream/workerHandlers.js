@@ -8,6 +8,7 @@ import {
 } from "../../../data/splatData.js";
 import { extractSplatRange } from "../../../data/splatRange.js";
 import { reorderSplats, restoreSplatOrder } from "../../morton.js";
+import { joinBytes } from "../../source.js";
 import { parseLcc2Index } from "../lcc2-stream/lcc2Index.js";
 import { parseSogLodManifest } from "../sog-stream/sogLod.js";
 import { buildSogLodTree } from "../sog-stream/sogLodTree.js";
@@ -21,7 +22,8 @@ export function createChunkStreamHandlers(decodeSplats) {
   const sources = new Map();
   let nextNode = 0;
   let nextFile = 0;
-  function parseIndex({ id, bytes, baseUrl, format = "sog" }) {
+  function parseIndex({ id, chunks, size, baseUrl, format = "sog" }) {
+    const bytes = joinBytes(chunks, size);
     const value = JSON.parse(new TextDecoder().decode(bytes));
     let index;
     let environment;

@@ -4,6 +4,7 @@ import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
 import type { SortData } from "./sortBlock.js";
 
+type PageTextureRange = { first: number; end: number; complete: boolean };
 export type RadPagedSplatsOptions = {
   numSh: number;
   indexedSh?: boolean;
@@ -58,14 +59,21 @@ export declare class RadPagedSplats extends IndexedSplats {
   private fadeProgress;
   private fadeKinds;
   constructor(options: RadPagedSplatsOptions);
-  /** Copy a decoded page into its pool slot. */
-  writePage(slot: number, fileStart: number, data: ReorderedSplatResult): void;
+  /** A page spans one layer of each packed texture, including smaller SH labels. */
+  pageTextureRange(slot: number, first?: number): PageTextureRange;
+  writePage(
+    slot: number,
+    fileStart: number,
+    data: ReorderedSplatResult,
+    range: PageTextureRange,
+  ): void;
   releasePage(slot: number): void;
   /** Stage packed textures in a free slot while the original page is displayed. */
   copyPageTextures(
     source: RadPagedSplats,
     previous: number,
     slot: number,
+    range: PageTextureRange,
   ): void;
   /** Transfer bounds and file-index maps when the new slot is published. */
   movePageIndex(source: RadPagedSplats, previous: number, slot: number): void;

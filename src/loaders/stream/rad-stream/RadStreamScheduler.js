@@ -475,7 +475,15 @@ export class RadStreamScheduler {
       for (const page of this.rootPages)
         if (page.storage?.slot === undefined) this.wanted.add(page);
     changed = this.updateFade(now) || changed;
-    if (shown) this.reservePages();
+    if (shown) {
+      this.reservePages();
+      // Waiting cut pages first, then the latest traversal's priority order.
+      const pages = this.ready
+        ? new Set([...this.ready.pages, ...this.wanted])
+        : this.wanted;
+      changed = this.pools.write(pages) || changed;
+    }
+
     if (this.pools.busy) {
       changed = this.pools.update() || changed;
       // Traversal and loading do not depend on slot placement.
@@ -486,12 +494,6 @@ export class RadStreamScheduler {
       if (changed) this.changed();
       return changed;
     }
-    // Waiting cut pages first, then the latest traversal's priority order.
-    if (shown)
-      changed =
-        this.pools.write(
-          new Set([...(this.ready?.pages ?? []), ...this.wanted]),
-        ) || changed;
     const preparation = this.preparation;
     if (preparation?.result && !this.displayed?.transition) {
       this.preparation = undefined;

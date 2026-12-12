@@ -19,10 +19,30 @@ export class RadPagedSplats extends IndexedSplats {
     this.pageCount = RAD_POOL_PAGE_COUNT;
     this.selectedPages = new Uint32Array(this.pageCount);
   }
-  /** Copy a decoded page into its pool slot. */
-  writePage(slot, fileStart, data) {
+  /** A page spans one layer of each packed texture, including smaller SH labels. */
+  pageTextureRange(slot, first = 0) {
+    let remaining = this.uploadQueue.remainingBytes;
+    let end = first;
+    while (end < this.sourceTextures.length) {
+      const texture = this.sourceTextures[end];
+      if (!texture.layerUpdates.has(slot)) {
+        remaining -= texture.image.data.byteLength / this.pageCount;
+        if (remaining < 0) break;
+      }
+      end++;
+    }
+    return { first, end, complete: end === this.sourceTextures.length };
+  }
+
+  writePage(slot, fileStart, data, range) {
     if (!Number.isInteger(slot)) throw new Error("Invalid RAD page slot");
-    this.writeRecords(slot * RAD_PAGE_SIZE, fileStart, data, RAD_PAGE_SIZE);
+    this.writeRecords(
+      slot * RAD_PAGE_SIZE,
+      fileStart,
+      data,
+      RAD_PAGE_SIZE,
+      range,
+    );
   }
   releasePage(slot) {
     this.releaseChunk(slot * RAD_PAGE_SIZE);
@@ -30,10 +50,11 @@ export class RadPagedSplats extends IndexedSplats {
     if (this.finalSelectedPages) this.finalSelectedPages[slot] = 0;
   }
   /** Stage packed textures in a free slot while the original page is displayed. */
-  copyPageTextures(source, previous, slot) {
+  copyPageTextures(source, previous, slot, { first, end }) {
     const start = previous * RAD_PAGE_SIZE;
     const target = slot * RAD_PAGE_SIZE;
-    for (const [index, array] of source.sourceArrays.entries()) {
+    for (let index = first; index < end; index++) {
+      const array = source.sourceArrays[index];
       const stride = array.length / source.maxSplats;
       this.sourceArrays[index].set(
         array.subarray(start * stride, (start + RAD_PAGE_SIZE) * stride),

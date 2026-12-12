@@ -287,6 +287,7 @@ export function createGenerateProgram({
   language = "glsl",
 }) {
   const modify = nodeModifiers(modifierProgram, language, uniforms);
+  const deferColor = language === "wgsl" && !modify;
   const sampleBlind = createBlindSelection(uniforms);
   const bindUniform = (name, type) => uniformBinding(uniforms, name, type);
   const bindTexture = (name) => textureBinding(uniforms, name, true);
@@ -607,7 +608,7 @@ export function createGenerateProgram({
     return sourceIndex;
   };
 
-  return (index, emit) => {
+  return (index, emit, onCenter) => {
     const stochasticSeed = N.uint(0).toVar();
 
     N.If(index.lessThan(targetCount), () => {
@@ -622,6 +623,11 @@ export function createGenerateProgram({
         N.int(sourceIndex.shiftRight(sourceLayerBits)),
       ).toVar();
       const sourceA = loadArray(sourceSplats, coord).toVar();
+      // Edits use mesh-relative positions; projection uses camera-relative centers.
+      const position = objectBasis.mul(decodeCenter(sourceA)).toVar();
+      const center = position.add(objectOffset).toVar();
+      onCenter?.(center);
+
       const blockOpacity = N.float(1).toVar();
       N.If(sourceBlockBits.lessThan(N.uint(32)), () => {
         const groupIndex = sourceIndex.shiftRight(sourceBlockBits);
@@ -656,9 +662,6 @@ export function createGenerateProgram({
           .equal(N.uint(0xfc00))
           .and(sourceB.z.equal(N.uint(0xfc00fc00)));
         N.If(isDeleted.not(), () => {
-          // SDF transforms are rebased to the mesh origin; center is camera-relative.
-          const position = objectBasis.mul(decodeCenter(sourceA)).toVar();
-          const center = position.add(objectOffset).toVar();
           const alphaShape = decodeAlphaShape(sourceA);
           const lnScales = decodeLnScales(sourceB).add(objectLnScale).toVar();
           const sourceQuaternion = decodeQuatSmallestThree32(sourceB.w).toVar();
@@ -671,7 +674,13 @@ export function createGenerateProgram({
           ).toVar();
           const rgba = decodeRgba(sourceB, alphaShape.x).toVar();
           const shapeAmount = alphaShape.y.toVar();
-          addShColor(rgba.rgb, coord, position);
+
+          // Edits and modifiers consume the shaded color. Otherwise WebGPU
+          // can wait until at least one eye actually needs it.
+          const shade = () => addShColor(rgba.rgb, coord, position);
+          if (deferColor) N.If(numEdits.greaterThan(0), shade);
+          else shade();
+
           const semanticOpacityDecoded = N.bool(false).toVar();
           N.Loop(
             { start: N.int(0), end: numEdits, type: "int", condition: "<" },
@@ -705,7 +714,7 @@ export function createGenerateProgram({
               rgba.assign(N.mix(rgba, target, factor));
             },
           );
-          rgba.rgb.mulAssign(recolor.rgb);
+          if (!deferColor) rgba.rgb.mulAssign(recolor.rgb);
           const opacityScale = recolor.a.mul(blockOpacity);
           N.If(
             semanticOpacityDecoded.not().and(opacityScale.greaterThanEqual(1)),
@@ -736,7 +745,13 @@ export function createGenerateProgram({
             rgba.a.assign(rgba.a.clamp(0, 1));
             quaternion.assign(quaternion.normalize());
           }
+
+          const finishColor = () => {
+            N.If(numEdits.equal(0), shade);
+            return rgba.rgb.mul(recolor.rgb).max(0);
+          };
           emit({
+            finishColor: deferColor ? finishColor : undefined,
             center,
             lnScales,
             quaternion,

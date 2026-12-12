@@ -257,7 +257,7 @@ export function createSplatNodeMaterial({
       }
     };
     const view = splatViewUniforms(uniforms, camera);
-    const project = createProjectionProgram(uniforms, view);
+    const { project } = createProjectionProgram(uniforms, view);
     const index = N.uint(N.instanceIndex)
       .mul(SPLATS_PER_INSTANCE)
       .add(N.uint(N.positionGeometry.z))

@@ -16,6 +16,11 @@ export type ProjectionInput = {
   rgb: Node<"vec3">;
   alphaShape: Node<"vec2">;
 };
+export type ProjectedCenter = {
+  viewCenter: Node<"vec3">;
+  clipCenter: Node<"vec4">;
+  visible: Node<"bool">;
+};
 export type SplatProjection = {
   valid: Node<"bool">;
   clipCenter: Node<"vec4">;
@@ -47,4 +52,10 @@ export declare const wideEdgeFade: (
 export declare function createProjectionProgram(
   uniforms: Uniforms,
   view: ProjectionView,
-): (source: ProjectionInput) => SplatProjection;
+): {
+  projectCenter: (center: Node<"vec3">) => ProjectedCenter;
+  project: (
+    source: ProjectionInput,
+    projectedCenter?: ProjectedCenter,
+  ) => SplatProjection;
+};

@@ -92,6 +92,7 @@ export declare abstract class IndexedSplats extends Splats {
     fileStart: number,
     data: ReorderedSplatResult,
     allocation: number,
+    textures?: { first: number; end: number },
   ): void;
   /** Remaining dirty layers; successful uploads clear them in the renderer. */
   get pendingUploadBytes(): number;

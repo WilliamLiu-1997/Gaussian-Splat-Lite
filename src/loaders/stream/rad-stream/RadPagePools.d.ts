@@ -17,6 +17,7 @@ type RadPage = {
   storage?: {
     phase: "decoded" | "resident";
     data?: ReorderedSplatResult;
+    nextTexture?: number;
     pool?: RadPagePool;
     slot?: number;
   };

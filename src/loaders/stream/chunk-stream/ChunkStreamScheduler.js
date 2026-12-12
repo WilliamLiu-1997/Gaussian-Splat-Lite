@@ -32,7 +32,6 @@ import {
 } from "./ChunkStreamSource.js";
 const EMPTY_SELECTION = new Uint32Array(0);
 const MAX_REGION_WRITES = 64;
-const MAX_REGION_UPLOAD_BYTES = 8 * 1024 * 1024;
 function* retryDeadlines(chunks) {
   for (const chunk of chunks) yield chunk.retryAt;
 }
@@ -94,7 +93,7 @@ export class ChunkStreamScheduler {
     });
     this.options = { onChange: options.onChange, onError: options.onError };
     this.group = new THREE.Group();
-    this.uploads = new PendingUploads(this.group, MAX_REGION_UPLOAD_BYTES);
+    this.uploads = new PendingUploads(this.group);
     const settings = streamSettings(options, 4);
     this._splatBudget = settings.splatBudget;
     this._maxSh = settings.maxSh;
@@ -271,12 +270,13 @@ export class ChunkStreamScheduler {
       ...loaderStats,
     };
     let pendingSources = 0;
-    for (const { metadata } of this.sources.values()) {
+    for (const { metadata, coverage } of this.sources.values()) {
       if (!metadata) {
         pendingSources++;
         continue;
       }
       stats.residentCpuBytes +=
+        coverage.byteLength +
         metadata.bounds.byteLength +
         metadata.ranges.byteLength +
         metadata.counts.byteLength +
@@ -353,6 +353,7 @@ export class ChunkStreamScheduler {
       );
       controller.signal.throwIfAborted();
       source.metadata = metadata;
+      source.coverage = new Uint8Array(metadata.parents.length);
       source.chunks = metadata.urls.map((url, local) => {
         const index = metadata.fileBase + local;
         const chunk = {

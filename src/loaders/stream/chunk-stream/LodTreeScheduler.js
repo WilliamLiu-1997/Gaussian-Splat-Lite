@@ -4,6 +4,9 @@ const LOAD_PREFETCH = 0;
 const LOAD_SWITCH = 1;
 const LOAD_VISIBLE = 2;
 
+const HAS_RESIDENT = 1;
+const COVERED = 2;
+
 /** Applies hierarchical LOD selections while retaining complete coverage. */
 export class LodTreeScheduler extends ChunkStreamScheduler {
   constructor(options, format) {
@@ -29,10 +32,11 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       const id = selection[i + 1];
       let cut = this.cuts.get(source);
       if (!cut) {
+        const { metadata, coverage } = this.sources.get(source);
         cut = {
-          metadata: this.sources.get(source).metadata,
+          metadata,
+          coverage,
           refined: new Set(),
-          resident: new Set(),
           drawn: [],
           fading: false,
         };
@@ -53,15 +57,15 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
   }
   selectRegions() {
     this.wanted.clear();
-    const selected = new Set();
+    let hasTargets = false;
+    const requests = new Map();
     const drawn = new Set();
     const cuts = this.cuts;
     for (const state of cuts.values()) {
-      state.resident.clear();
+      state.coverage.fill(0);
       state.drawn.length = 0;
       state.fading = false;
     }
-    const tiers = new Map();
     for (const [id, region] of this.regions) {
       region.target = undefined;
       if (!region.current || id < 0) continue;
@@ -70,10 +74,10 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       const { parents, nodeBase } = state.metadata;
       for (
         let n = id - nodeBase;
-        n >= 0 && !state.resident.has(n);
+        n >= 0 && !(state.coverage[n] & HAS_RESIDENT);
         n = parents[n]
       )
-        state.resident.add(n);
+        state.coverage[n] |= HAS_RESIDENT;
       if (this.fades.has(region.current)) state.fading = true;
     }
     for (const id of this.drawn) {
@@ -81,20 +85,28 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       const state = range && cuts.get(range.source);
       if (state && id >= 0) state.drawn.push(id);
     }
+
     const need = (range, tier = LOAD_PREFETCH) => {
       if (!range.count) return;
       const region = this.regionState(range.node);
+      hasTargets = true;
       region.target = range;
-      selected.add(region);
-      tiers.set(range.node, Math.max(tiers.get(range.node) ?? tier, tier));
+      // Resident targets still pin their regions but need no load priority.
+      if (region.current?.range === range) return;
+      requests.set(range.node, {
+        region,
+        tier,
+        level: range.level,
+        priority: this.priority.get(range.node) ?? this.selection.length,
+      });
     };
+
     for (const [source, state] of cuts) {
-      const { metadata, refined, resident, fading } = state;
+      const { metadata, refined, coverage, fading } = state;
       const { childOffsets, children, nodeBase, emptyCoverage } = metadata;
       const rangeOf = (n) => this.nodeRange(source, nodeBase + n);
       const ready = (range) =>
         !range.count || this.regions.get(range.node)?.current?.range === range;
-      const covered = new Set();
       // Each walk appends its coverage and returns whether it is complete.
       const next = [];
       const own = (range) => {
@@ -109,7 +121,7 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       };
       // Zooming out can keep a complete finer cut while the new node loads.
       const fallback = (n) => {
-        if (!resident.has(n)) return !!emptyCoverage[n];
+        if (!(coverage[n] & HAS_RESIDENT)) return !!emptyCoverage[n];
         const range = rangeOf(n);
         return ready(range) ? own(range) : below(n, fallback);
       };
@@ -130,27 +142,29 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
             }
           }
         }
-        if (complete) covered.add(n);
+        if (complete) coverage[n] |= COVERED;
         return complete;
       };
       for (const n of metadata.roots) visit(n);
+
       // Promote the next coverage/switch step; deeper requests remain prefetches.
+      const promote = (n, tier) => {
+        const entry = requests.get(nodeBase + n);
+        if (entry) entry.tier = tier;
+      };
       const prioritize = (n) => {
-        const range = rangeOf(n);
         if (!refined.has(n)) {
-          need(range, covered.has(n) ? LOAD_SWITCH : LOAD_VISIBLE);
-        } else if (below(n, (child) => covered.has(child))) {
+          promote(n, coverage[n] & COVERED ? LOAD_SWITCH : LOAD_VISIBLE);
+        } else if (below(n, (child) => coverage[child] & COVERED)) {
           for (let i = childOffsets[n]; i < childOffsets[n + 1]; i++)
             prioritize(children[i]);
-        } else if (ready(range)) {
-          for (let i = childOffsets[n]; i < childOffsets[n + 1]; i++) {
-            const child = rangeOf(children[i]);
-            if (selected.has(this.regions.get(child.node)))
-              need(child, LOAD_SWITCH);
-          }
-        } else need(range, LOAD_VISIBLE);
+        } else if (coverage[n] & COVERED) {
+          for (let i = childOffsets[n]; i < childOffsets[n + 1]; i++)
+            promote(children[i], LOAD_SWITCH);
+        } else promote(n, LOAD_VISIBLE);
       };
       for (const n of metadata.roots) prioritize(n);
+
       // Finish one coverage transition before beginning the next one.
       const visible = fading ? state.drawn : next;
       for (const id of visible) {
@@ -170,14 +184,9 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
     for (const region of this.regions.values())
       if (region.pending?.data && region.target !== region.pending.range)
         region.pending = undefined;
+
     // Within each purpose, coarse levels load first, then nearer regions.
-    // Resolve each region's sort fields once, not once per comparison.
-    const ordered = Array.from(selected, (region) => ({
-      region,
-      tier: tiers.get(region.target.node),
-      level: region.target.level,
-      priority: this.priority.get(region.target.node) ?? this.selection.length,
-    }))
+    const ordered = [...requests.values()]
       .sort(
         (a, b) =>
           b.tier - a.tier || b.level - a.level || a.priority - b.priority,
@@ -188,11 +197,9 @@ export class LodTreeScheduler extends ChunkStreamScheduler {
       for (const chunk of this.environments)
         if (!chunk.environmentRange && chunk.count !== 0)
           this.wanted.add(chunk);
-    for (const region of ordered) {
-      if (region.current?.range !== region.target)
-        this.wanted.add(this.chunks.get(region.target.file));
-    }
-    if (this.shown && cuts.size && !ordered.length && !this.wanted.size)
+    for (const region of ordered)
+      this.wanted.add(this.chunks.get(region.target.file));
+    if (this.shown && cuts.size && !hasTargets && !this.wanted.size)
       this.resolveFirst(this);
     return ordered;
   }

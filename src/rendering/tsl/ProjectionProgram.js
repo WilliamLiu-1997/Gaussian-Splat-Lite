@@ -140,7 +140,7 @@ export function createProjectionProgram(uniforms, view) {
     });
     return { viewCenter, clipCenter, visible };
   };
-  return (source) => {
+  const project = (source, projectedCenter) => {
     const valid = N.bool(false).toVar();
     const projectedClipCenter = N.vec4(0, 0, 2, 1).toVar();
     const projectedViewDepth = N.float(0).toVar();
@@ -159,7 +159,7 @@ export function createProjectionProgram(uniforms, view) {
         viewCenter,
         clipCenter,
         visible: centerVisible,
-      } = projectCenter(source.center);
+      } = projectedCenter ?? projectCenter(source.center);
       N.If(centerVisible, () => {
         const scales = source.lnScales.exp().mul(renderToViewScale).toVar();
         N.If(N.all(scales.equal(N.vec3(0))).not(), () => {
@@ -336,4 +336,5 @@ export function createProjectionProgram(uniforms, view) {
       kernelPower: projectedKernelPower,
     };
   };
+  return { projectCenter, project };
 }

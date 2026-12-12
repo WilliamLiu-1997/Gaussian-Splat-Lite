@@ -64,7 +64,8 @@ export declare function createChunkStreamHandlers(
   }) => void;
   parseIndex: (request: {
     id: number;
-    bytes: ArrayBuffer;
+    chunks: Uint8Array[];
+    size: number;
     baseUrl: string;
     format?: "sog" | "lcc2";
   }) => ChunkStreamMetadata;

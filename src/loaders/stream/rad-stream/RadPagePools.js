@@ -192,21 +192,18 @@ export class RadPagePools {
       gpu += pool.residentBytes.gpu;
       if (pool.storage.numSh !== numSh || pool.storage.indexedSh !== indexedSh)
         continue;
-      const active = pool.slots.filter(
-        (other) => other && this.inUse(other),
-      ).length;
-      for (const [slot, other] of pool.slots.entries()) {
-        if (!other) {
-          if (active > mostActive) {
-            available = { pool, slot };
-            mostActive = active;
-          }
-        } else if (
-          !this.inUse(other) &&
-          (!oldest || other.lastUsed < oldest.lastUsed)
-        ) {
-          oldest = other;
-        }
+
+      let active = 0;
+      let free;
+      for (let slot = 0; slot < pool.slots.length; slot++) {
+        const other = pool.slots[slot];
+        if (!other) free ??= slot;
+        else if (this.inUse(other)) active++;
+        else if (!oldest || other.lastUsed < oldest.lastUsed) oldest = other;
+      }
+      if (free !== undefined && active > mostActive) {
+        available = { pool, slot: free };
+        mostActive = active;
       }
     }
     if (!available) {
@@ -260,6 +257,9 @@ export class RadPagePools {
   }
   /** Write decoded pages to their slots in this order while uploads allow. */
   write(pages) {
+    // Allocation leaves reserved slots intact. Merging can move them.
+    if (this.merge) return false;
+
     let changed = false;
     for (const page of pages) {
       const storage = page.storage;
@@ -270,9 +270,13 @@ export class RadPagePools {
         continue;
       }
       const { pool, slot } = storage;
-      const bytes = pool.storage.getUploadBytes(slot, slot + 1);
-      if (!this.scheduler.uploads.canAdd(bytes)) break;
-      pool.storage.writePage(slot, page.base, storage.data);
+      const range = pool.storage.pageTextureRange(slot, storage.nextTexture);
+      if (range.end === range.first) break;
+      pool.storage.writePage(slot, page.base, storage.data, range);
+      if (!range.complete) {
+        storage.nextTexture = range.end;
+        return true;
+      }
       page.storage = { phase: "resident", pool, slot };
       page.expiresAt = undefined;
       changed = true;
@@ -344,9 +348,7 @@ export class RadPagePools {
     const merge = {
       from: plan.from,
       pools: plan.pools,
-      moves: new Map(
-        plan.moves.map((move) => [move.page, { ...move, copied: false }]),
-      ),
+      moves: new Map(plan.moves.map((move) => [move.page, move])),
       cancelled: false,
       bytes: 0,
     };
@@ -425,16 +427,18 @@ export class RadPagePools {
     try {
       // Keep original slots and views live while copies span multiple uploads.
       for (const move of merge.moves.values()) {
-        if (move.copied) continue;
+        if (move.range?.complete) continue;
         const { page, pool, slot } = move;
-        const bytes = pool.storage.getUploadBytes(slot, slot + 1);
-        if (!this.scheduler.uploads.canAdd(bytes)) return true;
+        const range = pool.storage.pageTextureRange(slot, move.range?.end);
+        if (range.end === range.first) return true;
         pool.storage.copyPageTextures(
           merge.from.storage,
           page.storage.slot,
           slot,
+          range,
         );
-        move.copied = true;
+        move.range = range;
+        if (!range.complete) return true;
       }
     } catch (error) {
       this.scheduler.stopRefinement(error);

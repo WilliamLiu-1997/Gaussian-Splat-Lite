@@ -2,7 +2,7 @@ import { DefaultLoadingManager } from "three";
 import { ShPalette } from "../../../data/shPalette.js";
 import { abortable, linkedAbortController } from "../../../runtime/abort.js";
 import { getAssetBaseUrl } from "../../assetUrl.js";
-import { joinBytes, readResponse, requestOptions } from "../../source.js";
+import { readResponse, requestOptions } from "../../source.js";
 import { StreamWorkerPool } from "../StreamWorkerPool.js";
 import { ChunkStreamWorker } from "./ChunkStreamWorker.js";
 /** A retained worker cache; extraction transfers owned packed arrays to the caller. */
@@ -113,10 +113,10 @@ export class ChunkStreamLoader {
         signal,
       );
       signal.throwIfAborted();
-      const bytes = new Uint8Array(joinBytes(chunks, size)).buffer;
       const index = await this.lodWorker.call("parseIndex", {
         id,
-        bytes,
+        chunks,
+        size,
         baseUrl: getAssetBaseUrl(response.url || url) ?? resourceUrl,
         format: this.format,
       });

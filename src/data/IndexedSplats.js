@@ -194,7 +194,7 @@ export class IndexedSplats extends Splats {
     return this.sourceIndices;
   }
   /** Copies packed records. Input buffers remain caller-owned for both formats. */
-  writeRecords(start, fileStart, data, allocation) {
+  writeRecords(start, fileStart, data, allocation, textures) {
     this.assertLive();
     const count = data.numSplats;
     if (
@@ -229,6 +229,24 @@ export class IndexedSplats extends Splats {
       )
     )
       throw new Error("Incomplete packed Splat or SH records");
+
+    const firstLayer = Math.floor(start / this.layerSize);
+    const lastLayer = Math.ceil((start + allocation) / this.layerSize);
+    const end = textures?.end ?? this.sourceArrays.length;
+    for (let index = textures?.first ?? 0; index < end; index++) {
+      const target = this.sourceArrays[index];
+      const source = arrays[index];
+      const stride = target.length / this.maxSplats;
+      if (count) target.set(source.subarray(0, count * stride), start * stride);
+      target.fill(0, (start + count) * stride, (start + allocation) * stride);
+      for (let layer = firstLayer; layer < lastLayer; layer++)
+        this.sourceTextures[index].addLayerUpdate(layer);
+      this.sourceTextures[index].needsUpdate = true;
+    }
+    this.uploadQueue?.add(this);
+    // Publish the page's bounds and index maps only with its last texture.
+    if (end < this.sourceArrays.length) return;
+
     this.releaseChunk(start);
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
@@ -246,18 +264,6 @@ export class IndexedSplats extends Splats {
       storageOrder,
       inputToStorage,
     });
-    const firstLayer = Math.floor(start / this.layerSize);
-    const lastLayer = Math.ceil((start + allocation) / this.layerSize);
-    for (let index = 0; index < this.sourceArrays.length; index++) {
-      const target = this.sourceArrays[index];
-      const source = arrays[index];
-      const stride = target.length / this.maxSplats;
-      if (count) target.set(source.subarray(0, count * stride), start * stride);
-      target.fill(0, (start + count) * stride, (start + allocation) * stride);
-      for (let layer = firstLayer; layer < lastLayer; layer++)
-        this.sourceTextures[index].addLayerUpdate(layer);
-      this.sourceTextures[index].needsUpdate = true;
-    }
     const blindTexture = this.blindTexture;
     this.splatExtra.blind?.forEach((group, index) => {
       group.data.set(data.extra.blind[index].data.subarray(0, count), start);
@@ -276,7 +282,6 @@ export class IndexedSplats extends Splats {
       blindTexture.needsUpdate = true;
     }
     this.needsUpdate = true;
-    this.uploadQueue?.add(this);
   }
   /** Remaining dirty layers; successful uploads clear them in the renderer. */
   get pendingUploadBytes() {
