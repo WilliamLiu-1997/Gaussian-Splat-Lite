@@ -3,9 +3,9 @@ import {
   IndirectStorageBufferAttribute,
   StorageBufferAttribute,
 } from "three/webgpu";
-import { getUnjitteredProjection } from "../../addons/neuralDenoiseState.js";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
+import { getUnjitteredProjection } from "../projectionJitter.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";

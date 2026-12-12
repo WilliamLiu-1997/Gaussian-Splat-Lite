@@ -1,22 +1,21 @@
 // LOD storage and merging adapted from MIT-licensed code. See THIRD_PARTY_LICENSES.md.
+import { MergeTree } from "../core/lod/MergeTree.js";
 import {
-  HALF,
-  MIN_ASPECT,
-  SCALE,
-  area,
-  covariance,
-  determinant,
-  eigens,
-  half,
-  halfArray,
-  halfBits,
-  opacityRadius,
-  quaternion,
-} from "./math.js";
-import { Progress } from "./progress.js";
-import { IndexArray, PAGE_BYTES, PagedArray, Permutation } from "./storage.js";
+  CROPPED,
+  INVALID,
+  KEEP,
+  LATER,
+  RAD_SH_DIMS,
+  filterRecord,
+  refresh,
+  validRecord,
+} from "../core/lod/records.js";
+import { HALF, half, halfArray } from "../core/math.js";
+import { Progress } from "../core/progress.js";
+import { IndexArray, PagedArray } from "../core/storage/PagedArray.js";
+import { Permutation } from "../core/storage/Permutation.js";
+import { PAGE_BYTES } from "../core/storage/spill.js";
 
-export const SH_DIMS = [9, 15, 21];
 // One SH code per eight rows unless a size is requested, capped at the
 // row count and 256K entries.
 export const shCodeCount = (count, entries) =>
@@ -29,59 +28,13 @@ export const SHAPE_WORDS = 7;
 // Consecutive splats whose shapes are written at a time.
 const SHAPE_BLOCK = 4096;
 
-// What retain() finds a splat to be.
-export const KEEP = 0;
-export const INVALID = 1;
-export const EMPTY = 2;
-export const CROPPED = 3;
-// A worker found a page that is not cached.
-export const LATER = 4;
-
-// Set feature size and area. For a parent, preserve its children's combined
-// weight using the area of the stored shape.
-export function refresh(record, at = 0, weight = undefined) {
-  const x = SCALE[halfBits(record[at + 7])];
-  const y = SCALE[halfBits(record[at + 8])];
-  const z = SCALE[halfBits(record[at + 9])];
-  const surface = area(x, y, z);
-  if (weight !== undefined) record[at + 3] = Math.fround(weight / surface);
-  record[at + 15] = Math.fround(surface);
-  record[at + 14] = Math.fround(
-    2 * Math.max(x, y, z) * opacityRadius(record[at + 3]),
-  );
-}
-
-// Whether a record has no negative opacity and no NaN or infinite values but
-// zero scales (log scale -Infinity).
-export function validRecord(record) {
-  if (record[3] < 0) return false;
-  for (let d = 0; d < 16; d++)
-    if (
-      !Number.isFinite(record[d]) &&
-      !(d >= 7 && d <= 9 && record[d] === Number.NEGATIVE_INFINITY)
-    )
-      return false;
-  return true;
-}
-
-// Classifies a valid record after refresh(), including optional cropping.
-export function filterRecord(record, withinDist) {
-  if (record[3] <= 0 || record[14] <= 0) return EMPTY;
-  if (!withinDist) return KEEP;
-  const [x, y, z, radius] = withinDist;
-  return Math.hypot(record[0] - x, record[1] - y, record[2] - z) > radius
-    ? CROPPED
-    : KEEP;
-}
-
-export class Splats {
+export class Splats extends MergeTree {
   // `filter.start(count)` creates the Pool once the decoder knows the count;
   // arrived() checks complete batches with `filter.withinDist` as the crop.
   constructor(workspace, maxSh, filter) {
-    this.workspace = workspace;
+    super(workspace);
     this.maxSh = maxSh;
     this.inputSh = 0;
-    this.length = 0;
     this.invalid = 0;
     this.cropped = 0;
     // What retain() checks: the Pool and crop, the fields that every splat
@@ -96,30 +49,20 @@ export class Splats {
     this.kept = 0;
     this.columns = undefined;
     this.record = new Float64Array(16);
-    this.rows = SH_DIMS.map((dims) => new Uint16Array(dims));
-    this.records = new PagedArray(workspace, Float32Array);
-    this.sh = SH_DIMS.map(() => new PagedArray(workspace, Uint16Array));
+    this.rows = RAD_SH_DIMS.map((dims) => new Uint16Array(dims));
+    this.sh = RAD_SH_DIMS.map(() => new PagedArray(workspace, Uint16Array));
     // The two children of the i-th merged splat are entries 2i and 2i + 1 of
     // `children`. Once buildLod() has laid out the tree, a splat's children
     // are the childCount consecutive rows from row childStart.
     this.childStart = new PagedArray(workspace, Float64Array);
     this.childCount = new IndexArray(workspace);
-    this.children = new IndexArray(workspace);
     // Area × opacity for merging and, after selection clears the column,
     // for SH clustering in chunk order.
     this.weight = new PagedArray(workspace, Float64Array);
-    // Each splat's feature size, for the passes that read nothing else of a
-    // record, and the bounds of the centers; see reorder().
-    this.sizes = new PagedArray(workspace, Float32Array);
-    this.bounds = undefined;
-    // Child weights for SH blending and SOG Blind inheritance.
-    this.blend = undefined;
     // Each splat's shape while buildLod() builds the tree; see shape().
     this.shapes = undefined;
     // Sorted leaf -> decoded SH row. mergeSh() reuses it for merge-read order.
     this.shOrder = undefined;
-    this.merged = new Float64Array(16);
-    this.merger = new Merger();
   }
 
   receive(name, base, values) {
@@ -131,7 +74,7 @@ export class Splats {
       this.inputSh = values[0];
       this.maxSh = Math.min(this.maxSh, this.inputSh);
       for (let band = 0; band < this.maxSh; band++)
-        this.sh[band].length = base * SH_DIMS[band];
+        this.sh[band].length = base * RAD_SH_DIMS[band];
       this.pool = this.filter.start(base);
       this.fields = ["center", "opacity", "rgb", "scale", "quat"];
       for (let band = 0; band < this.maxSh; band++)
@@ -142,8 +85,8 @@ export class Splats {
     if (name.startsWith("sh")) {
       const band = Number(name[2]) - 1;
       if (band >= this.maxSh) return;
-      this.sh[band].write(base * SH_DIMS[band], values);
-      this.arrived(name, base + values.length / SH_DIMS[band]);
+      this.sh[band].write(base * RAD_SH_DIMS[band], values);
+      this.arrived(name, base + values.length / RAD_SH_DIMS[band]);
       return;
     }
     const [field, dims] = {
@@ -172,10 +115,6 @@ export class Splats {
     );
   }
 
-  read(index, output) {
-    return this.records.read(index * 16, output, 16);
-  }
-
   // Skips empty splats and counts invalid ones in `invalid`: NaN or infinite
   // values, including a zero rotation, which the decoder normalizes to NaN.
   // Optionally keeps only centers within [x, y, z, radius], counting the
@@ -194,7 +133,7 @@ export class Splats {
     this.length = count;
     this.records.length = count * 16;
     for (let band = 0; band < this.maxSh; band++)
-      this.sh[band].length = count * SH_DIMS[band];
+      this.sh[band].length = count * RAD_SH_DIMS[band];
     progress.finish(`${count} usable splats`);
   }
 
@@ -219,7 +158,7 @@ export class Splats {
       [this.records.share(), 16],
       ...this.sh
         .slice(0, this.maxSh)
-        .map((column, band) => [column.share(), SH_DIMS[band]]),
+        .map((column, band) => [column.share(), RAD_SH_DIMS[band]]),
     ];
     const base = this.checked;
     for (const [column, stride] of this.columns)
@@ -250,7 +189,7 @@ export class Splats {
       }
       if (count !== index) {
         for (let band = 0; band < this.maxSh; band++) {
-          const dims = SH_DIMS[band];
+          const dims = RAD_SH_DIMS[band];
           this.sh[band].read(index * dims, rows[band]);
           this.sh[band].write(count * dims, rows[band]);
         }
@@ -272,14 +211,6 @@ export class Splats {
       for (const bits of row) if (!Number.isFinite(HALF[bits])) return false;
     }
     return true;
-  }
-
-  // `ca` and `cb` are the Similarities terms of splats `a` and `b`, each
-  // followed by its weight.
-  merge(a, b, ca, cb) {
-    const merger = this.merger;
-    merger.run(ca, cb, ca[13], cb[13], this.merged);
-    return this.append(a, b, this.merged, merger.w, merger.v);
   }
 
   // RAD chunk ordering uses packed shapes for sorted leaves and merged nodes.
@@ -318,22 +249,10 @@ export class Splats {
     this.shapeCount = 0;
   }
 
-  // Adds the merge `out` of splats `a` and `b`, blended with weights w and v.
   append(a, b, out, w, v) {
-    const index = this.length++;
-    this.records.write(index * 16, out);
-    if (this.shapes) {
-      this.shape(out);
-      this.weight.set(index, out[15] * out[3]);
-    }
-    this.sizes.set(index, out[14]);
-    this.children.push(a);
-    this.children.push(b);
-    // SH coefficients do not affect merging; mergeSh() blends them later.
-    if (this.blend) {
-      this.blend.push(w);
-      this.blend.push(v);
-    }
+    const index = super.append(a, b, out, w, v);
+    this.shape(out);
+    this.weight.set(index, out[15] * out[3]);
     return index;
   }
 
@@ -388,7 +307,7 @@ export class Splats {
     indices.dispose();
 
     for (let band = 0; band < this.maxSh; band++) {
-      const dims = SH_DIMS[band];
+      const dims = RAD_SH_DIMS[band];
       const column = leafRows.apply(this.sh[band], dims, pool, {
         label: `Reordering SH${band + 1}`,
       });
@@ -410,7 +329,7 @@ export class Splats {
   // within a batch in creation order, rounding each parent to FP16.
   blendSh(column, band, initial, pool) {
     const { nodes, entries, later, blends } = pool;
-    const dims = SH_DIMS[band];
+    const dims = RAD_SH_DIMS[band];
     const size = later.length;
     const rows = [new Uint16Array(dims), new Uint16Array(dims)];
     const progress = new Progress(
@@ -515,121 +434,11 @@ export class Splats {
   }
 
   dispose() {
-    for (const column of [
-      this.records,
-      ...this.sh,
-      this.childStart,
-      this.childCount,
-      this.children,
-      this.weight,
-      this.sizes,
-    ])
-      column.dispose();
-    this.blend?.dispose();
+    super.dispose();
+    for (const column of this.sh) column.dispose();
+    this.childStart.dispose();
+    this.childCount.dispose();
+    this.weight.dispose();
     this.shapes?.dispose();
-  }
-}
-
-// Merges two splats, given their Similarities terms `ca` and `cb` and
-// weights (area × opacity), into the record `out`; `w` and `v` are then their
-// blend weights.
-export class Merger {
-  constructor() {
-    this.cov = new Float64Array(6);
-    this.matrix = new Float64Array(9);
-    this.vectors = new Float64Array(9);
-    this.rotation = new Float64Array(9);
-    this.axes = new Uint8Array(3);
-    this.w = 0;
-    this.v = 0;
-  }
-  run(ca, cb, wa, wb, out) {
-    const total = wa + wb;
-    // Single-axis splats can pass filtering with zero area.
-    const w = total === 0 ? 0.5 : wa / total;
-    const v = total === 0 ? 0.5 : wb / total;
-    this.w = w;
-    this.v = v;
-    for (let d = 0; d < 3; d++) {
-      out[d] = Math.fround(ca[d] * w + cb[d] * v);
-      out[4 + d] = half(ca[3 + d] * w + cb[3 + d] * v);
-    }
-    // The between-center covariance is w * v * delta * deltaᵀ.
-    const dx = ca[0] - cb[0];
-    const dy = ca[1] - cb[1];
-    const dz = ca[2] - cb[2];
-    const cross = w * v;
-    const wx = cross * dx;
-    const wy = cross * dy;
-    const wz = cross * dz;
-    const cov = this.cov;
-    cov[0] = ca[6] * w + cb[6] * v + wx * dx;
-    cov[1] = ca[7] * w + cb[7] * v + wy * dy;
-    cov[2] = ca[8] * w + cb[8] * v + wz * dz;
-    cov[3] = ca[9] * w + cb[9] * v + wx * dy;
-    cov[4] = ca[10] * w + cb[10] * v + wx * dz;
-    cov[5] = ca[11] * w + cb[11] * v + wy * dz;
-    for (const value of cov)
-      if (!Number.isFinite(value)) throw new Error("LOD covariance overflow");
-    eigens(cov, this.matrix, this.vectors, this.axes);
-    const r = this.rotation;
-    const floor = this.matrix[this.axes[0] * 4] * MIN_ASPECT ** 2;
-    for (let col = 0; col < 3; col++) {
-      const axis = this.axes[col];
-      const norm = Math.hypot(
-        this.vectors[axis],
-        this.vectors[3 + axis],
-        this.vectors[6 + axis],
-      );
-      for (let row = 0; row < 3; row++)
-        r[col * 3 + row] = this.vectors[row * 3 + axis] / norm;
-      out[7 + col] = Math.max(
-        1e-30,
-        Math.sqrt(Math.max(floor, this.matrix[axis * 3 + axis])),
-      );
-    }
-    if (
-      r[0] * (r[4] * r[8] - r[5] * r[7]) -
-        r[3] * (r[1] * r[8] - r[2] * r[7]) +
-        r[6] * (r[1] * r[5] - r[2] * r[4]) <
-      0
-    ) {
-      r[6] *= -1;
-      r[7] *= -1;
-      r[8] *= -1;
-    }
-    for (let d = 7; d <= 9; d++) out[d] = half(Math.log(out[d]));
-    quaternion(r, out);
-    for (let d = 10; d <= 13; d++) out[d] = half(out[d]);
-    refresh(out, 0, total);
-    if (!Number.isFinite(out[14]) || !Number.isFinite(out[15]))
-      throw new Error("LOD scale overflow");
-  }
-}
-
-export class Similarities {
-  constructor(splats) {
-    this.splats = splats;
-    this.record = new Float64Array(16);
-    this.cov = new Float64Array(6);
-    this.rotation = new Float64Array(9);
-  }
-  // The terms of splat `index`, then its weight as merge() sets it.
-  get(index, out) {
-    const record = this.splats.read(index, this.record);
-    this.terms(record, out);
-    out[13] = record[15] * record[3];
-    return out;
-  }
-  // The terms of `record`: center, color, covariance and log determinant.
-  terms(record, out) {
-    covariance(record, this.cov, this.rotation);
-    for (let d = 0; d < 3; d++) {
-      out[d] = record[d];
-      out[3 + d] = record[4 + d];
-    }
-    for (let d = 0; d < 6; d++) out[6 + d] = Math.fround(this.cov[d]);
-    out[12] = Math.fround(0.25 * Math.log(determinant(this.cov)));
-    return out;
   }
 }

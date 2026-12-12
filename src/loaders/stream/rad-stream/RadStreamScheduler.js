@@ -15,15 +15,11 @@ import {
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
+import { RadDisplay } from "./RadDisplay.js";
 import { RadPagePools } from "./RadPagePools.js";
-import { RadStreamBatch } from "./RadStreamBatch.js";
 import { RadStreamLoader } from "./RadStreamLoader.js";
 import { RadStreamSource } from "./RadStreamSource.js";
-import {
-  preparationRequestBytes,
-  radSelectionResult,
-  selectionIndexBytes,
-} from "./prepareRadSelection.js";
+import { selectionIndexBytes } from "./prepareRadSelection.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
 
 function pixelScale(camera, resolution) {
@@ -68,7 +64,6 @@ export class RadStreamScheduler {
     this.abort = new AbortController();
     this.streamCameras = new StreamCameras();
     this.pages = new Set();
-    this.pools = new RadPagePools(this);
     this.inputs = new Map();
     this.nextSourceId = 0;
     this.sourceRevision = 0;
@@ -114,6 +109,8 @@ export class RadStreamScheduler {
       () => this.changed(),
       (error) => this.stopRefinement(error),
     );
+    this.display = new RadDisplay(this);
+    this.pools = new RadPagePools(this);
     this.firstRenderable = new Promise((resolve, reject) => {
       this.resolveFirst = resolve;
       this.rejectFirst = reject;
@@ -159,16 +156,16 @@ export class RadStreamScheduler {
     this.loader.removeSource(id);
     for (const page of input.pages.values()) {
       page.load?.abort();
-      this.releasePage(page);
+      this.pools.release(page);
       this.pages.delete(page);
       this.wanted.delete(page);
-      this.displayed?.pages.delete(page);
+      this.display.current?.pages.delete(page);
       this.rootPages.delete(page);
     }
     input.pages.clear();
     this.pools.removeViews(input);
     this.updatePageBudget();
-    if (!this.rootPages.size) this.displayed = undefined;
+    if (!this.rootPages.size) this.display.current = undefined;
     this.revision++;
     this.pools.releaseEmpty();
     this.checkFirstRenderable();
@@ -258,7 +255,7 @@ export class RadStreamScheduler {
   }
   get stats() {
     const loader = this.loader.stats;
-    const ready = this.ready?.selection;
+    const ready = this.display.ready?.selection;
     const stats = {
       visibleSplats: 0,
       visibleMeshes: 0,
@@ -269,7 +266,7 @@ export class RadStreamScheduler {
       residentGpuBytes: loader.paletteBytes,
       pendingBytes:
         this.loader.pendingRegistrationBytes +
-        (this.preparation?.bytes ?? 0) +
+        (this.display.preparation?.bytes ?? 0) +
         this.pools.pendingBytes +
         selectionIndexBytes(ready?.sources),
       loadingChunks: 0,
@@ -306,7 +303,7 @@ export class RadStreamScheduler {
       }
       if (page.storage?.phase === "resident") {
         stats.residentChunks++;
-        if (this.wanted.has(page) && this.displayed?.pages.has(page))
+        if (this.wanted.has(page) && this.display.current?.pages.has(page))
           readyPages++;
       }
       if (page.load) stats.loadingChunks++;
@@ -320,7 +317,7 @@ export class RadStreamScheduler {
           ? 1
           : this.wanted.size
             ? readyPages / this.wanted.size
-            : Number(!!this.displayed && !this.refinementStopped);
+            : Number(!!this.display.current && !this.refinementStopped);
     }
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
@@ -445,7 +442,7 @@ export class RadStreamScheduler {
     for (const batch of this.pools.views())
       batch.layers.mask = this.group.layers.mask;
     if (this.refinementStopped) {
-      let changed = this.updateFade(now);
+      let changed = this.display.updateFade(now);
       changed = this.pools.releaseUnused(now, true) || changed;
       if (changed) this.changed();
       return changed;
@@ -474,12 +471,12 @@ export class RadStreamScheduler {
     if (shown)
       for (const page of this.rootPages)
         if (page.storage?.slot === undefined) this.wanted.add(page);
-    changed = this.updateFade(now) || changed;
+    changed = this.display.updateFade(now) || changed;
     if (shown) {
       this.reservePages();
       // Waiting cut pages first, then the latest traversal's priority order.
-      const pages = this.ready
-        ? new Set([...this.ready.pages, ...this.wanted])
+      const pages = this.display.ready
+        ? new Set([...this.display.ready.pages, ...this.wanted])
         : this.wanted;
       changed = this.pools.write(pages) || changed;
     }
@@ -494,39 +491,18 @@ export class RadStreamScheduler {
       if (changed) this.changed();
       return changed;
     }
-    const preparation = this.preparation;
-    if (preparation?.result && !this.displayed?.transition) {
-      this.preparation = undefined;
-      if (shown)
-        changed =
-          this.applySelection(
-            preparation.result,
-            preparation.pools,
-            preparation.touchedPages,
-            now,
-          ) || changed;
-    }
+    changed = this.display.publishPrepared(now, shown) || changed;
     // Reclaim over-budget pools before another cut starts preparing or fading.
     // Keep expired caches until a pending view/budget decision can reuse them.
     const allowRelease = !shown || this.lastRequestedRevision === this.revision;
     changed = this.pools.releaseUnused(now, allowRelease) || changed;
     // Keep drawing the old cut until its replacement is prepared.
-    if (
-      this.ready &&
-      !this.pools.busy &&
-      !this.preparation &&
-      !this.displayed?.transition &&
-      this.selectionPagesReady(this.ready.selection)
-    ) {
-      const { selection: selected, pages, reselect } = this.ready;
-      this.ready = undefined;
-      if (selected.changedChunks.length)
-        void this.prepareSelection(selected, pages);
-      else
-        changed =
-          this.applySelection(radSelectionResult(selected), [], pages, now) ||
-          changed;
-      if (reselect) this.revision++;
+    if (!this.pools.busy) {
+      const ready = this.display.takeReady();
+      if (ready) {
+        changed = this.display.start(ready, now) || changed;
+        if (ready.reselect) this.revision++;
+      }
     }
     if (shown) {
       void this.requestSelection();
@@ -535,11 +511,6 @@ export class RadStreamScheduler {
     if (changed) this.changed();
     return changed;
   }
-  get selectionBaselineId() {
-    return this.preparation && !this.preparation.cancelled
-      ? this.preparation.selectionId
-      : (this.displayed?.selectionId ?? 0);
-  }
   async requestSelection() {
     if (
       this.disposed ||
@@ -547,7 +518,7 @@ export class RadStreamScheduler {
       !this.shown ||
       this.traversal ||
       // Let the waiting cut and budget reclamation run before pinning more pages.
-      (this.ready && this.pools.overBudget) ||
+      (this.display.ready && this.pools.overBudget) ||
       !this.rootPages.size ||
       !this.views.length ||
       this.lastRequestedRevision === this.revision
@@ -564,7 +535,7 @@ export class RadStreamScheduler {
     )
       return;
     const sourceRevision = this.sourceRevision;
-    const previousId = this.selectionBaselineId;
+    const previousId = this.display.selectionBaselineId;
     const splatBudget = this.splatBudget;
     const splatBudgetTolerance = this.splatBudgetTolerance;
     const lodBehindPenalty = this.lodBehindPenalty;
@@ -595,8 +566,8 @@ export class RadStreamScheduler {
           pixelThreshold: 1,
           residentChunks,
           previousId,
-          displayedId: this.displayed?.selectionId,
-          readyId: this.ready?.selection.selectionId,
+          displayedId: this.display.current?.selectionId,
+          readyId: this.display.ready?.selection.selectionId,
           fade: this.fadeDurationMs > 0,
         });
       if (
@@ -621,25 +592,11 @@ export class RadStreamScheduler {
       this.pump();
       // Publishing the prepared cut preserves this baseline. Starting or
       // cancelling preparation changes it and requires a fresh fade decision.
-      if (this.selectionBaselineId !== previousId) {
+      if (this.display.selectionBaselineId !== previousId) {
         this.lastRequestedRevision = -1;
         return;
       }
-      if (
-        this.ready &&
-        !this.displayed?.transition &&
-        !this.selectionPagesReady(selection)
-      ) {
-        // Finish the waiting cut instead of chasing newly decoded pages forever.
-        // Loading still follows the latest result; refresh after publication.
-        this.ready.reselect = true;
-      } else {
-        this.ready = {
-          selection,
-          pages,
-          reselect: false,
-        };
-      }
+      this.display.queue(selection, pages);
     } catch (error) {
       if (sourceRevision === this.sourceRevision) this.stopRefinement(error);
     } finally {
@@ -668,177 +625,31 @@ export class RadStreamScheduler {
     for (let offset = 0; offset < chunks.length; offset += 2)
       yield this.page(chunks[offset], chunks[offset + 1]);
   }
-  selectionPagesReady(selection) {
-    // Shared and outgoing nodes are already displayed; only changed pages may
-    // still be unwritten. Ancestors need not delay publishing the selected cut.
-    for (const page of this.selectionPages(selection.changedChunks))
-      if (page.storage?.phase !== "resident") return false;
-    return true;
-  }
-  /** Snapshot pool selections for these cuts, locating pages by their storage. */
-  snapshotPools(sources, pools, locate = (page) => page.storage) {
-    const rangesByPool = new Map(pools.map((pool) => [pool, []]));
-    for (const cut of sources) {
-      const input = this.input(cut.source);
-      let start = 0;
-      for (let i = 0; i < cut.chunkEnds.length; i += 2) {
-        const page = input.pages.get(cut.chunkEnds[i]);
-        const end = cut.chunkEnds[i + 1];
-        const storage = page && locate(page);
-        const slot = storage?.slot;
-        if (slot === undefined)
-          throw new Error("RAD cut references a retired page");
-        rangesByPool.get(storage.pool)?.push({
-          start,
-          end,
-          slot,
-          chunkIndex: page.index,
-          sourceBase: page.base,
-          input: input.id,
-        });
-        start = end;
-      }
-    }
-    return Array.from(rangesByPool, ([pool, ranges]) =>
-      pool.storage.snapshotSelection(ranges),
-    );
-  }
-  async prepareSelection(selection, touchedPages) {
-    let preparation;
-    try {
-      const changedPools = new Set();
-      for (const page of this.selectionPages(selection.changedChunks)) {
-        const pool = page.storage?.pool;
-        if (!pool) throw new Error("RAD transition references a retired page");
-        changedPools.add(pool);
-      }
-      const pools = this.snapshotPools(selection.sources, [...changedPools]);
-      preparation = {
-        selectionId: selection.selectionId,
-        touchedPages,
-        // Pin physical slots until the reply, even when cancelled or hidden.
-        pages: new Set(this.pools.pages()),
-        // Same order as the worker's pool snapshots and results.
-        pools: [...changedPools],
-        cancelled: false,
-        bytes:
-          // Reserve both the displayed and post-fade cuts.
-          preparationRequestBytes(selection.sources, pools, 2) +
-          selection.changedChunks.byteLength,
-      };
-      this.preparation = preparation;
-      const result = await this.loader.prepareSelection({ selection, pools });
-      if (this.preparation !== preparation) return;
-      if (preparation.cancelled) {
-        this.preparation = undefined;
-      } else preparation.result = result;
-    } catch (error) {
-      if (this.disposed || this.preparation !== preparation) return;
-      this.preparation = undefined;
-      this.lastRequestedRevision = -1;
-      if (!preparation?.cancelled) this.stopRefinement(error);
-    }
-    // A cancelled task releases its pool pins on either success or failure.
-    if (preparation?.cancelled)
-      this.pools.releaseUnused(performance.now(), true);
-    this.changed();
-  }
-  applySelection(prepared, pools, pages, now) {
-    const { selectionId, hasSelectedSplats, fade } = prepared;
-    this.commitPools(prepared.pools, pools);
-    this.displayed = {
-      // The worker retains the baseline; the main thread only needs its ID.
-      selectionId,
-      pages,
-      transition: fade ? { startedAt: now, pools } : undefined,
-    };
-    this.cancelUnusedLoads();
-    if (hasSelectedSplats && !fade) this.resolveFirst(this);
-    return pools.length > 0;
-  }
-  commitPools(prepared, pools) {
-    for (const [index, pool] of pools.entries()) {
-      const result = prepared[index];
-      pool.storage.commitSelection(result);
-      const views = new Map();
-      for (const cut of result.cuts) {
-        const input = this.inputs.get(cut.input);
-        const batch = pool.views.get(input) ?? this.createView(pool, input);
-        batch.commitSelection(cut);
-        if (batch.parent !== this.group) this.group.add(batch);
-        views.set(input, batch);
-        pool.views.delete(input);
-      }
-      for (const batch of pool.views.values()) batch.dispose();
-      pool.views = views;
-    }
-  }
   invalidatePendingSelection() {
     this.pools.cancel();
-    this.ready = undefined;
-    // A cancelled preparation still owns its physical slots until the reply.
-    if (this.preparation?.result) this.preparation = undefined;
-    else if (this.preparation) this.preparation.cancelled = true;
+    this.display.invalidate();
   }
   clearSelectionState() {
     this.invalidatePendingSelection();
-    this.displayed = undefined;
+    this.display.current = undefined;
     this.wanted.clear();
   }
   /** Worker snapshots and waiting cuts pin pages without renewing cooldown. */
   isPagePinned(page) {
-    return (
-      this.traversal?.has(page) ||
-      this.ready?.pages.has(page) ||
-      this.preparation?.pages.has(page) ||
-      this.pools.isMerging(page)
-    );
+    return this.traversal?.has(page) || this.display.pins(page);
   }
   cancelUnusedLoads() {
     for (const page of this.pages.values()) {
       if (
         !this.wanted.has(page) &&
         !this.isPagePinned(page) &&
+        !this.pools.isMerging(page) &&
         !this.rootPages.has(page)
       ) {
         page.load?.abort();
-        if (page.storage?.phase === "decoded") this.releasePage(page);
+        if (page.storage?.phase === "decoded") this.pools.release(page);
       }
     }
-  }
-  updateFade(now) {
-    const displayed = this.displayed;
-    const transition = displayed?.transition;
-    if (!displayed || !transition) return false;
-    const progress = THREE.MathUtils.clamp(
-      (now - transition.startedAt) / this.fadeDurationMs,
-      0,
-      1,
-    );
-    if (
-      progress > 0 &&
-      this.group.children.some((batch) => batch.numSplats > 0)
-    )
-      this.resolveFirst(this);
-    let changed = false;
-    if (progress === 1) displayed.transition = undefined;
-    for (const pool of transition.pools) {
-      // A pool released mid-fade has no views left to fade.
-      if (!this.pools.has(pool)) continue;
-      if (progress === 1) {
-        const faded = pool.storage.finishFade();
-        for (const [input, batch] of pool.views) {
-          changed = batch.finishFade(faded) || changed;
-          if (batch.numSplats === 0) {
-            batch.dispose();
-            pool.views.delete(input);
-          }
-        }
-      } else if (pool.storage.setFadeProgress(progress))
-        for (const batch of pool.views.values())
-          changed = batch.fadeChanged() || changed;
-    }
-    return changed;
   }
   page(sourceId, index) {
     const input = this.input(sourceId);
@@ -912,7 +723,7 @@ export class RadStreamScheduler {
       this.revision++;
     } catch (error) {
       if (active()) {
-        if (registration) this.releasePage(page);
+        if (registration) this.pools.release(page);
         page.error = error;
         page.retryAt = streamRetryAt(error, page.failures++);
         this.checkFirstRenderable();
@@ -937,26 +748,6 @@ export class RadStreamScheduler {
     if (input.bounds.min.equals(input.bounds.max))
       input.bounds.expandByScalar(Math.max(0.001, data.rootRadius));
   }
-  /** One input's records in this pool, with its own transform. */
-  createView(pool, input) {
-    const batch = new RadStreamBatch(
-      pool.storage,
-      input.numSh,
-      pool.storage.indexedSh ? this.loader.palette(input.id) : undefined,
-      input.resolveView,
-    );
-    input.effects.applyTo(batch);
-    batch.matrixAutoUpdate = false;
-    batch.matrix.copy(input.transform);
-    batch.matrixWorldNeedsUpdate = true;
-    batch.layers.mask = this.group.layers.mask;
-    return batch;
-  }
-  /** File indices of the displayed cut, for rebuilding views after page moves. */
-  async snapshotDisplayed() {
-    const id = this.displayed?.selectionId;
-    return id ? this.loader.snapshotSelection(id) : [];
-  }
   reservePages() {
     if (this.pools.busy) return;
     // Missing pages are ordered by the LOD traversal's refinement priority.
@@ -971,20 +762,24 @@ export class RadStreamScheduler {
       if (!page.registration) this.revision++;
     }
   }
-  releasePage(page) {
-    this.pools.release(page);
+  pageReleased(page) {
     page.registration = undefined;
     // Removing an input releases both worker caches in one message per worker.
     if (!page.input.controller.signal.aborted)
       this.loader.releaseChunk(page.index, page.input.id);
     this.revision++;
   }
+  get canConsolidate() {
+    return (
+      !this.traversal && !this.display.preparation && !this.refinementStopped
+    );
+  }
   isPageRequired(page) {
     const storage = page.storage;
     const slot = storage?.slot;
     return (
       this.rootPages.has(page) ||
-      this.displayed?.pages.has(page) ||
+      this.display.current?.pages.has(page) ||
       this.wanted.has(page) ||
       (slot !== undefined && storage.pool.storage.isPageSelected(slot))
     );
@@ -1003,14 +798,16 @@ export class RadStreamScheduler {
     if (this.disposed || this.refinementStopped) return;
     this.pools.cancel();
     this.refinementStopped = true;
-    this.ready = undefined;
-    this.preparation = undefined;
+    this.display.stop();
     this.wanted.clear();
     this.retryTimer.dispose();
     for (const page of this.pages.values()) page.load?.abort(error);
-    this.loader.dispose();
+    this.loader.stop();
+    for (const input of this.inputs.values())
+      if (input.indexedSh && this.pools.viewsOf(input).next().done)
+        this.loader.removeSource(input.id);
     for (const page of this.pages.values())
-      if (page.storage?.phase === "decoded") this.releasePage(page);
+      if (page.storage?.phase === "decoded") this.pools.release(page);
     // No future update is guaranteed after the last source was removed.
     this.pools.releaseEmpty();
     this.rejectFirst(error);
@@ -1035,7 +832,7 @@ export class RadStreamScheduler {
     for (const input of this.inputs.values()) input.controller.abort(reason);
     for (const page of this.pages.values()) page.load?.abort(reason);
     this.loader.dispose();
-    this.preparation = undefined;
+    this.display.stop();
     this.clearSelectionState();
     this.pools.dispose();
     this.pages.clear();

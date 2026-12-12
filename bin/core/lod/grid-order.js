@@ -1,5 +1,5 @@
-import { Progress } from "./progress.js";
-import { PagedArray } from "./storage.js";
+import { Progress } from "../progress.js";
+import { PagedArray } from "../storage/PagedArray.js";
 
 export const STRIDE = 16;
 export const SPREAD = Uint16Array.from({ length: 16 }, (_, v) => {

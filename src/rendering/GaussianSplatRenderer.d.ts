@@ -202,7 +202,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly backend;
   private readonly geometries;
   private readonly materialState;
-  private orderingBuffer;
+  private readonly cpuSort?;
   private readonly headCamera;
   maxSplats: number;
   activeSplats: number;
@@ -215,14 +215,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   sortWorker: SplatWorker | null;
   sortedCenter: THREE.Vector3;
   sortedDir: THREE.Vector3;
-  private sortedRadial;
-  private sortedFastSort;
-  private sortedStochastic;
-  private sortCenterCache;
-  private sortStateDirty;
-  private updateRunning;
-  private updatePromise;
-  private queuedUpdate;
   private disposed;
   private unsupportedCameraReported;
   constructor(options: GaussianSplatRendererOptions);
@@ -249,9 +241,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
   get synchronousSort(): boolean;
   setDirty(): void;
-  private takeAccumulator;
-  private releaseAccumulator;
-  private disposeOversizedAccumulators;
   /**
    * WebGL switches draw mode when an accumulator for the new mode is displayed.
    * Native WebGPU switches at the update boundary, outside an active draw.
@@ -288,15 +277,13 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
     camera: THREE.Camera;
   }): Promise<void>;
   private updateInternal;
-  private drainUpdates;
-  private updateWebGLFrame;
-  private performUpdate;
+  private updateFrame;
+  private prepareFrame;
   /**
    * Viewpoint for generation, spherical harmonics, the render origin and
    * sorting: the camera, or for WebXR eyes their mean pose, the shared head.
    */
   private getGenerationCamera;
-  private driveSort;
   /** Decode sRGB before blending; undefined follows the active blend space. */
   get encodeLinear(): boolean | undefined;
   set encodeLinear(value: boolean | undefined);

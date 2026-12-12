@@ -1,4 +1,4 @@
-import { Progress } from "./progress.js";
+import { Progress } from "../progress.js";
 import { PAGE_BYTES, readAll } from "./spill.js";
 
 // A page holds complete rows followed by their destination indices.

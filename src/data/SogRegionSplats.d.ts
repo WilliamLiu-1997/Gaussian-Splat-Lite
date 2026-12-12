@@ -1,6 +1,10 @@
 import type { Box3 } from "three";
 import { IndexedSplats } from "./IndexedSplats.js";
-import type { ReorderedSplatResult, SplatBlindField } from "./defines.js";
+import type {
+  ReorderedSplatResult,
+  SplatBlindField,
+  SplatExtra,
+} from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
 
@@ -13,6 +17,14 @@ export type SogRegionSplatsOptions = {
   sceneExtra?: unknown;
 };
 
+export declare function regionUploadBytes(
+  source: SogRegionSplats | undefined,
+  capacity: number,
+  start: number,
+  count: number,
+  numSh: number,
+  extra: SplatExtra,
+): number;
 export declare function sogBatchAllocationSize(count: number): number;
 export declare function sogBatchTextureLayout(count: number): {
   capacity: number;

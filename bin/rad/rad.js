@@ -11,13 +11,13 @@ import { Buffer, deflateRawSync, randomBytes } from "#gsl/host";
 import { unmeasuredBytes } from "#gsl/memory";
 import { openOutput } from "#gsl/output";
 import path from "#gsl/path";
+import { RAD_SH_DIMS } from "../core/lod/records.js";
+import { HALF, halfBits } from "../core/math.js";
+import { Progress } from "../core/progress.js";
+import { removePath } from "../core/storage/Workspace.js";
+import { WorkerGroup, encoders } from "../core/workers.js";
 import { GENERATOR } from "../generator.js";
 import { SH_MAX, alpha } from "./encoding.js";
-import { HALF, halfBits } from "./math.js";
-import { WorkerGroup, encoders } from "./parallel.js";
-import { Progress } from "./progress.js";
-import { SH_DIMS } from "./splats.js";
-import { removePath } from "./storage.js";
 
 const CHUNK = 65536;
 const ENCODE_AHEAD = 2;
@@ -105,8 +105,8 @@ function gather(splats, base, count, codebook) {
           .slice(0, splats.maxSh)
           .map((column, band) =>
             column.stream(
-              base * SH_DIMS[band],
-              new Uint16Array(count * SH_DIMS[band]),
+              base * RAD_SH_DIMS[band],
+              new Uint16Array(count * RAD_SH_DIMS[band]),
             ),
           ),
     ...(codebook && {
@@ -123,7 +123,7 @@ function encodeCodes(codebook, maxSh) {
   const bands = [];
   let offset = 0;
   for (let band = 0; band < maxSh; band++) {
-    const size = SH_DIMS[band];
+    const size = RAD_SH_DIMS[band];
     const bytes = new Uint8Array(count * size);
     for (let d = 0; d < size; d++)
       for (let c = 0; c < count; c++)
@@ -273,7 +273,7 @@ export function encodeChunk(chunk, encoding) {
     property("sh_label", labelBytes === 2 ? "u16" : "u32", bytes);
   }
   for (let band = 0; band < chunk.sh.length; band++) {
-    const dims = SH_DIMS[band];
+    const dims = RAD_SH_DIMS[band];
     const values = chunk.sh[band];
     bytes = raw(count * dims);
     for (let d = 0; d < dims; d++)
@@ -309,7 +309,7 @@ export function encodeChunk(chunk, encoding) {
 function encodingWorkers(splats, chunks, format, codebook) {
   const { length, maxSh, workspace } = splats;
   const rows = Math.min(length, CHUNK);
-  const bands = SH_DIMS.slice(0, maxSh);
+  const bands = RAD_SH_DIMS.slice(0, maxSh);
   const dims = bands.reduce((sum, width) => sum + width, 0);
   const label = codebook?.labels.Type.BYTES_PER_ELEMENT ?? 0;
   const inputRow = 64 + 4 + 8 + (label || dims * 2);
@@ -347,7 +347,7 @@ class Encoder extends WorkerGroup {
   constructor(count, format) {
     super(
       count,
-      { format },
+      { type: "encode-rad", format },
       { handle: (chunk) => encodeChunk(chunk, format) },
       "Encoding",
     );

@@ -1,7 +1,7 @@
-import { Pool } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import { Permutation } from "../rad/storage.js";
-import { SH_DIMS } from "./splats.js";
+import { Pool } from "../core/lod/pool.js";
+import { SH_DIMS } from "../core/lod/records.js";
+import { Progress } from "../core/progress.js";
+import { Permutation } from "../core/storage/Permutation.js";
 
 // The region order contains one complete permutation per LOD, in write order.
 // Worker threads copy the rows; they end before the encoders start.

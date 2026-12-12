@@ -1,4 +1,4 @@
-import { failLodTask, lodTask } from "../bin/rad/parallel.js";
+import { failLodTask, lodTask } from "../bin/core/lod/task.js";
 import { checkRun } from "../bin/run-state.js";
 import { taskHandler } from "../bin/tasks.js";
 
@@ -11,7 +11,7 @@ async function dispatch(message) {
   checkRun(state);
   if (message.init) {
     const data = message.init;
-    if (data.control) {
+    if (data.type === "lod") {
       shared = data;
       const task = lodTask(data);
       handler = (job) =>

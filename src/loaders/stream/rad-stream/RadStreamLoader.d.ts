@@ -43,6 +43,7 @@ export declare class RadStreamLoader {
   private readonly onRegistrationSettled;
   private readonly onWorkerError;
   private readonly sources;
+  private readonly palettes;
   private readonly lodWorker;
   private readonly preparationWorker;
   private readonly pool;
@@ -102,5 +103,7 @@ export declare class RadStreamLoader {
     indexedSh: boolean,
   ): Promise<Uint32Array<ArrayBuffer>[]>;
   releaseChunk(index: number, source: number, generation?: number): void;
+  /** Stop loading while the displayed cut still borrows its palettes. */
+  stop(): void;
   dispose(): void;
 }

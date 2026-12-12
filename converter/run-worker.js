@@ -22,15 +22,7 @@ export async function runWorker(args, callerSignal, update) {
           if (data.spawn !== undefined) {
             // Own child workers here so cancellation can terminate a blocked coordinator.
             const task = data.data;
-            const role = task.control
-              ? "LOD"
-              : task.encoder
-                ? "SOG"
-                : task.format
-                  ? "RAD"
-                  : task.codebook
-                    ? "SH"
-                    : "regions";
+            const role = task.type;
             const child = new Worker(new URL("./task.js", import.meta.url), {
               type: "module",
               name: `GSL ${role}`,

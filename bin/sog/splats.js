@@ -1,16 +1,16 @@
+import { SH_DIMS } from "../core/lod/records.js";
 import {
   MIN_ASPECT,
   SCALE,
   area,
   halfBits,
   opacityRadius,
-} from "../rad/math.js";
-import { Progress } from "../rad/progress.js";
-import { PagedArray } from "../rad/storage.js";
+} from "../core/math.js";
+import { Progress } from "../core/progress.js";
+import { PagedArray } from "../core/storage/PagedArray.js";
 import { BlindInput } from "./blind.js";
 import { plyMetadata } from "./comments.js";
 
-export const SH_DIMS = [9, 15, 21, 27];
 export const SH_C0 = 0.28209479177387814;
 // Splats that retain() checks at a time.
 const CHECKED = 16384;

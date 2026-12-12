@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { GaussianSplatCompatibleRenderer } from "../rendering/rendererUtils.js";
+import type { IndexedTextures } from "./IndexedTextures.js";
 import type { SplatOpacityTable } from "./SplatOpacityTable.js";
 import { Splats, type SplatsOptions } from "./Splats.js";
 import type {
@@ -58,9 +59,7 @@ export declare abstract class IndexedSplats extends Splats {
   protected getSourceIndex(index: number): number;
   private getFileIndexFromSlot;
   protected sourceIndices: Uint32Array<ArrayBuffer>;
-  private sourceArrays;
-  private sourceCenters;
-  private sourceTextures;
+  readonly packed: IndexedTextures;
   private indexTexture;
   private readonly blockBits;
   private readonly blindLayout;
@@ -75,8 +74,6 @@ export declare abstract class IndexedSplats extends Splats {
   protected setIndexRanges(ranges: IndexRange[]): void;
   protected storage?: IndexedSplats;
   constructor(options: IndexedSplatsOptions);
-  /** Create one packed texture from its array, which may come from a worker. */
-  allocateTexture(array: Uint32Array): THREE.DataArrayTexture;
   protected assertLive(): void;
   initialize(options?: SplatsOptions): Promise<this>;
   /** Range-based sources can materialize their visible map lazily. */
@@ -96,8 +93,6 @@ export declare abstract class IndexedSplats extends Splats {
   ): void;
   /** Remaining dirty layers; successful uploads clear them in the renderer. */
   get pendingUploadBytes(): number;
-  /** Additional upload bytes for layers in [firstLayer, lastLayer). */
-  getUploadBytes(firstLayer: number, lastLayer: number): number;
   /** Allocate empty pool textures and upload written layers before drawing. */
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
   protected getStorageIndex(index: number): number | undefined;

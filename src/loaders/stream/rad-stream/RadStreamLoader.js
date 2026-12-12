@@ -21,6 +21,7 @@ export class RadStreamLoader {
     this.selectionBytes = 0;
     this.preparationBytes = 0;
     this.sources = new Map();
+    this.palettes = new Map();
     this.downloadedBytes = 0;
     this.lodWorker = new RadStreamWorker(this.onWorkerError);
     this.preparationWorker = new RadStreamWorker(this.onWorkerError);
@@ -38,8 +39,9 @@ export class RadStreamLoader {
       const stats = input.source.stats;
       cachedBytes += stats.cachedBytes;
       downloadedBytes += stats.downloadedBytes;
-      paletteBytes += input.palette?.byteLength ?? 0;
     }
+    for (const palette of this.palettes.values())
+      paletteBytes += palette.byteLength;
     return {
       cachedBytes,
       downloadedBytes,
@@ -67,7 +69,7 @@ export class RadStreamLoader {
     return bytes;
   }
   palette(source) {
-    return this.sources.get(source)?.palette;
+    return this.palettes.get(source);
   }
   async addSource(id, options, signal) {
     this.controller.signal.throwIfAborted();
@@ -78,7 +80,6 @@ export class RadStreamLoader {
         manager: options.manager ?? DefaultLoadingManager,
       }),
       estimatedPaletteBytes: 0,
-      palette: undefined,
     };
     this.sources.set(id, input);
     const request = linkedAbortController(this.controller.signal, signal);
@@ -117,12 +118,13 @@ export class RadStreamLoader {
     return result;
   }
   removeSource(id) {
+    this.palettes.get(id)?.dispose();
+    this.palettes.delete(id);
     const input = this.sources.get(id);
     if (!input) return;
     this.sources.delete(id);
     this.downloadedBytes += input.source.stats.downloadedBytes;
     input.source.dispose();
-    input.palette?.dispose();
     for (const worker of this.pool.workers) {
       if (this.decoderReady.get(worker)?.input !== input) continue;
       worker.dispose(new DOMException("RAD source removed", "AbortError"));
@@ -191,7 +193,7 @@ export class RadStreamLoader {
             index,
             generation,
             request,
-            needsPalette: !input.palette,
+            needsPalette: !this.palettes.has(sourceId),
           },
           {
             onStatus: (status) => progress(status.loaded),
@@ -206,10 +208,10 @@ export class RadStreamLoader {
           worker.dispose(error);
           throw error;
         }
-        if (result.palette && !input.palette)
-          input.palette = new ShPalette(
-            result.palette,
-            result.data.extra.shDegree,
+        if (result.palette && !this.palettes.has(sourceId))
+          this.palettes.set(
+            sourceId,
+            new ShPalette(result.palette, result.data.extra.shDegree),
           );
         // Uploads can start immediately; selection waits for both registrations.
         const registration = this.registerChunk(
@@ -326,14 +328,15 @@ export class RadStreamLoader {
       },
     );
   }
-  dispose() {
+  /** Stop loading while the displayed cut still borrows its palettes. */
+  stop() {
     if (this.controller.signal.aborted) return;
     this.controller.abort(
       new DOMException("RAD loader disposed", "AbortError"),
     );
     for (const input of this.sources.values()) {
+      this.downloadedBytes += input.source.stats.downloadedBytes;
       input.source.dispose();
-      input.palette?.dispose();
     }
     this.pool.dispose(this.controller.signal.reason);
     for (const worker of this.pool.workers) this.decoderReady.delete(worker);
@@ -343,5 +346,10 @@ export class RadStreamLoader {
     this.selectionBytes = 0;
     this.preparationBytes = 0;
     this.sources.clear();
+  }
+  dispose() {
+    this.stop();
+    for (const palette of this.palettes.values()) palette.dispose();
+    this.palettes.clear();
   }
 }

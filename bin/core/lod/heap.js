@@ -1,5 +1,5 @@
-import { Progress } from "./progress.js";
-import { IndexArray } from "./storage.js";
+import { Progress } from "../progress.js";
+import { IndexArray } from "../storage/PagedArray.js";
 
 const float = new Float32Array(1);
 const bits = new Uint32Array(float.buffer);

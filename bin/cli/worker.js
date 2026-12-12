@@ -1,6 +1,6 @@
 import { fdatasync } from "node:fs";
 import { Worker, parentPort } from "node:worker_threads";
-import { Workspace } from "../rad/storage.js";
+import { Workspace } from "../core/storage/Workspace.js";
 
 // The CLI thread can receive these requests while conversion runs synchronous
 // code. Completion is shared so the converter need not yield its event loop.

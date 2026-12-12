@@ -1,11 +1,8 @@
-import { WorkerGroup, clusterers, computers } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import {
-  IndexArray,
-  PAGE_BYTES,
-  PagedArray,
-  sharedBuffer,
-} from "../rad/storage.js";
+import { sharedBuffer } from "#gsl/memory";
+import { Progress } from "../core/progress.js";
+import { IndexArray, PagedArray } from "../core/storage/PagedArray.js";
+import { PAGE_BYTES } from "../core/storage/spill.js";
+import { WorkerGroup, clusterers, computers } from "../core/workers.js";
 import {
   POSITION_BATCH_ROWS as BATCH,
   SPLIT_BUFFER_ROWS as BUFFERED,
@@ -199,7 +196,7 @@ async function splitShared(
   const group = new WorkerGroup(
     threads,
     {
-      splitter: true,
+      type: "split",
       centers,
       order,
       ids,
@@ -432,7 +429,7 @@ async function cutLarge(workspace, positions, where, parts, fit, advance) {
   );
   const group = new WorkerGroup(
     threads,
-    { scanner: true, cancelled: workspace.cancelled },
+    { type: "scan", cancelled: workspace.cancelled },
     new Scanner(check),
     "Splitting",
     HEAP_MB,

@@ -1,8 +1,9 @@
-import { sortSplats } from "../rad/heap.js";
-import { mergeLevels } from "../rad/lod.js";
-import { Pool } from "../rad/parallel.js";
-import { Splats as RadSplats, refresh } from "../rad/splats.js";
-import { Permutation } from "../rad/storage.js";
+import { MergeTree } from "../core/lod/MergeTree.js";
+import { sortSplats } from "../core/lod/heap.js";
+import { mergeLevels } from "../core/lod/merge.js";
+import { Pool } from "../core/lod/pool.js";
+import { refresh } from "../core/lod/records.js";
+import { Permutation } from "../core/storage/Permutation.js";
 import { nextLodCount } from "./lod-config.js";
 import { collectBlindValues, collectLevels } from "./lod-levels.js";
 import { selectLevels } from "./lod-select.js";
@@ -76,7 +77,7 @@ export async function buildLevels(input, rootSplats, factor, density) {
 
   const levels = targets.map(() => new Splats(workspace, maxSh));
   async function collectTree() {
-    const tree = new RadSplats(workspace, 0, {});
+    const tree = new MergeTree(workspace);
     const pool = new Pool(workspace, length);
     let order;
     try {

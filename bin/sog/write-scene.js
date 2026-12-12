@@ -8,19 +8,20 @@ import {
   renameSync,
   statSync,
 } from "#gsl/files";
+import { sharedBuffer } from "#gsl/memory";
 import { chunkDirectory, openOutput, publishManifest } from "#gsl/output";
 import { dirname, join } from "#gsl/path";
+import { initialize } from "../core/input.js";
+import { SH_DIMS } from "../core/lod/records.js";
+import { Progress } from "../core/progress.js";
+import { removePath } from "../core/storage/Workspace.js";
+import { WorkerGroup, clusterers } from "../core/workers.js";
 import { GENERATOR } from "../generator.js";
-import { initialize } from "../rad/input.js";
-import { WorkerGroup, clusterers } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import { removePath, sharedBuffer } from "../rad/storage.js";
 import { orderChunks } from "./chunk-order.js";
 import { planChunks } from "./chunk-plan.js";
 import { encodeChunk } from "./encode.js";
 import { writeManifest } from "./manifest.js";
 import { finishTree } from "./regions.js";
-import { SH_DIMS } from "./splats.js";
 import { releaseWebp } from "./webp.js";
 import { writeChunk } from "./write-chunk.js";
 import { writeFile } from "./write-file.js";
@@ -98,7 +99,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     else workspace.expect(plan.bytes);
     encoder = new WorkerGroup(
       threads,
-      { encoder: true, kernel, cancelled: workspace.cancelled },
+      { type: "encode-sog", kernel, cancelled: workspace.cancelled },
       { handle: (job) => encodeChunk(job, kernel, () => workspace.check()) },
       "SOG encoding",
     );

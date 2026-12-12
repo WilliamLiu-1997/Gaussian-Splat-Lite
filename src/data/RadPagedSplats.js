@@ -23,15 +23,15 @@ export class RadPagedSplats extends IndexedSplats {
   pageTextureRange(slot, first = 0) {
     let remaining = this.uploadQueue.remainingBytes;
     let end = first;
-    while (end < this.sourceTextures.length) {
-      const texture = this.sourceTextures[end];
+    while (end < this.packed.textures.length) {
+      const texture = this.packed.textures[end];
       if (!texture.layerUpdates.has(slot)) {
         remaining -= texture.image.data.byteLength / this.pageCount;
         if (remaining < 0) break;
       }
       end++;
     }
-    return { first, end, complete: end === this.sourceTextures.length };
+    return { first, end, complete: end === this.packed.textures.length };
   }
 
   writePage(slot, fileStart, data, range) {
@@ -54,14 +54,14 @@ export class RadPagedSplats extends IndexedSplats {
     const start = previous * RAD_PAGE_SIZE;
     const target = slot * RAD_PAGE_SIZE;
     for (let index = first; index < end; index++) {
-      const array = source.sourceArrays[index];
+      const array = source.packed.arrays[index];
       const stride = array.length / source.maxSplats;
-      this.sourceArrays[index].set(
+      this.packed.arrays[index].set(
         array.subarray(start * stride, (start + RAD_PAGE_SIZE) * stride),
         target * stride,
       );
-      this.sourceTextures[index].addLayerUpdate(slot);
-      this.sourceTextures[index].needsUpdate = true;
+      this.packed.textures[index].addLayerUpdate(slot);
+      this.packed.textures[index].needsUpdate = true;
     }
     this.uploadQueue?.add(this);
   }

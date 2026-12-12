@@ -3,10 +3,10 @@ import {
   receiveMessageOnPort,
   workerData,
 } from "node:worker_threads";
-import { failLodTask, lodTask } from "../rad/parallel.js";
+import { failLodTask, lodTask } from "../core/lod/task.js";
 import { taskHandler } from "../tasks.js";
 
-if (workerData.control) {
+if (workerData.type === "lod") {
   const { control } = workerData;
   const task = lodTask(workerData);
   try {

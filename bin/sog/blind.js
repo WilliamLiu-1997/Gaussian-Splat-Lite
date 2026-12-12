@@ -1,4 +1,4 @@
-import { halfBits } from "../rad/math.js";
+import { halfBits } from "../core/math.js";
 
 const bytes = {
   u8: 1,

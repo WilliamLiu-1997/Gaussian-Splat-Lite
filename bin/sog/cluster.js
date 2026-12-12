@@ -1,5 +1,5 @@
-import { clusterRows } from "../rad/cluster.js";
-import { HALF } from "../rad/math.js";
+import { clusterRows } from "../core/cluster/cluster.js";
+import { HALF } from "../core/math.js";
 
 // A chunk's SH rows, as half bits, and weights in memory, read as floats:
 // clustering reads every row in each pass, and converts a job's rows faster

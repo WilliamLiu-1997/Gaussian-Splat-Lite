@@ -54,10 +54,8 @@ export declare class RadStreamScheduler {
   private rootPages;
   private disposed;
   private shown;
-  private displayed?;
-  private ready?;
+  private readonly display;
   private traversal?;
-  private preparation?;
   private wanted;
   private revision;
   private lastRequestedRevision;
@@ -125,31 +123,20 @@ export declare class RadStreamScheduler {
    * detail any of them needs.
    */
   update(): boolean;
-  private get selectionBaselineId();
   private requestSelection;
   private selectionPages;
-  private selectionPagesReady;
-  /** Snapshot pool selections for these cuts, locating pages by their storage. */
-  private snapshotPools;
-  private prepareSelection;
-  private applySelection;
-  private commitPools;
   private invalidatePendingSelection;
   private clearSelectionState;
   /** Worker snapshots and waiting cuts pin pages without renewing cooldown. */
   private isPagePinned;
   private cancelUnusedLoads;
-  private updateFade;
   private page;
   private pump;
   private loadPage;
   private setInitialBounds;
-  /** One input's records in this pool, with its own transform. */
-  private createView;
-  /** File indices of the displayed cut, for rebuilding views after page moves. */
-  private snapshotDisplayed;
   private reservePages;
-  private releasePage;
+  private pageReleased;
+  private get canConsolidate();
   private isPageRequired;
   private changed;
   private failed;

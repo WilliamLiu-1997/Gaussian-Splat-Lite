@@ -1,11 +1,16 @@
 import { IndexedSplats } from "./IndexedSplats.js";
+import { getBlindUploadBytes } from "./blindData.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "./defines.js";
 import {
   readRegionIndex,
   regionIndexWordCount,
   writeRegionIndices,
 } from "./regionIndices.js";
-import { resetSplatBounds, unionSplatBounds } from "./splatData.js";
+import {
+  getSplatTextureBytes,
+  resetSplatBounds,
+  unionSplatBounds,
+} from "./splatData.js";
 import { getTextureSize } from "./textureLayout.js";
 // Small allocation blocks avoid a separate 2048-Splat texture row per region.
 const BLOCK_BITS = 6;
@@ -26,6 +31,33 @@ export function sogBatchTextureLayout(count) {
     layerSize,
   };
 }
+
+/** Charge only new dirty layers, including the first write before allocation. */
+export function regionUploadBytes(
+  source,
+  capacity,
+  start,
+  count,
+  numSh,
+  extra,
+) {
+  const layout = source?.packed ?? sogBatchTextureLayout(capacity);
+  const { layerSize } = layout;
+  const first = Math.floor(start / layerSize);
+  const end = Math.ceil((start + sogBatchAllocationSize(count)) / layerSize);
+  if (source) return layout.getUploadBytes(first, end);
+  return (
+    getSplatTextureBytes((end - first) * layerSize, numSh, !!extra.shDegree) +
+    getBlindUploadBytes(
+      layout.capacity,
+      extra.blind?.length ?? 0,
+      layerSize,
+      first,
+      end,
+    )
+  );
+}
+
 /** Independently visible regions in fixed source slots. */
 export class SogRegionSplats extends IndexedSplats {
   constructor({ capacity, numSh, palette, blindFields, extra, sceneExtra }) {

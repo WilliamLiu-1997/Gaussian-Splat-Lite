@@ -4,11 +4,12 @@ import type { RadStreamBatch } from "./RadStreamBatch.js";
 import type { RadStreamScheduler } from "./RadStreamScheduler.js";
 
 /** A page's records: decoded and awaiting a slot, or written to one. */
-type RadPage = {
+export type RadPage = {
   readonly index: number;
   readonly input: {
     readonly id: number;
     readonly numSh: number;
+    readonly indexedSh: boolean;
     readonly costs: { readonly cpu: number; readonly gpu: number };
   };
   lastUsed: number;
@@ -23,7 +24,7 @@ type RadPage = {
   };
 };
 /** One pool's storage, its slots and the views drawn from it, one per input. */
-type RadPagePool = {
+export type RadPagePool = {
   readonly storage: RadPagedSplats;
   /** Resident bytes charged for all eight slots. */
   readonly residentBytes: { readonly cpu: number; readonly gpu: number };
@@ -37,8 +38,8 @@ type RadPagePool = {
  * recently used page not in use.
  * Unused pages expire after a cooldown, and empty pools are released.
  * Allocation failures and increased codebook overhead can consolidate pools
- * of the same degree. The scheduler identifies pages in use, releases pages
- * and rebuilds views after moves; selection refers to pages, never to slots.
+ * of the same degree. The scheduler marks pages in use. RadDisplay commits
+ * the new views when all destination slots are ready.
  */
 export declare class RadPagePools {
   private readonly scheduler;

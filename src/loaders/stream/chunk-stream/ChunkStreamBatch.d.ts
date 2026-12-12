@@ -4,7 +4,9 @@ import type {
   SogRegionSplatsOptions,
 } from "../../../data/SogRegionSplats.js";
 import type { ReorderedSplatResult } from "../../../data/defines.js";
+import type { PendingUploads } from "../../../data/pendingUploads.js";
 import { SplatMesh } from "../../../scene/SplatMesh.js";
+import type { StreamSourceEffects } from "../StreamSourceEffects.js";
 
 /** Regions share one source, one scene node and one accumulator generation call. */
 export declare class ChunkStreamBatch extends SplatMesh {
@@ -15,6 +17,9 @@ export declare class ChunkStreamBatch extends SplatMesh {
   constructor(
     options: SogRegionSplatsOptions & {
       group: THREE.Group;
+      name: string;
+      settings: { effects: StreamSourceEffects; transform: THREE.Matrix4 };
+      uploads: PendingUploads;
       onEmpty: () => void;
     },
   );

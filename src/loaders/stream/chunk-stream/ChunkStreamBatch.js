@@ -2,14 +2,19 @@ import { SogRegionSplats } from "../../../data/SogRegionSplats.js";
 import { SplatMesh } from "../../../scene/SplatMesh.js";
 /** Regions share one source, one scene node and one accumulator generation call. */
 export class ChunkStreamBatch extends SplatMesh {
-  constructor({ group, onEmpty, ...options }) {
+  constructor({ group, onEmpty, name, settings, uploads, ...options }) {
     const source = new SogRegionSplats(options);
     super({ splats: source, maxSh: options.numSh });
     this.group = group;
     this.onEmpty = onEmpty;
     this.slots = new Map();
     this.source = source;
-    this.name = "sog-batch";
+    this.matrixAutoUpdate = false;
+    settings.effects.applyTo(this);
+    this.matrix.copy(settings.transform);
+    this.matrixWorldNeedsUpdate = true;
+    source.uploadQueue = uploads;
+    this.name = name;
   }
   writeRegion(start, fileStart, data) {
     const count = data.numSplats;

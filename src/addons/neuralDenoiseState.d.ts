@@ -17,6 +17,3 @@ export declare function createNeuralDenoiseState(
   endCapture(camera: Camera): void;
   advance(): void;
 };
-export declare const getUnjitteredProjection: (
-  camera: Camera,
-) => Matrix4 | undefined;

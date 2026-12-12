@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import {
+  regionUploadBytes,
   sogBatchAllocationSize,
-  sogBatchTextureLayout,
 } from "../../../data/SogRegionSplats.js";
-import { getBlindUploadBytes } from "../../../data/blindData.js";
 import { PendingUploads } from "../../../data/pendingUploads.js";
 import {
   getSplatByteLength,
@@ -621,31 +620,14 @@ export class ChunkStreamScheduler {
         continue;
       }
       const { numSh } = pending;
-      const { capacity, layerSize } = batch
-        ? {
-            capacity: batch.source.maxSplats,
-            layerSize: batch.source.layerSize,
-          }
-        : sogBatchTextureLayout(chunk.batchCapacity);
-      const firstLayer = Math.floor(start / layerSize);
-      const lastLayer = Math.ceil(
-        (start + sogBatchAllocationSize(range.count)) / layerSize,
+      const bytes = regionUploadBytes(
+        batch?.source,
+        chunk.batchCapacity,
+        start,
+        range.count,
+        numSh,
+        data.extra,
       );
-      // Charge whole layers; dirty layers already await upload.
-      const bytes = batch
-        ? batch.source.getUploadBytes(firstLayer, lastLayer)
-        : getSplatTextureBytes(
-            (lastLayer - firstLayer) * layerSize,
-            numSh,
-            !!data.extra.shDegree,
-          ) +
-          getBlindUploadBytes(
-            capacity,
-            data.extra.blind?.length ?? 0,
-            layerSize,
-            firstLayer,
-            lastLayer,
-          );
       // Later regions wait until rendering consumes the queued uploads.
       if (!this.uploads.canAdd(bytes)) {
         this.regionsDirty = true;
@@ -657,6 +639,11 @@ export class ChunkStreamScheduler {
           capacity: chunk.batchCapacity,
           numSh,
           group: this.group,
+          settings,
+          uploads: this.uploads,
+          name: chunk.environment
+            ? `${this.format}-environment`
+            : `${this.format}-chunk-${range.file}`,
           onEmpty: () => {
             chunk.batch = undefined;
             this.pruneChunk(chunk);
@@ -666,14 +653,6 @@ export class ChunkStreamScheduler {
           extra: chunk.data.info.extra,
           sceneExtra: metadata.extra,
         });
-        batch.matrixAutoUpdate = false;
-        settings.effects.applyTo(batch);
-        batch.matrix.copy(settings.transform);
-        batch.matrixWorldNeedsUpdate = true;
-        batch.source.uploadQueue = this.uploads;
-        batch.name = chunk.environment
-          ? `${this.format}-environment`
-          : `${this.format}-chunk-${range.file}`;
         chunk.batch = batch;
         this.activateChunk(chunk);
       }

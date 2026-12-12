@@ -557,7 +557,7 @@ class CameraController extends EventDispatcher {
   zooming;
   touchZooming;
   minDistance;
-  maxDistance = Infinity;
+  maxDistance = Number.POSITIVE_INFINITY;
   minZoomLimit;
   wheelZoomEnabled = true;
   shiftDragPanEnabled = true;
@@ -2112,7 +2112,7 @@ class CameraController extends EventDispatcher {
       this.#ellipsoid && !this.#isCameraCenterMode()
         ? Math.min(this.maxDistance, this.#ellipsoidMaxRadius * 3)
         : this.maxDistance;
-    if (maxRadius === Infinity) return;
+    if (maxRadius === Number.POSITIVE_INFINITY) return;
     // Get current camera distance from origin
     const currentDistance = this.#camera.position.length();
     // If the camera is already within limits, do nothing
