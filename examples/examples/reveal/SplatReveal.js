@@ -121,11 +121,12 @@ export class SplatReveal {
     const flightTime = Math.min(time, effectSeconds);
     if (flightTime !== Math.min(this.#lastTime, effectSeconds)) {
       this.parameters[this.#names.lightPower] = this.#trails.update(flightTime);
-      this.#trails.lights.forEach((position, i) =>
-        this.parameters[this.#names[lightNames[i]]]
-          .copy(position)
-          .applyMatrix4(this.#pathToWorld),
-      );
+      this.#trails.lights.forEach((position, i) => {
+        const name = lightNames[i];
+        const light = this.parameters[this.#names[name]];
+        light.copy(position).applyMatrix4(this.#pathToWorld);
+        this.trails.setParameter(name, light);
+      });
     }
     this.#lastTime = time;
     this.waveProgress = this.#trails.revealProgress(time);

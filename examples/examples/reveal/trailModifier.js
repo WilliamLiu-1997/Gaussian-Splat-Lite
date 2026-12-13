@@ -1,4 +1,5 @@
 import { SplatModifier } from "gaussian-splat-lite";
+import { Vector3 } from "three";
 
 export const segments = 400;
 export const flareWidths = [0.07379, 1 / Math.sqrt(26), 1 / Math.sqrt(9.6)];
@@ -14,13 +15,13 @@ function trailShader(wgsl) {
   return `
     ${scalar} track = floor(color.r / 3.0);
     ${integer} layer = ${int}(color.r - track * 3.0);
-    ${scalar} phase = flight * ${segments}.0 - color.g;
     ${scalar} life = color.b;
     ${scalar} peak = 0.0;
     ${vector} axis = vec3(1.0, 0.0, 0.0);
     ${vector} turn = 2.0 * cross(rotation.xyz, axis);
     ${vector} tangent = axis + rotation.w * turn + cross(rotation.xyz, turn);
     if (life == 0.0) {
+      ${scalar} phase = flight * ${segments}.0 - color.g;
       ${scalar} lo = clamp(phase - ${segments * 0.12}.0, 0.0, 1.0);
       ${scalar} hi = clamp(phase, 0.0, 1.0);
       ${scalar} mid = 0.5 * (lo + hi);
@@ -35,10 +36,10 @@ function trailShader(wgsl) {
         vec3(0.95, 0.97, 1.0)[layer], peak);
     } else {
       if (life < 0.0) {
-        if (color.g == min(floor(flight * ${segments}.0), ${segments - 1}.0)) {
-          center += tangent * ((phase - 0.5) * scale.x);
-          peak = power;
-        }
+        if (track == 0.0) { center = lightA; }
+        else if (track == 1.0) { center = lightB; }
+        else { center = lightC; }
+        peak = power;
         scale = vec3(scale.y * (1.0 + 0.07 * sin(pulse + track)));
       } else {
         ${scalar} age = clamp((flight - color.g) / life, 0.0, 1.0);
@@ -60,6 +61,9 @@ export const trailModifier = new SplatModifier({
   glsl: trailShader(false),
   wgsl: trailShader(true),
   uniforms: {
+    lightA: { type: "worldPosition", value: new Vector3() },
+    lightB: { type: "worldPosition", value: new Vector3() },
+    lightC: { type: "worldPosition", value: new Vector3() },
     flight: { type: "float", value: 0 },
     power: { type: "float", value: 0 },
     pulse: { type: "float", value: 0 },

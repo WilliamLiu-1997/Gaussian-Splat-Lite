@@ -1,9 +1,7 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "../../data/defines.js";
 import { glslModifiers } from "../SplatModifier.js";
-import { isWebGPURenderer } from "../rendererUtils.js";
-import { makeGenerateUniforms } from "../uniforms.js";
+import { makeWebGLGenerateUniforms } from "../uniforms.js";
 import { getShaders } from "./shaders.js";
 import splatGenerate from "./shaders/splatGenerate.glsl";
 import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
@@ -11,9 +9,9 @@ import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
 const webGLMaterials = [];
 let webGLUniforms = null;
 const fullScreenQuad = new FullScreenQuad(null);
-/** Stochastic rendering stores per-Splat seeds in a third, R32UI attachment. */
-export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
-  const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
+export function createWebGLAccumulatorTarget(width, height, needsSeeds) {
+  const target = new THREE.WebGLRenderTarget(width, height, {
+    count: needsSeeds ? 4 : 3,
     depthBuffer: false,
     stencilBuffer: false,
     generateMipmaps: false,
@@ -23,15 +21,14 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
     type: THREE.UnsignedIntType,
   });
   target.scissorTest = true;
-  // The 24-byte record: see encodeMeshSplat() in splatDefines.glsl.
-  const second = target.texture.clone();
+  // Two textures hold the 24-byte 3D record. Sorting uses a separate float32 depth.
+  const [, second, depths, seeds] = target.textures;
   second.format = THREE.RGIntegerFormat;
-  target.textures = [target.texture, second];
-  if (needsSeeds) {
-    const seeds = target.texture.clone();
+  depths.format = THREE.RedIntegerFormat;
+  depths.name = "SplatAccumulator.sortDepth";
+  if (seeds) {
     seeds.format = THREE.RedIntegerFormat;
     seeds.name = "SplatAccumulator.stochasticSeeds";
-    target.textures.push(seeds);
   }
   return target;
 }
@@ -40,7 +37,7 @@ export function getWebGLGenerateMaterial(needsSeeds, program) {
   const index = Number(needsSeeds);
   const create = () => {
     getShaders();
-    webGLUniforms ??= makeGenerateUniforms();
+    webGLUniforms ??= makeWebGLGenerateUniforms();
     const uniforms = { ...webGLUniforms };
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -59,59 +56,32 @@ export function getWebGLGenerateMaterial(needsSeeds, program) {
   webGLMaterials[index] ??= create();
   return webGLMaterials[index];
 }
-export function generateWebGLAccumulator(options, material) {
+
+/** Boundary rows may be shared. The fragment shader discards neighboring entries. */
+export function renderAccumulatorRange(
+  renderer,
+  target,
+  { base, count },
+  generator,
+) {
+  const { uniforms, quad } = generator;
+  const { width } = target;
+  uniforms.targetBase.value = base;
+  uniforms.targetWidth.value = width;
+  uniforms.targetCount.value = count;
+
+  const y = Math.floor(base / width);
+  const rows = Math.ceil((base + count) / width) - y;
+  if (rows === 1) target.scissor.set(base % width, y, count, 1);
+  else target.scissor.set(0, y, width, rows);
+  renderer.setRenderTarget(target);
+  if (quad) return renderer.render(quad, quad.camera);
+
   const previous = fullScreenQuad.material;
-  fullScreenQuad.material = material;
+  fullScreenQuad.material = generator;
   try {
-    renderAccumulatorLayers(options, material.uniforms, () =>
-      fullScreenQuad.render(options.renderer),
-    );
+    fullScreenQuad.render(renderer);
   } finally {
     fullScreenQuad.material = previous;
-  }
-}
-/** Draw row-aligned ranges into array layers with either WebGL renderer API. */
-export function renderAccumulatorLayers(
-  { renderer, target, base, count },
-  uniforms,
-  draw,
-) {
-  const nodeRenderer = isWebGPURenderer(renderer) ? renderer : null;
-  const previous = {
-    target: renderer.getRenderTarget(),
-    face: renderer.getActiveCubeFace(),
-    level: renderer.getActiveMipmapLevel(),
-    xr: renderer.xr.enabled,
-    autoClear: renderer.autoClear,
-    mrt: nodeRenderer?.getMRT() ?? null,
-  };
-  uniforms.targetBase.value = base;
-  uniforms.targetCount.value = count;
-  const nextBase =
-    Math.ceil((base + count) / SPLAT_TEX_WIDTH) * SPLAT_TEX_WIDTH;
-  const layerSize = SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT;
-  try {
-    renderer.xr.enabled = false;
-    renderer.autoClear = false;
-    nodeRenderer?.setMRT(null);
-    while (base < nextBase) {
-      const layer = Math.floor(base / layerSize);
-      uniforms.targetLayer.value = layer;
-      const layerBase = layer * layerSize;
-      const yStart = Math.floor((base - layerBase) / SPLAT_TEX_WIDTH);
-      const yEnd = Math.min(
-        SPLAT_TEX_HEIGHT,
-        Math.ceil((nextBase - layerBase) / SPLAT_TEX_WIDTH),
-      );
-      target.scissor.set(0, yStart, SPLAT_TEX_WIDTH, yEnd - yStart);
-      renderer.setRenderTarget(target, layer);
-      draw();
-      base += SPLAT_TEX_WIDTH * (yEnd - yStart);
-    }
-  } finally {
-    renderer.setRenderTarget(previous.target, previous.face, previous.level);
-    nodeRenderer?.setMRT(previous.mrt);
-    renderer.xr.enabled = previous.xr;
-    renderer.autoClear = previous.autoClear;
   }
 }

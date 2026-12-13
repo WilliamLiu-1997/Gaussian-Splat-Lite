@@ -2,32 +2,44 @@ import type * as THREE from "three";
 import type { SplatMesh } from "../scene/SplatMesh.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
+import type { Uniforms } from "./uniforms.js";
+export type SplatFrame = {
+  renderer: GaussianSplatCompatibleRenderer;
+  scene: THREE.Scene;
+  timer: THREE.Timer;
+  layerCamera: THREE.Camera;
+  frameCallbacks: boolean;
+  shrinkResources: boolean;
+  excludedObjects?: ReadonlySet<THREE.Object3D>;
+};
+
 export type SplatMapping = {
   node: SplatMesh;
-  matrixWorld: THREE.Matrix4;
+  matrixWorld?: THREE.Matrix4;
   source: NonNullable<SplatMesh["splats"]>;
   version: number;
-  sortVersion: number;
+  renderedVersion: number;
   fadeVersion: number;
+  hasModifier: boolean;
+  sortVersion: number;
   centerVersion: number;
   mappingVersion: number;
   base: number;
   count: number;
 };
-type GenerateUniforms = Record<string, THREE.IUniform>;
-type SplatDataTextures = readonly [THREE.Texture, THREE.Texture];
 export declare class SplatAccumulator {
   time: number;
   deltaTime: number;
   viewOrigin: THREE.Vector3;
   private readonly previousOrigin;
   viewDirection: THREE.Vector3;
-  maxSplats: number;
+  readonly maxSplats: number;
   numSplats: number;
-  target: THREE.WebGLArrayRenderTarget | null;
+  target: THREE.WebGLRenderTarget | null;
+  readonly sortDepth: THREE.Texture | null;
+  private sortRadial;
   mapping: SplatMapping[];
   version: number;
-  mappingVersion: number;
   private transformScale;
   private transformQuaternion;
   private fallbackGenerator;
@@ -38,76 +50,33 @@ export declare class SplatAccumulator {
   constructor(modifierPrograms: SplatModifierPrograms);
   dispose(): void;
   private disposeStorage;
-  getTextures(): SplatDataTextures;
-  getStochasticSeeds(): THREE.Texture;
+  swapStorage(other: SplatAccumulator): void;
+  bindTextures(uniforms: Uniforms): void;
   /** Whether this accumulator was generated for stochastic rendering. */
   readonly hasStochasticSeeds: boolean;
-  ensureGenerate({
-    maxSplats,
-    renderer,
-    shrinkResources,
-    stochasticSeeds,
-  }: {
-    maxSplats: number;
-    renderer?: GaussianSplatCompatibleRenderer;
-    shrinkResources?: boolean;
-    stochasticSeeds?: boolean;
-  }): boolean;
+  generateAll(
+    frame: SplatFrame,
+    stochasticSeeds: boolean,
+    sortRadial: boolean,
+    capacity: number,
+    reused: SplatAccumulator | null,
+  ): void;
   prepareUniforms(
     mesh: SplatMesh,
-    uniforms: GenerateUniforms,
+    uniforms: Uniforms,
     matrixWorld?: THREE.Matrix4,
   ): void;
-  generate({
-    mesh,
-    base,
-    count,
-    renderer,
-  }: {
-    mesh: SplatMesh;
-    base: number;
-    count: number;
-    renderer: GaussianSplatCompatibleRenderer;
-  }): void;
-  refreshMeshChanges(renderer: GaussianSplatCompatibleRenderer): boolean;
-  /** Returns whether frame updates may have changed which meshes are visible. */
-  updateMeshes(options: {
-    renderer: GaussianSplatCompatibleRenderer;
-    scene: THREE.Scene;
-    timer: THREE.Timer;
-    layerCamera: THREE.Camera;
-    frameCallbacks: boolean;
-    shrinkResources: boolean;
-    excludedObjects?: ReadonlySet<THREE.Object3D>;
-  }): boolean;
-  prepareGenerate({
-    renderer,
-    scene,
-    timer,
-    camera,
-    layerCamera,
-    previous,
-    frameCallbacks,
-    shrinkResources,
-    excludedObjects,
-  }: {
-    renderer: GaussianSplatCompatibleRenderer;
-    scene: THREE.Scene;
-    timer: THREE.Timer;
-    camera: THREE.Camera;
-    layerCamera?: THREE.Camera;
-    previous: SplatAccumulator;
-    frameCallbacks?: boolean;
-    shrinkResources?: boolean;
-    excludedObjects?: ReadonlySet<THREE.Object3D>;
-  }): {
-    version: number;
+  private generate;
+  refreshMeshChanges(
+    renderer: GaussianSplatCompatibleRenderer,
+    shownMeshes?: readonly SplatMesh[],
+  ): boolean;
+  updateMeshes(frame: SplatFrame): SplatMesh[];
+  prepareGenerate(
+    frame: SplatFrame & { camera: THREE.Camera; previous: SplatAccumulator },
+  ): {
     sortUpdated: boolean;
-    compatibleMeshChanges: boolean;
-    requiredMaxSplats: number;
-    generate: (shrinkResources?: boolean, stochasticSeeds?: boolean) => void;
+    canReuseOrder: boolean;
   };
-  static emptyTexture: THREE.DataArrayTexture;
-  static emptyTextures: SplatDataTextures;
 }
 export {};

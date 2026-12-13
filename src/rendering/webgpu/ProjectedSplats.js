@@ -6,12 +6,12 @@ import {
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { getUnjitteredProjection } from "../projectionJitter.js";
+import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
 import { ProjectionSlots } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
-import { getSplatTextureSize } from "./SplatStorage.js";
 import { StereoProjection } from "./StereoProjection.js";
 import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 function buffer(name) {
@@ -235,11 +235,7 @@ export class ProjectedSplats {
     const { xr } = this.renderer;
     const views = xr.isPresenting ? getViews(xr.getCamera()).length : 1;
     const resized = this.resize(accumulator.numSplats, views, true);
-    const seedsResized = resizeGpuUintBuffer(
-      this.renderer.backend,
-      this.seeds.value,
-      this.uniforms.stochastic.value ? this.capacity : 1,
-    );
+    const seedsResized = this.resizeSeeds();
     const buffersChanged = resized || seedsResized;
     const refresh = new Set(buffersChanged ? this.nodes : []);
     this.slots.compact(refresh, buffersChanged, this.renderer.backend);
@@ -309,45 +305,42 @@ export class ProjectedSplats {
       viewportOrigin: view.viewportOrigin,
     };
   }
-  resize(count, views, shrink = false) {
-    const required = Math.max(1, count);
-    const bytes = required * 4;
-    const byteLimit = Math.min(
-      this.limits.maxStorageBufferBindingSize,
-      this.limits.maxBufferSize,
-    );
-    if (bytes > byteLimit) {
+  capacityFor(count, shrink) {
+    const limit = this.sorter.maxCapacity;
+    if (count > limit) {
       throw new RangeError(
-        `WebGPU sort requires ${bytes} bytes per index buffer; device binding limit is ${this.limits.maxStorageBufferBindingSize}. Request higher requiredLimits when creating WebGPURenderer or reduce resident Splats.`,
+        `WebGPU sort requires ${count * 4} bytes per index buffer; device binding limit is ${this.limits.maxStorageBufferBindingSize}. Request higher requiredLimits when creating WebGPURenderer or reduce resident Splats.`,
       );
     }
-    const limit = Math.floor(byteLimit / 4);
-    // Amortize small mapping changes without tying shader graphs to capacity.
-    const capacity = shrink
-      ? required
-      : required <= this.capacity
-        ? this.capacity
-        : Math.min(
-            limit,
-            Math.max(
-              required,
-              2048,
-              Math.ceil((this.capacity * 1.5) / 2048) * 2048,
-            ),
-          );
+    return getSplatCapacity(count, this.capacity, limit, shrink);
+  }
+
+  resizeSeeds() {
+    return resizeGpuUintBuffer(
+      this.renderer.backend,
+      this.seeds.value,
+      this.uniforms.stochastic.value ? this.state.viewStride.value : 1,
+    );
+  }
+
+  resize(count, views, shrink = false) {
+    const capacity = this.capacityFor(count, shrink);
     const viewCapacity =
       shrink || this.shrinkViews ? views : Math.max(views, this.viewCapacity);
     this.shrinkViews = false;
     if (capacity === this.capacity && viewCapacity === this.viewCapacity)
       return false;
-    const size = getSplatTextureSize(capacity * viewCapacity, this.limits);
+
+    // Empty bindings need one element, which must not count toward growth.
+    const stride = Math.max(1, capacity);
+    const size = getSplatTextureSize(stride * viewCapacity, this.limits);
     this.projectedInputs.length = 0;
-    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, capacity);
-    this.sorter.resize(capacity, shrink);
+    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, stride);
+    this.sorter.resize(stride, shrink);
     this.cache.resize(size);
     this.capacity = capacity;
     this.viewCapacity = viewCapacity;
-    this.state.viewStride.value = capacity;
+    this.state.viewStride.value = stride;
     return true;
   }
   render(accumulator, camera, geometry, radial, fastSort, poseViews) {
@@ -370,14 +363,10 @@ export class ProjectedSplats {
     const { uniforms } = this;
     const stochastic = uniforms.stochastic.value;
     // Only stochastic draws read seeds; sorted rendering keeps one entry.
-    resizeGpuUintBuffer(
-      this.renderer.backend,
-      this.seeds.value,
-      stochastic ? this.capacity : 1,
-    );
+    this.resizeSeeds();
     const sortMode = stochastic ? "front" : fastSort ? "fast" : "full";
     this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
-    this.state.sortRadial.value = !stochastic && radial;
+    this.state.sortRadial.value = radial;
     // Denoising exposes its unjittered projection during scene capture. Project and
     // sort without the jitter so a still view reuses the compute results;
     // drawing applies the jitter as an NDC translation.

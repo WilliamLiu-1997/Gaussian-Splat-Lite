@@ -1,11 +1,10 @@
-import type { NodeMaterial, QuadMesh, WebGPURenderer } from "three/webgpu";
+import type { NodeMaterial, QuadMesh } from "three/webgpu";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { Uniforms } from "../uniforms.js";
-import type { AccumulatorRenderOptions } from "../webgl/AccumulatorGenerator.js";
 
 /**
  * Rasterizes Splat records, and for stochastic targets stable sampling seeds,
- * into integer arrays.
+ * into integer textures.
  */
 export declare class WebGLFallbackAccumulatorGenerator {
   readonly uniforms: Uniforms;
@@ -15,7 +14,6 @@ export declare class WebGLFallbackAccumulatorGenerator {
     needsSeeds: boolean,
     modifierProgram?: SplatModifierProgram | null,
   );
-  generate(options: AccumulatorRenderOptions<WebGPURenderer>): void;
   dispose(): void;
 }
 /** A modifier program's generator for one output format. */

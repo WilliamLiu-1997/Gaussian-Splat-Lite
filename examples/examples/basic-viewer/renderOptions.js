@@ -78,8 +78,8 @@ export const renderOptionGroups = [
       {
         property: "sortRadial",
         description:
-          "Radial is stable while orbiting; Z-depth can match trained scenes more accurately.",
-        defaultValue: false,
+          "Radial is steadier when turning in place. Z-depth can match trained scenes more accurately.",
+        defaultValue: true,
         falseLabel: "Z-depth",
         trueLabel: "Radial",
       },

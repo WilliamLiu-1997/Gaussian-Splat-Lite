@@ -1,13 +1,9 @@
-import { OrderingTexture } from "./OrderingTexture.js";
 import { createWebGLSplatMaterial } from "./SplatMaterial.js";
-import { uploadU32DataTextureRows } from "./textureUtils.js";
-/** WebGL materials and ordering-texture uploads. */
+/** Classic WebGL draw materials. */
 export class WebGLSplatBackend {
   constructor(renderer, uniforms, options) {
     this.renderer = renderer;
-    this.uniforms = uniforms;
     this.kind = "webgl";
-    this.ordering = new OrderingTexture();
     const createMaterial = (stochastic) =>
       createWebGLSplatMaterial(
         renderer.capabilities,
@@ -25,28 +21,7 @@ export class WebGLSplatBackend {
   selectMaterial(stochastic) {
     return stochastic ? this.stochasticMaterial : this.sortedMaterial;
   }
-  getOrderingCapacity(count) {
-    return this.ordering.getCapacity(count);
-  }
-  get cpuOrdering() {
-    return this.ordering.data;
-  }
-  setCPUOrdering(update) {
-    this.uniforms.ordering.value = this.ordering.update(
-      update,
-      (texture, rows) => {
-        uploadU32DataTextureRows(
-          this.renderer,
-          texture,
-          texture.image.width,
-          rows,
-          update.ordering,
-        );
-      },
-    );
-  }
   dispose() {
-    this.ordering.dispose();
     this.sortedMaterial.dispose();
     this.stochasticMaterial.dispose();
   }

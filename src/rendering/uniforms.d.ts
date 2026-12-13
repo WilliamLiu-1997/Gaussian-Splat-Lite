@@ -62,9 +62,10 @@ export declare function makeSplatUniforms(): {
   splatCount: {
     value: number;
   };
+  splatLayout: { value: THREE.Vector2 };
   ordering: {
     type: string;
-    value: THREE.DataTexture;
+    value: THREE.Texture;
   };
   splats: {
     type: string;
@@ -88,4 +89,5 @@ export declare function makeSplatUniforms(): {
     value: boolean;
   };
 };
+export declare function makeWebGLGenerateUniforms(): Uniforms;
 export declare function makeGenerateUniforms(): Uniforms;

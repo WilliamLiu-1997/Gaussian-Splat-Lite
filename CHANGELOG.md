@@ -14,7 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Remove `lodDistanceShrink` from SOG and LCC2 settings. Both now behave as if it were set to `0`.
 - `forEachSplat()` now passes one object. Change `(index, center) => …` to `({ index, center }) => …`.
 - Reading and picking Splats now use [file indices](docs/Splats.md#indices). RAD indices can have gaps. Check for `undefined` from `getSplat(index)` if the index is invalid or the Splat is no longer displayed.
-- When switching between native WebGPU and WebGL2, reload your models and recreate streaming schedulers.
+- Create a new streaming scheduler when switching to a different Three.js renderer.
+- Removed `utils.uploadU32DataTextureRows()`.
 - Disposing a mesh cancels pending initialization. Both pending and subsequent requests for `mesh.initialized` reject with `AbortError`.
 - Remove `stochasticSort` from renderer settings. Stochastic rendering always draws front to back.
 - Replace `SplatMesh.sdfEdits`, `SplatEdits`, and `SplatEditGroup` with [SplatEdit](docs/SplatEdit.md) or [SplatEditBlind](docs/SplatEditBlind.md).
@@ -22,6 +23,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- For [manual rendering](docs/GaussianSplatRenderer.md#methods) on WebGL2, pass `waitForSort: false` to `update()` to spread sorting across frames.
 - [Animate Splats](docs/SplatModifiers.md) on individual models or streaming inputs. You can [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for a smoother start.
 - [Build models from your own data](docs/ProceduralSplats.md) with `ProceduralSplats`.
 - Use [depth of field](docs/GaussianSplatRenderer.md#depth-of-field) to keep a subject in focus and blur the foreground and background. The same settings apply to captures.
@@ -32,10 +34,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Both sorted and stochastic rendering now use camera distance by default. Set `sortRadial: false` to keep the previous Z-depth order.
 - The default streaming budget dropped from 3 million Splats to 1.5 million on mobile and 2.5 million on desktop. Set `splatBudget` to keep your preferred level of detail. The default `cooldownMs` changed from `2000` to `0`.
 - [RAD](docs/RadStreamScheduler.md) uses lower default memory limits on mobile. SOG and LCC2 now use a minimum `lodMultiplier` of `1.2`.
 - In [WebXR](docs/RadStreamScheduler.md#webxr), call `streaming.update()` after Three.js updates the eye cameras, for example in `scene.onBeforeRender`.
-- On WebGL2, moving a model or changing its appearance takes effect sooner. Overlapping Splats may briefly blend in the previous order.
+- On WebGL2, Splats moved by [modifiers](docs/SplatModifiers.md) now blend according to their new positions.
 - The [RAD](docs/BuildRad.md) and [SOG](docs/BuildSog.md) converters now limit `--memory-budget` to 90% of the process memory limit when available.
 - Errors in `onChange` and `onError` callbacks are now reported without stopping streaming.
 - The viewer and examples add fly controls and save the selected renderer in the URL. Examples also remember the camera mode and whether controls are open.

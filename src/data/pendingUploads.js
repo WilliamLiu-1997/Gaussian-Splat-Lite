@@ -11,9 +11,14 @@ export class PendingUploads extends Set {
     super();
     group[PENDING_UPLOADS] = this;
   }
-  discardSortCenters() {
-    // Sources written before the first render are still queued for upload.
-    for (const source of this) source.discardSortCenters?.();
+  upload(renderer) {
+    // Dirty layers cover only changes since this renderer's last upload.
+    if (this.renderer && this.renderer !== renderer)
+      throw new Error("Create a new streaming scheduler for this renderer.");
+    if (!this.size) return;
+    this.renderer = renderer;
+    for (const source of this) source.uploadPending(renderer);
+    this.clear();
   }
   get byteLength() {
     let bytes = 0;

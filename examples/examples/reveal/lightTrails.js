@@ -55,9 +55,8 @@ function emitSpecks(curve, range) {
 
 const longAxis = new THREE.Vector3(1, 0, 0);
 
-// Keep each head and ribbon segment near its source center for WebGL depth sorting.
 function trailSource(tracks, seed) {
-  const count = tracks.length * (segments * 2 + speckCount) * 3;
+  const count = tracks.length * (segments + 1 + speckCount) * 3;
   const centers = new Float32Array(count * 3);
   const scales = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
@@ -90,13 +89,14 @@ function trailSource(tracks, seed) {
 
   tracks.forEach((path, track) => {
     const points = path.getSpacedPoints(segments);
+    rotation.identity();
+    layers(track, points[0], 1, flareWidths, 0.42, 1, 0, -1);
     for (let i = 0; i < segments; i++) {
       tangent.subVectors(points[i + 1], points[i]);
       const length = tangent.length();
       center.copy(points[i]).addScaledVector(tangent, 0.5);
       rotation.setFromUnitVectors(longAxis, tangent.normalize());
       layers(track, center, length, tailWidths, 0.14, 1, i, 0);
-      layers(track, center, length, flareWidths, 0.42, 1, i, -1);
     }
     for (const speck of emitSpecks(path, range)) {
       const length = speck.drift.length();

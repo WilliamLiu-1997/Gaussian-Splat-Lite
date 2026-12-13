@@ -8,11 +8,6 @@ import {
   SPLAT_TEX_WIDTH_BITS,
 } from "./defines.js";
 import { ShPalette } from "./shPalette.js";
-import {
-  createSortData,
-  sortDataBytes,
-  unpackSortCenters,
-} from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_KEYS,
@@ -61,8 +56,6 @@ function createDecodedState(data) {
   ) {
     throw new Error("numSplats must be an integer within splatArrays");
   }
-  if (data.sortCenters && data.sortCenters.length !== numSplats * 3)
-    throw new Error("Incorrect sort center length");
   if (
     data.storageOrder?.length !== numSplats ||
     data.inputToStorage?.length !== numSplats ||
@@ -135,7 +128,6 @@ export class Splats {
     );
   }
   startInitialization(load) {
-    this.keepSortCenters = undefined;
     const state = createEmptyState();
     this.loadController?.abort();
     const controller = load ? new AbortController() : undefined;
@@ -173,11 +165,6 @@ export class Splats {
     this.maxSplats = state.maxSplats;
     this.numSplats = state.numSplats;
     this.splatArrays = state.splatArrays;
-    this.sortRange = {
-      start: 0,
-      count: state.numSplats,
-      sortBlock: createSortData(state.sortCenters, this.keepSortCenters),
-    };
     this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
     this.inputToStorage = state.inputToStorage;
@@ -273,11 +260,10 @@ export class Splats {
     if (this.shTextures.shLabels) bytes += this.palette?.byteLength ?? 0;
     return bytes;
   }
-  /** Estimated CPU storage, including XYZ held by the sort worker. */
+  /** Estimated CPU storage. */
   getByteLength() {
     return (
       (this.palette?.byteLength ?? 0) +
-      sortDataBytes(this.sortRange.sortBlock) +
       getSplatByteLength({
         splatArrays: this.splatArrays,
         storageOrder: this.storageOrder,
@@ -350,18 +336,6 @@ export class Splats {
     const wordEnd = wordStart + count * 4;
     firstTarget.set(this.splatArrays[0].subarray(wordStart, wordEnd));
     secondTarget.set(this.splatArrays[1].subarray(wordStart, wordEnd));
-  }
-  get sortCenterOwner() {
-    return this;
-  }
-  discardSortCenters() {
-    this.sortRange.sortBlock.data = undefined;
-  }
-  rebuildSortCenters({ start, count }) {
-    return unpackSortCenters(this.splatArrays, start, count);
-  }
-  *sortRegions() {
-    yield [this.sortRange, this.sortRange.count];
   }
   getFileIndex(storageIndex) {
     const index = this.storageOrder[storageIndex];

@@ -10,6 +10,8 @@ export type UniformType =
   | "vec2"
   | "vec3"
   | "vec4"
+  | "uvec2"
+  | "uvec4"
   | "mat3"
   | "mat4";
 export declare const E: number;

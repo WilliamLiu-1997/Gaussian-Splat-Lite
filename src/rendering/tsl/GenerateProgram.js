@@ -556,10 +556,7 @@ export function createGenerateProgram({
         objectQuaternion.xyz.negate(),
         objectQuaternion.w,
       );
-      const sourceViewDirection = quatVec(
-        inverseObjectQuaternion,
-        center.add(objectOffset),
-      )
+      const sourceViewDirection = quatVec(inverseObjectQuaternion, center)
         .normalize()
         .toVar();
       N.If(objectReflected, () => {
@@ -611,7 +608,7 @@ export function createGenerateProgram({
   return (index, emit, onCenter) => {
     const stochasticSeed = N.uint(0).toVar();
 
-    N.If(index.lessThan(targetCount), () => {
+    const inRange = N.If(index.lessThan(targetCount), () => {
       const sourceIndex = readSourceIndex(index);
       // Use the source record, not its position in the visible-index list.
       stochasticSeed.assign(sourceIndex.bitXor(stochasticSeedBase));
@@ -625,8 +622,9 @@ export function createGenerateProgram({
       const sourceA = loadArray(sourceSplats, coord).toVar();
       // Edits use mesh-relative positions; projection uses camera-relative centers.
       const position = objectBasis.mul(decodeCenter(sourceA)).toVar();
-      const center = position.add(objectOffset).toVar();
-      onCenter?.(center);
+      const relative = position.add(objectOffset);
+      const sortCenter = language === "glsl" ? relative.toVar() : null;
+      if (!sortCenter) onCenter?.(relative);
 
       const blockOpacity = N.float(1).toVar();
       N.If(sourceBlockBits.lessThan(N.uint(32)), () => {
@@ -677,7 +675,7 @@ export function createGenerateProgram({
 
           // Edits and modifiers consume the shaded color. Otherwise WebGPU
           // can wait until at least one eye actually needs it.
-          const shade = () => addShColor(rgba.rgb, coord, position);
+          const shade = () => addShColor(rgba.rgb, coord, relative);
           if (deferColor) N.If(numEdits.greaterThan(0), shade);
           else shade();
 
@@ -736,19 +734,24 @@ export function createGenerateProgram({
               shapeAmount.assign(encodeWideSemanticOpacity(semanticOpacity));
             });
           });
+
+          const center = sortCenter ?? relative.toVar();
           if (modify) {
             modify(
               { center, lnScales, quaternion, rgba, shapeAmount },
               stochasticSeed,
               sourceIndex,
             );
-            rgba.a.assign(rgba.a.clamp(0, 1));
-            quaternion.assign(quaternion.normalize());
+            // WebGL clamps and normalizes when packing the accumulator.
+            if (language === "wgsl") {
+              rgba.a.assign(rgba.a.clamp(0, 1));
+              quaternion.assign(quaternion.normalize());
+            }
           }
 
           const finishColor = () => {
             N.If(numEdits.equal(0), shade);
-            return rgba.rgb.mul(recolor.rgb).max(0);
+            return rgba.rgb.mul(recolor.rgb);
           };
           emit({
             finishColor: deferColor ? finishColor : undefined,
@@ -761,8 +764,11 @@ export function createGenerateProgram({
           });
         });
       });
+      // Include transparent RAD entries and use the modified center when present.
+      if (sortCenter) onCenter?.(sortCenter);
     });
 
+    if (language === "glsl") inRange.Else(() => N.Discard());
     return stochasticSeed;
   };
 }

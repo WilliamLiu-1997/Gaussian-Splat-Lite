@@ -17,12 +17,10 @@ export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
     const array = data.extra[key];
     if (array) arrays.push(array);
   }
-  const sortCenters = new Float32Array(numSplats * 3);
   wasmCall(() =>
     morton_reorder(
       numSplats,
       arrays,
-      sortCenters,
       storageOrder,
       centerBounds,
       bounds,
@@ -36,7 +34,6 @@ export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
       inputToStorage,
     ),
   );
-  data.sortCenters = sortCenters;
   data.storageOrder = storageOrder;
   data.inputToStorage = inputToStorage;
   data.centerOnlyBoundingBox = centerBounds;
@@ -47,7 +44,6 @@ export function reorderSplats(data, { boundsBlocks, onProgress } = {}) {
 export function restoreSplatOrder(data) {
   const { numSplats, splatArrays, storageOrder } = data;
   data.spatialBounds = undefined;
-  data.sortCenters = undefined;
   if (!storageOrder) return;
   const order = data.inputToStorage;
   const [splat0, splat1] = splatArrays;

@@ -57,7 +57,7 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `sortRadial` | `boolean` | `false` | Sort by distance from the camera for steadier results during rotation. Stochastic rendering always uses depth |
+| `sortRadial` | `boolean` | `true` | Sort by distance from the camera for steadier results during rotation. Set to `false` to sort by Z-depth |
 | `fastSort` | `boolean` | `true` | Faster, lower-precision sorting. Has no effect on stochastic rendering |
 | `minSortIntervalMs` | `number` | `0` | Minimum time between sorts on WebGL. Not used on native WebGPU |
 | `transparent` | `boolean` | `true` | Blend Splats as transparent objects |
@@ -65,7 +65,9 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 | `depthTest` | `boolean` | `true` | Let other geometry hide the Splats behind it |
 | `depthWrite` | `boolean` | `false` | Write Splat depth. Normally leave off, because most of a Splat is transparent |
 
-On WebGL2, a moving model may briefly show overlapping Splats in the previous order. If you update manually, await `splatRenderer.update({ scene, camera })` before rendering.
+With automatic updates on WebGL2, overlapping Splats may briefly appear in the wrong order when the camera or Splats move. Streamed scenes keep showing the current level of detail until the next one is ready.
+
+For [manual updates](#methods), use `await splatRenderer.update({ scene, camera })` before rendering.
 
 ## Stochastic rendering options
 
@@ -88,7 +90,7 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 
 | Method | Description |
 | --- | --- |
-| `update({ scene, camera })` | Bring the Splats up to date with the scene and camera; returns a promise. Only needed with `autoUpdate = false` |
+| `update({ scene, camera, waitForSort })` | Update the Splats for the scene and camera. Returns a promise. `waitForSort` defaults to `true` |
 | `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
 | `prepareShaderModifiers(modifiers)` | Prepare effects before you show them. Returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
 | `getCachedShaderModifiers()` | Return a copy of each ordered modifier list currently cached by this renderer |
@@ -106,7 +108,9 @@ await splatRenderer.update({ scene, camera });
 renderer.render(scene, camera);
 ```
 
-Automatic update errors are logged once per message. Explicit `update()` and `shrinkResources()` calls reject on failure.
+On WebGL2, `update()` waits for sorting by default. For real-time rendering, call `await splatRenderer.update({ scene, camera, waitForSort: false })` before each frame. The first sort still finishes before drawing. Later frames use the last completed order while sorting continues across calls. Native WebGPU ignores this option.
+
+Automatic and background update errors are logged once per message. Waiting updates and `shrinkResources()` reject on failure.
 
 ## WebXR and multiple views
 

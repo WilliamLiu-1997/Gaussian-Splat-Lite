@@ -2,7 +2,6 @@
 precision highp float;
 precision highp int;
 precision highp usampler2D;
-precision highp usampler2DArray;
 
 #define varying out
 uniform mat4 modelMatrix;
@@ -38,15 +37,16 @@ uniform float clipXY;
 uniform float focalAdjustment;
 uniform bool encodeLinear;
 uniform uint splatCount;
+uniform uvec2 splatLayout;
 
 uniform usampler2D ordering;
-uniform usampler2DArray splats;
-uniform usampler2DArray splats2;
+uniform usampler2D splats;
+uniform usampler2D splats2;
 
 #if GSL_STOCHASTIC
 uniform uint stochasticSample;
 uniform vec2 viewportOrigin;
-uniform usampler2DArray stochasticSeeds;
+uniform usampler2D stochasticSeeds;
 #endif
 
 // Required by logdepthbuf_pars_vertex (normally defined in three.js #include <common>)
@@ -100,8 +100,9 @@ void main() {
 
     ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
     uint splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
+    if (splatIndex == 0xffffffffu) return;
 
-    ivec3 texCoord = splatTexCoord(int(splatIndex));
+    ivec2 texCoord = ivec2(splatIndex & splatLayout.x, splatIndex >> splatLayout.y);
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
     vec2 alphaShapeAmount = decodeAccumulatorAlphaShape(splat1);
     float alpha = alphaShapeAmount.x;

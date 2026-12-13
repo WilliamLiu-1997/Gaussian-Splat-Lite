@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import type { SplatWorker } from "../runtime/SplatWorker.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
 import type { SplatModifier } from "./SplatModifier.js";
@@ -103,11 +102,9 @@ export interface GaussianSplatRendererOptions {
    */
   focalAdjustment?: number;
   /**
-   * Whether to sort splats radially (geometric distance) from the viewpoint (true)
-   * or by Z-depth (false). Most scenes are trained with the Z-depth sort metric
-   * and will render more accurately at certain viewpoints. However, radial sorting
-   * is more stable under viewpoint rotations.
-   * @default false
+   * Sort by distance from the camera for steadier results during rotation.
+   * Set to false to sort by Z-depth. Applies to both rendering modes.
+   * @default true
    */
   sortRadial?: boolean;
   /**
@@ -202,17 +199,15 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly backend;
   private readonly geometries;
   private readonly materialState;
-  private readonly cpuSort?;
+  private readonly webglSort?;
   private readonly headCamera;
   maxSplats: number;
   activeSplats: number;
   display: SplatAccumulator;
   current: SplatAccumulator;
-  accumulators: SplatAccumulator[];
   sorting: boolean;
   sortDirty: boolean;
   lastSortTime: number;
-  sortWorker: SplatWorker | null;
   sortedCenter: THREE.Vector3;
   sortedDir: THREE.Vector3;
   private disposed;
@@ -238,7 +233,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   releaseShaderModifiers(modifiers: readonly SplatModifier[]): void;
   /** @internal */ readonly modifierPrograms: SplatModifierPrograms;
   dispose(): void;
-  /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
+  /** Only native WebGPU guarantees a fresh order before every draw. */
   get synchronousSort(): boolean;
   setDirty(): void;
   /**
@@ -261,10 +256,13 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   update({
     scene,
     camera,
+    waitForSort,
     excludedObjects,
   }: {
     scene: THREE.Scene;
     camera: THREE.Camera;
+    /** Set to false to spread WebGL sorting across updates after the first sort. Defaults to true. */
+    waitForSort?: boolean;
     /** @internal Models excluded during capture preparation, including descendants. */
     excludedObjects?: ReadonlySet<THREE.Object3D>;
   }): Promise<void>;

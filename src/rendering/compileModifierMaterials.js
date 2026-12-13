@@ -7,6 +7,7 @@ import {
   createWebGLAccumulatorTarget,
   getWebGLGenerateMaterial,
 } from "./webgl/AccumulatorGenerator.js";
+import { withWebGLTarget } from "./webgl/textureUtils.js";
 
 const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const geometry = new BufferGeometry();
@@ -27,27 +28,6 @@ function schedule(renderer, build) {
 
 export function compileModifierMaterials(renderer, program) {
   return schedule(renderer, () => compileGenerateMaterials(renderer, program));
-}
-
-function withGenerateTarget(renderer, target, run) {
-  const previous = renderer.getRenderTarget();
-  const face = renderer.getActiveCubeFace();
-  const level = renderer.getActiveMipmapLevel();
-  const mrt = renderer.getMRT?.();
-  const xr = renderer.xr.enabled;
-  const autoClear = renderer.autoClear;
-  try {
-    renderer.xr.enabled = false;
-    renderer.autoClear = false;
-    renderer.setMRT?.(null);
-    renderer.setRenderTarget(target);
-    return run();
-  } finally {
-    renderer.setRenderTarget(previous, face, level);
-    renderer.setMRT?.(mrt);
-    renderer.autoClear = autoClear;
-    renderer.xr.enabled = xr;
-  }
 }
 
 async function waitForDraws(gl) {
@@ -71,7 +51,7 @@ async function compileGenerateMaterials(renderer, program) {
   const fallback = isWebGPURenderer(renderer);
   const gl = renderer.getContext();
   for (const seeds of [false, true]) {
-    const target = createWebGLAccumulatorTarget(1, 1, 1, seeds);
+    const target = createWebGLAccumulatorTarget(1, 1, seeds);
     try {
       const generator = fallback
         ? getFallbackModifierGenerator(seeds, program)
@@ -81,19 +61,21 @@ async function compileGenerateMaterials(renderer, program) {
       if (generator) {
         await compileFallbackMaterial(renderer, generator.quad, target);
       } else {
-        await withGenerateTarget(renderer, target, () =>
-          renderer.compileAsync(
+        await withWebGLTarget(renderer, () => {
+          renderer.setRenderTarget(target);
+          return renderer.compileAsync(
             new Mesh(geometry, material),
             camera,
             emptyScene,
-          ),
-        );
+          );
+        });
       }
 
       // The driver can defer its pipeline until a real draw. A zero count skips source reads.
       const { targetCount, modifierParameters } =
         generator?.uniforms ?? material.uniforms;
-      withGenerateTarget(renderer, target, () => {
+      withWebGLTarget(renderer, () => {
+        renderer.setRenderTarget(target);
         const count = targetCount.value;
         const parameters = modifierParameters.value;
         try {

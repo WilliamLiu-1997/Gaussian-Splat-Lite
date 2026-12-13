@@ -3,11 +3,6 @@ import { IndexedTextures, makeTexture } from "./IndexedTextures.js";
 import { SplatOpacityTable } from "./SplatOpacityTable.js";
 import { Splats } from "./Splats.js";
 import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
-import {
-  createSortData,
-  sortDataBytes,
-  unpackSortCenters,
-} from "./sortBlock.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
@@ -188,15 +183,10 @@ export class IndexedSplats extends Splats {
     // Packed data remains caller-owned, as do its spatial bounds.
     const bounds = data.spatialBounds.slice();
     const { storageOrder, inputToStorage } = data;
-    const sortBlock = createSortData(
-      data.sortCenters,
-      this.sortCenterOwner.keepSortCenters,
-    );
     this.chunks.set(start, {
       start,
       fileStart,
       count,
-      sortBlock,
       bounds,
       storageOrder,
       inputToStorage,
@@ -259,24 +249,13 @@ export class IndexedSplats extends Splats {
         bounds,
         storageOrder,
         inputToStorage,
-        sortBlock,
       } of this.chunks.values())
         bytes +=
           bounds.byteLength +
           storageOrder.byteLength +
-          inputToStorage.byteLength +
-          sortDataBytes(sortBlock);
+          inputToStorage.byteLength;
     }
     return bytes;
-  }
-  get sortCenterOwner() {
-    return this.storage?.sortCenterOwner ?? this.uploadQueue ?? this;
-  }
-  discardSortCenters() {
-    for (const chunk of this.chunks.values()) chunk.sortBlock.data = undefined;
-  }
-  rebuildSortCenters({ start, count }) {
-    return unpackSortCenters(this.packed.arrays, start, count);
   }
   releaseChunk(start) {
     this.chunks.delete(start);

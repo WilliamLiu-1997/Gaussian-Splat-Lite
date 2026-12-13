@@ -1,6 +1,5 @@
 import type * as THREE from "three";
 import type { Node, NodeMaterial } from "three/webgpu";
-import type { TextureNode } from "three/webgpu";
 import type { Uniforms } from "../uniforms.js";
 export type ProjectedVertexData = {
   clipPosition: Node<"vec4">;
@@ -18,7 +17,6 @@ export type SplatNodeMaterial = NodeMaterial & { uniforms: Uniforms };
  */
 export declare function createSplatNodeMaterial({
   uniforms,
-  orderingNode,
   vertexData,
   premultipliedAlpha,
   transparent,
@@ -27,8 +25,6 @@ export declare function createSplatNodeMaterial({
   stochastic,
 }: {
   uniforms: Uniforms;
-  /** CPU ordering for drawing from accumulator textures. */
-  orderingNode?: TextureNode<"uvec4">;
   /** Replaces accumulator projection, e.g. with a GPU projection cache. */
   vertexData?: (
     camera: THREE.Camera,

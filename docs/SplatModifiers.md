@@ -164,9 +164,9 @@ The Splat's opacity at this point determines the initial `shapeAmount`. For opac
 
 ## Limits
 
-- **Sorting.** On WebGPU, moved Splats are sorted at their new positions. On WebGL2 they are sorted at their original positions, so large movements can blend in the wrong order, and a Splat whose original center is behind the camera can stay hidden even when a modifier moves it into view.
+- **Blending.** On WebGPU and WebGL2, overlapping Splats blend according to their new positions. With automatic updates on WebGL2, the blending order can lag a few frames behind the animation.
 - **Picking and bounds.** Raycasting, bounding boxes, and streaming detail use the original positions.
 - **Streamed scenes.** The modifiers in an input's `shaderModifiers` list apply to its current and future chunks.
-- **Cost.** On WebGL2, shader modifiers run when the renderer updates the model data. Remove a modifier when its effect has finished.
+- **Performance.** Remove modifiers when their effects end.
 
 [Captures](SplatCapture.md) use the current modifiers and uniform values.

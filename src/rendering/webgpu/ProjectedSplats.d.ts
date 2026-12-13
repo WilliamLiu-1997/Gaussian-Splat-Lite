@@ -58,6 +58,8 @@ export declare class ProjectedSplats {
   private ensureEyeUniforms;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
+  capacityFor(count: number, shrink: boolean): number;
+  private resizeSeeds;
   private resize;
   render(
     accumulator: SplatAccumulator,

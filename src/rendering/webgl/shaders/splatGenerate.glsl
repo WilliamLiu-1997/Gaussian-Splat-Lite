@@ -5,8 +5,8 @@ precision highp usampler2DArray;
 
 #include <splatDefines>
 
-uniform uint targetLayer;
 uniform int targetBase;
+uniform int targetWidth;
 uniform int targetCount;
 uniform uint stochasticSeedBase;
 
@@ -46,10 +46,15 @@ uniform uint blindLayerMask;
 uniform int numEdits;
 uniform usampler2D editTexture;
 
+#include <splatSortMetric>
+uniform vec3 sortDirection;
+uniform bool sortRadial;
+
 layout(location = 0) out uvec4 target;
 layout(location = 1) out uvec2 target2;
+layout(location = 2) out uint targetDepth;
 #if GSL_STOCHASTIC_SEEDS
-layout(location = 2) out uint targetSeed;
+layout(location = 3) out uint targetSeed;
 #endif
 
 // Match WebGPU's finite sentinel for empty/unbounded SDFs. Smooth ALL shapes
@@ -168,6 +173,24 @@ vec3 evaluateSH(ivec3 coord, vec3 direction) {
         }
     }
     return result;
+}
+
+vec3 shadeRgb(ivec3 coord, vec3 worldViewDirection, vec3 rgb) {
+    if (numSh <= 0) return rgb;
+
+    vec4 inverseObjectQuaternion = vec4(-objectQuaternion.xyz, objectQuaternion.w);
+    vec3 sourceViewDirection = normalize(quatVec(inverseObjectQuaternion, worldViewDirection));
+    if (objectReflected) sourceViewDirection.x = -sourceViewDirection.x;
+
+    if (shPaletteStride > 0u) {
+        // Palette models bind labels to block 1, which they do not use.
+        uint label = texelFetch(shBlock1Texture, coord, 0).r;
+        coord = ivec3(
+            (label & shPaletteLayout.x) << 2u,
+            ((label & shPaletteLayout.z) >> shPaletteLayout.y) * shPaletteStride,
+            label >> shPaletteLayout.w);
+    }
+    return rgb + evaluateSH(coord, sourceViewDirection);
 }
 
 float sdfDistance(uint type, vec3 position, vec4 sizes) {
@@ -487,7 +510,6 @@ void produceSplat(int index) {
         if (sourcePackedGroups) group = (group >> ((groupIndex & 15u) * 2u)) & 3u;
         blockOpacity = uintBitsToFloat(texelFetch(sourceOpacities, splatTexCoord(int(group)), 0).r);
     }
-    if (blockOpacity <= 0.0) return;
     ivec3 coord = ivec3(
         sourceIndex & SPLAT_TEX_WIDTH_MASK,
         (sourceIndex & sourceLayerMask) >> SPLAT_TEX_WIDTH_BITS,
@@ -497,50 +519,29 @@ void produceSplat(int index) {
     // Detect the three packed -infinity scales before unpacking any floats.
     if ((sourceSplat2.y >> 16u) == 0xfc00u && sourceSplat2.z == 0xfc00fc00u) return;
     uvec4 sourceSplat = texelFetch(sourceSplats, coord, 0);
+    // Edits are mesh-relative; projection and sorting are camera-relative.
+    vec3 editPosition = objectBasis * decodeSplatCenter(sourceSplat);
+    vec3 center = editPosition + objectOffset;
+
+    // Incoming RAD records start transparent but already belong to this order.
+    if (blockOpacity <= 0.0) {
+        targetDepth = floatBitsToUint(splatSortMetric(center, sortDirection, sortRadial));
+        return;
+    }
+
     vec2 alphaShapeAmount = decodeSplatAlphaShapeAmount(sourceSplat);
-    vec3 center = decodeSplatCenter(sourceSplat);
-    vec3 lnScales = decodeLnScales(sourceSplat2);
-    vec4 quaternion = decodeQuatSmallestThree32(sourceSplat2.w);
     vec4 rgba = decodeSplatRgba(sourceSplat2, alphaShapeAmount.x);
     float shapeAmount = alphaShapeAmount.y;
-
-    // Apply the mesh transform. Centers retain the complete
-    // affine transform, while Gaussian shape is approximated by composing the
-    // model rotation and its positive per-axis scale with each splat.
-    center = objectBasis * center;
-    if (numSh > 0) {
-        vec3 worldViewDirection = center + objectOffset;
-        vec4 inverseObjectQuaternion = vec4(-objectQuaternion.xyz, objectQuaternion.w);
-        vec3 sourceViewDirection = normalize(quatVec(inverseObjectQuaternion, worldViewDirection));
-        if (objectReflected) sourceViewDirection.x = -sourceViewDirection.x;
-        ivec3 shCoord = coord;
-        if (shPaletteStride > 0u) {
-            // Palette models bind labels to block 1, which they do not use.
-            uint label = texelFetch(shBlock1Texture, coord, 0).r;
-            shCoord = ivec3(
-                (label & shPaletteLayout.x) << 2u,
-                ((label & shPaletteLayout.z) >> shPaletteLayout.y) * shPaletteStride,
-                label >> shPaletteLayout.w);
-        }
-        rgba.rgb += evaluateSH(shCoord, sourceViewDirection);
-    }
-    lnScales += objectLnScale;
+    vec3 lnScales = decodeLnScales(sourceSplat2) + objectLnScale;
+    vec4 quaternion = decodeQuatSmallestThree32(sourceSplat2.w);
     if (objectReflected) quaternion.yz = -quaternion.yz;
     quaternion = quatQuat(objectQuaternion, quaternion);
 
-    vec3 editPosition = center;
-    center += objectOffset;
-// The center is camera-relative while editPosition is mesh-origin-relative,
-// matching the rebased SDF transforms without reconstructing world position.
-    // Opacity is clamped once on the CPU when preparing this mesh.
+    rgba.rgb = shadeRgb(coord, center, rgba.rgb);
     float opacityScale = recolor.a * blockOpacity;
-    bool semanticOpacityDecoded = applySdfEdits(
-        sourceIndex,
-        editPosition,
-        rgba,
-        shapeAmount
-    );
+    bool semanticOpacityDecoded = applySdfEdits(sourceIndex, editPosition, rgba, shapeAmount);
     rgba.rgb *= recolor.rgb;
+
     if (!semanticOpacityDecoded && opacityScale >= 1.0) {
         // Neither SDFs nor the mesh opacity changed opacity, so preserve the
         // source alpha/shape encoding without any transcendental operations.
@@ -574,29 +575,19 @@ void produceSplat(int index) {
     rgba = modified[3];
 #endif
 
-    encodeMeshSplat(
-        target,
-        target2,
-        center,
-        lnScales,
-        quaternion,
-        rgba,
-        shapeAmount
-    );
+    targetDepth = floatBitsToUint(splatSortMetric(center, sortDirection, sortRadial));
+    encodeMeshSplat(target, target2, center, lnScales, quaternion, rgba, shapeAmount);
 }
 
 void main() {
-    int targetIndex = int(targetLayer << SPLAT_TEX_LAYER_BITS)
-        + int(uint(gl_FragCoord.y) << SPLAT_TEX_WIDTH_BITS)
-        + int(gl_FragCoord.x);
-    int index = targetIndex - targetBase;
+    int index = int(gl_FragCoord.y) * targetWidth + int(gl_FragCoord.x) - targetBase;
+    if (index < 0 || index >= targetCount) discard;
 
     target = uvec4(0u);
     target2 = uvec2(0u);
     #if GSL_STOCHASTIC_SEEDS
     targetSeed = 0u;
     #endif
-    if (index >= 0 && index < targetCount) {
-        produceSplat(index);
-    }
+    targetDepth = 0xffffffffu;
+    produceSplat(index);
 }

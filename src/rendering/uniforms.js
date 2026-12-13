@@ -8,6 +8,7 @@ import {
   emptySeedTexture,
   emptySplatTexture,
   emptySplatTexture2,
+  emptyUintTexture,
 } from "../data/textureLayout.js";
 import { SplatEditTexture } from "../scene/SplatEdit.js";
 import { createBlueNoiseTexture } from "./blueNoise.js";
@@ -60,10 +61,12 @@ export function makeSplatUniforms() {
     encodeLinear: { value: false },
     // Exact draw count; the final instance may contain unused quads.
     splatCount: { value: 0 },
+    // Column mask and row shift for the WebGL accumulator.
+    splatLayout: { value: new THREE.Vector2() },
     // Sorted splat indices
     ordering: { type: "t", value: emptyOrdering },
     // Gsplat collection to render
-    splats: { type: "t", value: emptySplatTexture },
+    splats: { type: "t", value: emptyUintTexture },
     splats2: { type: "t", value: emptySplatTexture2 },
     stochasticSeeds: { type: "t", value: emptySeedTexture },
     stochasticNoise: { value: createBlueNoiseTexture() },
@@ -73,11 +76,18 @@ export function makeSplatUniforms() {
   };
   return uniforms;
 }
+export function makeWebGLGenerateUniforms() {
+  return {
+    ...makeGenerateUniforms(),
+    targetWidth: { value: 1 },
+    sortDirection: { value: new THREE.Vector3() },
+    sortRadial: { value: false },
+  };
+}
 export function makeGenerateUniforms() {
   return {
     modifierParameters: { value: null },
     renderOrigin: { value: new THREE.Vector3() },
-    targetLayer: { value: 0 },
     targetBase: { value: 0 },
     targetCount: { value: 0 },
     // Stable mesh identity, independent of accumulator layout and visibility.

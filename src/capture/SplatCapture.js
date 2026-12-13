@@ -134,27 +134,15 @@ export class SplatCapture {
     captureMaterial.stencilZFail = sourceMaterial.stencilZFail;
     captureMaterial.stencilZPass = sourceMaterial.stencilZPass;
     captureRenderer.layers.mask = camera.layers.mask;
-    const request = {
+
+    await captureRenderer.update({
       scene,
       camera,
       excludedObjects:
         hideObjects.length > 0 ? new Set(hideObjects) : undefined,
-    };
-    // Models and their edits are shared with the display, so every capture
-    // checks them. Version checks reuse generated data and ordering while valid.
-    await captureRenderer.update(request);
+    });
     this.assertActive();
-    // The display can update shared models while a WebGL sort is pending.
-    // Appearance changes refresh the data without repeating that sort.
-    if (
-      captureRenderer.display.mapping.some(
-        ({ node, version, source }) =>
-          node.version !== version || node.splats !== source,
-      )
-    ) {
-      await captureRenderer.update(request);
-      this.assertActive();
-    }
+
     // Suppress only other Splat draws, preserving their children's visibility.
     const layers = new Map();
     scene.traverse((object) => {

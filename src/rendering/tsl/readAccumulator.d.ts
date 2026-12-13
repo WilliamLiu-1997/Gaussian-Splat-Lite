@@ -5,5 +5,5 @@ export declare function readAccumulator(
     splats: TextureNode<"uvec4">;
     splats2: TextureNode<"uvec4">;
   },
-  texCoord: Node<"ivec3">,
+  texCoord: Node<"ivec2">,
 ): ProjectionInput;

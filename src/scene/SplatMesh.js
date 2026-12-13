@@ -246,7 +246,9 @@ export class SplatMesh extends THREE.Object3D {
     const { r, g, b } = this.recolor;
     const opacity = THREE.MathUtils.clamp(this.opacity, 0, 1);
     const last = this.lastRecolor;
-    if (r !== last.x || g !== last.y || b !== last.z || opacity !== last.w) {
+    const opacityChanged = opacity !== last.w;
+    if (opacityChanged || r !== last.x || g !== last.y || b !== last.z) {
+      if (opacityChanged) this.fadeVersion += 1;
       last.set(r, g, b, opacity);
       updated = true;
     }

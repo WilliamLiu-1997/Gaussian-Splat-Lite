@@ -5,7 +5,6 @@ import {
   isStandaloneCamera,
 } from "../utils/cameraViews.js";
 import { resolveTimer } from "../utils/three.js";
-import { CpuSortPipeline } from "./CpuSortPipeline.js";
 import { MaterialState } from "./MaterialState.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
@@ -14,6 +13,7 @@ import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
 import { DEFAULT_MIN_ALPHA, makeSplatUniforms } from "./uniforms.js";
+import { WebGLSortPipeline } from "./webgl/SortPipeline.js";
 const renderToViewScaleTmp = new THREE.Vector3();
 const renderToViewMatrixTmp = new THREE.Matrix4();
 const renderTranslationTmp = new THREE.Matrix4();
@@ -76,11 +76,9 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.headCamera.matrixAutoUpdate = false;
     this.maxSplats = 0;
     this.activeSplats = 0;
-    this.accumulators = [];
     this.sorting = false;
     this.sortDirty = false;
     this.lastSortTime = 0;
-    this.sortWorker = null;
     this.sortedCenter = new THREE.Vector3().setScalar(Number.NEGATIVE_INFINITY);
     this.sortedDir = new THREE.Vector3().setScalar(0);
     this.disposed = false;
@@ -125,7 +123,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.apertureRadius = options.apertureRadius ?? 0;
     this.clipXY = options.clipXY ?? 1.25;
     this.focalAdjustment = options.focalAdjustment ?? 2.0;
-    this.sortRadial = options.sortRadial ?? false;
+    this.sortRadial = options.sortRadial ?? true;
     this._fastSort = options.fastSort ?? true;
     this.minSortIntervalMs = options.minSortIntervalMs ?? 0;
     const { timer, ownsTimer } = resolveTimer(options.timer);
@@ -133,10 +131,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.ownsTimer = ownsTimer;
     this.display = new SplatAccumulator(this.modifierPrograms);
     this.current = this.display;
-    if (backend.kind !== "webgpu") {
-      this.cpuSort = new CpuSortPipeline(this);
-      this.accumulators.push(new SplatAccumulator(this.modifierPrograms));
-    }
     if (backend.kind === "webgpu") {
       backend.projection.ready.then(() => {
         if (!this.disposed) this.setDirty();
@@ -145,6 +139,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       backend.projection.onViewsChanged = () => {
         if (!this.disposed) this.setDirty();
       };
+    } else {
+      this.webglSort = new WebGLSortPipeline(this);
     }
   }
   async prepareShaderModifiers(modifiers) {
@@ -190,7 +186,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     clearTimeout(this.updateTimeoutId);
     this.updateTimeoutId = -1;
     super.dispose();
-    this.cpuSort?.dispose();
+    this.webglSort?.dispose();
 
     this.maxSplats = 0;
     this.activeSplats = 0;
@@ -198,19 +194,10 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.modifierPrograms.dispose();
     this.backend.dispose();
     this.uniforms.stochasticNoise.value.dispose();
-    const accumulators = new Set();
-    accumulators.add(this.display);
-    accumulators.add(this.current);
-    for (const accumulator of this.accumulators) {
-      accumulators.add(accumulator);
-    }
-    for (const accumulator of accumulators) {
-      accumulator.dispose();
-    }
-    this.accumulators.length = 0;
+    this.display.dispose();
     for (const geometry of this.geometries) geometry.dispose();
   }
-  /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
+  /** Only native WebGPU guarantees a fresh order before every draw. */
   get synchronousSort() {
     return this.backend.kind === "webgpu";
   }
@@ -426,14 +413,13 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         poseViews,
       );
     } else {
-      const splatTextures = display.getTextures();
-      this.uniforms.splats.value = splatTextures[0];
-      this.uniforms.splats2.value = splatTextures[1];
-      this.uniforms.stochasticSeeds.value = display.getStochasticSeeds();
+      display.bindTextures(this.uniforms);
     }
     this.dirty = false;
     // Three selected the draw material before mesh frame callbacks ran.
     if (this.material !== material) this.setDirty();
+    // A manual update can request the next batch before this draw clears dirty.
+    if (!this.autoUpdate && this.webglSort?.waitingForDraw) this.setDirty();
   }
   clearSplats() {
     this.activeSplats = 0;
@@ -442,21 +428,22 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.syncDrawState();
     this.setDirty();
   }
-  async update({ scene, camera, excludedObjects }) {
+  async update({ scene, camera, waitForSort = true, excludedObjects }) {
     // A frame already scheduled during teardown may still call update().
     if (this.disposed) return;
     assertSupportedCamera(camera, this.renderer);
+    const request = { scene, camera, shrinkResources: false, excludedObjects };
+    if (!waitForSort && this.webglSort && this.activeSplats > 0) {
+      this.runAutomaticUpdate(request);
+      return;
+    }
+
     this.reportedRenderError = "";
     if (this.backend.kind === "webgpu") {
       await this.backend.projection.ready;
       if (this.backend.projection.error) throw this.backend.projection.error;
     }
-    await this.updateInternal({
-      scene,
-      camera,
-      shrinkResources: false,
-      excludedObjects,
-    });
+    await this.updateInternal(request);
   }
   /** Updates the scene and compacts work and edit storage while retaining compiled kernels. */
   async shrinkResources({ scene, camera }) {
@@ -488,7 +475,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       shrinkResources: request.shrinkResources,
       excludedObjects: request.excludedObjects,
     };
-    if (this.cpuSort) return this.cpuSort.update(frame, automatic);
+    if (this.webglSort) return this.webglSort.update(frame, automatic);
 
     this.prepareFrame(frame);
     const { camera } = frame;
@@ -503,13 +490,16 @@ export class GaussianSplatRenderer extends THREE.Mesh {
           .normalize()
           .negate(),
       );
-    const { requiredMaxSplats } = this.current.prepareGenerate(frame);
+    this.current.prepareGenerate(frame);
     // The accumulator only carries source mappings and the camera-relative
     // origin here. Projection, compaction and ordering happen on the GPU
     // immediately before each draw.
     this.display = this.current;
     this.activeSplats = this.current.numSplats;
-    this.maxSplats = requiredMaxSplats;
+    this.maxSplats = this.backend.projection.capacityFor(
+      this.activeSplats,
+      frame.shrinkResources,
+    );
     this.sortDirty = false;
     this.syncDrawState();
     if (
@@ -527,7 +517,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     if (!insideDraw && scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
     if (isStandaloneCamera(layerCamera))
       layerCamera.updateWorldMatrix(true, false);
-    if (this.ownsTimer && (frameCallbacks || !this.cpuSort))
+    if (this.ownsTimer && (frameCallbacks || !this.webglSort))
       this.timer.update();
   }
 

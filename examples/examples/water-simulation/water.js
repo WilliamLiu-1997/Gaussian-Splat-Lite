@@ -3,7 +3,7 @@ import {
   SplatMesh,
   SplatModifier,
 } from "gaussian-splat-lite";
-import { Group, Matrix3, Vector2, Vector3 } from "three";
+import { Matrix3, Vector2, Vector3 } from "three";
 import {
   Break,
   Fn,
@@ -18,13 +18,14 @@ import {
   select,
   smoothstep,
   step,
+  uint,
   uniform,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
 import { display } from "./display.js";
-import { layoutAround, layoutSplats, wallNet } from "./layout.js";
+import { layoutSplats, wallNet } from "./layout.js";
 import { createNetTable } from "./net.js";
 import { lying, normalOf } from "./orient.js";
 import { throughWater } from "./refraction.js";
@@ -198,6 +199,20 @@ const wallReach = 1.3;
 // Width in splat spacings and ray steps for the underwater view.
 const aroundSize = 0.7;
 const aroundSteps = 12;
+const lowestRay = 0.04;
+
+// Fibonacci hemisphere. Wrap the golden angle in uint turns before converting
+// to float, so neighbouring rays stay evenly spaced even at a million splats.
+function surfaceRay(index, count) {
+  const angle = float(index.mul(uint(0x61c88647))).mul((2 * Math.PI) / 2 ** 32);
+  const y = float(index)
+    .add(0.5)
+    .mul((1 - lowestRay) / count)
+    .oneMinus()
+    .toVar();
+  const radius = y.mul(y).oneMinus().sqrt();
+  return vec3(radius.mul(angle.cos()), y, radius.mul(angle.sin()));
+}
 
 // How far along a line the bounds from low to high end, for one axis: the
 // line starts at start and moves by step for each unit of its length.
@@ -265,9 +280,8 @@ function leaveWater(under, first, last) {
   return { found, length: cross() };
 }
 
-// count is the target splat count for each view (above or inside the water).
-// Add water.object to the scene and await each water.meshes entry's
-// initialized promise. backdrop(direction, position, width) returns the linear
+// Add water.object to the scene and await water.object.initialized.
+// backdrop(direction, position, width) returns the linear
 // color reflected from a world position. Without a refraction capture it also
 // supplies the transmitted color. width is the area width to average.
 // light(position, normal) returns the light that falls on a world position,
@@ -282,8 +296,8 @@ export function createWater({
 }) {
   const { heights, churned, whitened, drifted } = fluid;
   const layout = layoutSplats(fluid, count);
-  // An eye in the water sees the surface with splats of its own.
-  const around = layoutAround(layout.centers.length / 3);
+  const splatCount = layout.centers.length / 3;
+  const raySpacing = Math.sqrt((2 * Math.PI * (1 - lowestRay)) / splatCount);
   const walls = wallNet(fluid);
   const table = createNetTable([heights, churned, whitened, ...drifted, walls]);
 
@@ -296,10 +310,6 @@ export function createWater({
       normals: { type: "mat3", value: new Matrix3() },
       time: { type: "float", value: 0 },
       eyeAt: { type: "float", value: 0 },
-      // For the splats around an eye in the water: that they are those, the
-      // height of the bed under the eye, and the lowest and the highest
-      // that the surface stands.
-      around: { type: "float", value: 0 },
       ground: { type: "float", value: 0 },
       span: { type: "vec2", value: new Vector2() },
     },
@@ -318,19 +328,16 @@ export function createWater({
       // A splat around an eye in the water marks a line of sight. Follow it
       // up to where it leaves the water: that is the place on the surface
       // that the splat shows.
-      const projected = u.around.greaterThan(0.5);
+      const inside = u.eyeAt.equal(1);
       const found = float(1).toVar();
       // How far the nearest wall is from that place, and which way it lies.
       const wall = vec3(1, 0, 0).toVar();
-      If(projected.and(u.eyeAt.equal(1).not()), () => {
-        found.assign(0);
-      }).ElseIf(projected, () => {
+      If(inside, () => {
         const from = u.inverse.mul(u.eye.sub(u.origin)).toVar();
-        const ray = u.inverse.mul(center.sub(u.eye)).normalize().toVar();
-        const climb = ray.y.max(1e-3);
+        const ray = surfaceRay(splat.storageIndex, splatCount).toVar();
         const last = u.span.y
           .sub(from.y)
-          .div(climb)
+          .div(ray.y)
           .min(
             exit(
               from.x,
@@ -348,7 +355,7 @@ export function createWater({
             ),
           )
           .toVar();
-        const first = u.span.x.sub(from.y).div(climb).max(0).toVar();
+        const first = u.span.x.sub(from.y).div(ray.y).max(0).toVar();
         const out = leaveWater(
           (length) =>
             table
@@ -492,29 +499,12 @@ export function createWater({
               ),
             ),
           );
-          // Splats on a slope cover more surface.
-          size.mulAssign(slope.length().min(1.5));
-          // White water that has travelled is drawn out along its way: turn
-          // the splat's long axis that way.
-          rotation.assign(lying(facet, u.basis.mul(vec3(flow.x, 0, flow.y))));
-          // Not on a steep face: there it would smear the white water down
-          // the slope.
-          const drawnOut = smoothstep(0.02, 0.2, flow.length())
-            .mul(white.x)
-            .mul(smoothstep(0.4, 0.9, wave.yz.length()).oneMinus());
-          scale.assign(
-            vec3(
-              size.mul(drawnOut.mul(1.4).add(1)),
-              size.mul(drawnOut.mul(-0.2).add(1)),
-              size.mul(0.12),
-            ),
-          );
           // Around an eye in the water, it is turned to the eye and fills its
           // share of the view.
-          If(projected, () => {
+          If(inside, () => {
             const away = center.sub(u.eye).toVar();
             const gaze = away.normalize().toVar();
-            size.assign(away.length().mul(around.spacing * aroundSize));
+            size.assign(away.length().mul(raySpacing * aroundSize));
             // The water ends at a wall, in a clean line: a splat that would
             // reach past the nearest wall, as the eye sees it, is drawn as
             // the part of it that is left.
@@ -542,13 +532,26 @@ export function createWater({
                 size.mul(0.12),
               ),
             );
+          }).Else(() => {
+            // Stretch surface splats along the flow, except on steep faces.
+            size.mulAssign(slope.length().min(1.5));
+            rotation.assign(lying(facet, u.basis.mul(vec3(flow.x, 0, flow.y))));
+            const drawnOut = smoothstep(0.02, 0.2, flow.length())
+              .mul(white.x)
+              .mul(smoothstep(0.4, 0.9, wave.yz.length()).oneMinus());
+            scale.assign(
+              vec3(
+                size.mul(drawnOut.mul(1.4).add(1)),
+                size.mul(drawnOut.mul(-0.2).add(1)),
+                size.mul(0.12),
+              ),
+            );
           });
         });
         shapeAmount.assign(0.25);
         const position = center.toVar();
         const towards = u.eye.sub(position).normalize().toVar();
         // The eye is in the air (0), in the water (1) or under the water (2).
-        const inside = u.eyeAt.greaterThan(0.5).and(u.eyeAt.lessThan(1.5));
         const under = u.eyeAt.greaterThan(1.5);
         // From under the water, a face that turns away is seen through the
         // bed, which bends the ray on its way in. The bed is taken to be level.
@@ -860,23 +863,10 @@ export function createWater({
       quaternions: layout.quaternions,
     }),
   });
-  const overhead = new SplatMesh({
-    splats: new ProceduralSplats({ centers: around.centers }),
-  });
-  overhead.setParameter("around", 1);
-  // They are drawn with the first frames, in which they show nothing: so
-  // that nothing is left to build when the eye first enters the water.
-  let warming = 3;
-  // Pick rays pass through it.
-  overhead.raycast = () => {};
-  const object = new Group();
-  object.add(mesh, overhead);
-  const meshes = [mesh, overhead];
+  if (refraction) mesh.layers.set(refraction.waterLayer);
+  mesh.setShaderModifiers([modifier]);
+
   const span = new Vector2();
-  for (const drawn of meshes) {
-    if (refraction) drawn.layers.set(refraction.waterLayer);
-    drawn.setShaderModifiers([modifier]);
-  }
   const position = new Vector3();
   const local = new Vector3();
   const origin = new Vector3();
@@ -927,35 +917,27 @@ export function createWater({
     });
   }
 
-  function place() {
-    mesh.updateWorldMatrix(true, false);
-    origin.setFromMatrixPosition(mesh.matrixWorld);
-    basis.setFromMatrix4(mesh.matrixWorld);
-    inverse.copy(basis).invert();
-    normals.getNormalMatrix(mesh.matrixWorld);
-    for (const drawn of meshes) {
-      drawn.setParameter("origin", origin);
-      drawn.setParameter("basis", basis);
-      drawn.setParameter("inverse", inverse);
-      drawn.setParameter("normals", normals);
-    }
-  }
   return {
-    // Add this to the scene, where the fluid is.
-    object,
-    // The splats: those of the water, and those around an eye in it.
-    meshes,
+    object: mesh,
     // Call after stepping the fluid.
     update() {
-      place();
       table.update();
       time.value = fluid.time;
-      for (const drawn of meshes) drawn.setParameter("time", fluid.time);
+      mesh.setParameter("time", fluid.time);
     },
     setView(camera) {
-      place();
+      mesh.updateWorldMatrix(true, false);
+      origin.setFromMatrixPosition(mesh.matrixWorld);
+      basis.setFromMatrix4(mesh.matrixWorld);
+      inverse.copy(basis).invert();
+      normals.getNormalMatrix(mesh.matrixWorld);
+      mesh.setParameter("origin", origin);
+      mesh.setParameter("basis", basis);
+      mesh.setParameter("inverse", inverse);
+      mesh.setParameter("normals", normals);
+
       camera.getWorldPosition(position);
-      for (const drawn of meshes) drawn.setParameter("eye", position);
+      mesh.setParameter("eye", position);
       // Is the eye in the water, or under it?
       local.copy(position).sub(origin).applyMatrix3(inverse);
       const floor = fluid.bed(local.x, local.z);
@@ -966,30 +948,22 @@ export function createWater({
           : Number.isFinite(floor) && local.y > floor && local.y < level
             ? 1
             : 0;
-      for (const drawn of meshes) drawn.setParameter("eyeAt", eyeAt);
+      mesh.setParameter("eyeAt", eyeAt);
       refraction?.eyeAt(eyeAt, Math.hypot(...basis.elements.slice(3, 6)));
-      // An eye in the water sees the splats around it, and those alone.
-      const immersed = eyeAt === 1;
-      if (immersed) {
-        // Where the splats around the eye rest, they are sorted on some
-        // backends: about where they will be drawn.
-        overhead.position.copy(local);
-        overhead.scale.setScalar(Math.max(0.01, level - local.y));
-        overhead.setParameter("ground", floor);
+      if (eyeAt === 1) {
+        mesh.setParameter("ground", floor);
         let low = Number.POSITIVE_INFINITY;
         let high = Number.NEGATIVE_INFINITY;
         for (const value of heights.values) {
           if (value < low) low = value;
           if (value > high) high = value;
         }
-        overhead.setParameter("span", span.set(low - 0.003, high + 0.003));
+        mesh.setParameter("span", span.set(low - 0.003, high + 0.003));
       }
-      overhead.visible = immersed || warming-- > 0;
-      mesh.visible = !immersed;
     },
     dispose(splats) {
-      object.removeFromParent();
-      for (const drawn of meshes) drawn.dispose();
+      mesh.removeFromParent();
+      mesh.dispose();
       splats?.releaseShaderModifiers([modifier]);
     },
   };

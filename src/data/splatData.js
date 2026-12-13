@@ -39,14 +39,13 @@ export function createSplatTextureArrays(capacity, numSh, indexedSh = false) {
       new Uint32Array(capacity * (indexedSh && index === 2 ? 1 : 4)),
   );
 }
-/** Packed texture storage; capacity includes padding, but excludes sort centers. */
+/** Packed texture storage; capacity includes padding. */
 export function getSplatTextureBytes(capacity, numSh, indexedSh = false) {
   return capacity * (indexedSh ? 36 : getSplatTextureCount(numSh) * 16);
 }
-/** Retained CPU arrays, including sort centers and extra attribute buffers. */
+/** Retained CPU arrays, including extra attribute buffers. */
 export function getSplatByteLength(data) {
   let bytes =
-    (data.sortCenters?.byteLength ?? 0) +
     (data.fileIndices?.byteLength ?? 0) +
     (data.storageOrder?.byteLength ?? 0) +
     (data.inputToStorage?.byteLength ?? 0) +

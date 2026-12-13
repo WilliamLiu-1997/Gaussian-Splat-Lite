@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { GaussianSplatCompatibleRenderer } from "../rendering/rendererUtils.js";
 import type { IndexedSplats } from "./IndexedSplats.js";
 import type { ShPalette } from "./shPalette.js";
 /**
@@ -9,9 +10,9 @@ import type { ShPalette } from "./shPalette.js";
 export declare const PENDING_UPLOADS: unique symbol;
 /** Upload budget until the scheduler's dirty layers are submitted. */
 export declare class PendingUploads extends Set<IndexedSplats | ShPalette> {
-  keepSortCenters?: boolean;
+  private renderer?;
   constructor(group: THREE.Object3D);
-  discardSortCenters(): void;
+  upload(renderer: GaussianSplatCompatibleRenderer): void;
   get byteLength(): number;
   get remainingBytes(): number;
   canAdd(bytes: number): boolean;
