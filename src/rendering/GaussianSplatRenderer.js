@@ -478,18 +478,8 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     if (this.webglSort) return this.webglSort.update(frame, automatic);
 
     this.prepareFrame(frame);
-    const { camera } = frame;
     const previousVersion = this.current.version;
-    const viewChanged =
-      !this.current.viewOrigin.equals(
-        renderToViewScaleTmp.setFromMatrixPosition(camera.matrixWorld),
-      ) ||
-      !this.current.viewDirection.equals(
-        renderToViewScaleTmp
-          .setFromMatrixColumn(camera.matrixWorld, 2)
-          .normalize()
-          .negate(),
-      );
+    const viewChanged = !this.current.matchesView(frame.camera);
     this.current.prepareGenerate(frame);
     // The accumulator only carries source mappings and the camera-relative
     // origin here. Projection, compaction and ordering happen on the GPU
@@ -523,18 +513,17 @@ export class GaussianSplatRenderer extends THREE.Mesh {
 
   prepareFrame(frame) {
     this.updateFrame(frame);
-    const views = getPoseViews(frame.layerCamera);
-    frame.camera = this.getGenerationCamera(frame.layerCamera, views);
+    frame.camera = this.getGenerationCamera(frame.layerCamera);
     frame.previous = this.current;
-    return views;
   }
 
   /**
    * Viewpoint for generation, spherical harmonics, the render origin and
    * sorting: the camera, or for WebXR eyes their mean pose, the shared head.
    */
-  getGenerationCamera(camera, views) {
+  getGenerationCamera(camera) {
     if (!isXRCamera(camera, this.renderer)) return camera;
+    const views = getPoseViews(camera);
     const head = this.headCamera;
     // Explicit updates and resource compaction can run between tracked frames.
     if (!views.length) return head;

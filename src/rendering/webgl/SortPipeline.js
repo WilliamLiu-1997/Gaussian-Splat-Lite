@@ -28,6 +28,7 @@ export class WebGLSortPipeline {
   }
 
   dispose() {
+    this.owner.sorting = false;
     this.queuedUpdate = null;
     this.resume?.();
     this.channel.port1.close();
@@ -45,7 +46,6 @@ export class WebGLSortPipeline {
 
   update(frame, automatic) {
     const { owner } = this;
-    if (this.waitingForDraw) this.resume();
     if (owner.sorting && !frame.shrinkResources) {
       owner.updateFrame(frame);
       const shownMeshes = owner.display.updateMeshes(frame);
@@ -54,18 +54,24 @@ export class WebGLSortPipeline {
       // A new mapping or mode can still become the display when the sort returns.
       if (owner.current !== owner.display)
         owner.current.refreshMeshChanges(frame.renderer, shownMeshes);
+      if (automatic) {
+        if (this.waitingForDraw) this.resume(frame, shownMeshes);
+        return Promise.resolve();
+      }
       // A waiting update still needs its own mapping and ordering.
-      if (automatic) return Promise.resolve();
       frame.frameCallbacks = false;
     }
 
-    // A queued frame cannot reuse Three's world matrices for this draw.
-    if (this.updatePromise) frame.insideDraw = false;
     if (this.queuedUpdate?.shrinkResources) frame.shrinkResources = true;
     // A coalesced waiting update still promises a completed ordering.
     frame.automatic = automatic && this.queuedUpdate?.automatic !== false;
     this.queuedUpdate = frame;
-    if (this.updatePromise) return this.updatePromise;
+    if (this.updatePromise) {
+      // A queued frame cannot reuse Three's world matrices for this draw.
+      frame.insideDraw = false;
+      if (this.waitingForDraw) this.resume();
+      return this.updatePromise;
+    }
 
     // Publish the promise before synchronous frame callbacks can queue another update.
     let complete;
@@ -171,51 +177,76 @@ export class WebGLSortPipeline {
       if (current.numSplats) {
         this.sorter ??= new RadixSort(owner.renderer, this.maxCapacity);
         this.sorter.reserve(owner.maxSplats);
-        let texture = this.sorter.sort(
-          current.sortDepth,
-          current.numSplats,
-          stochastic,
-          fastSort,
-        );
-        while (!texture) {
-          await this.nextBatch(automatic);
-          if (owner.disposed) return;
-          texture = this.sorter.advance();
-        }
-        owner.uniforms.ordering.value = texture;
       } else if (shrink) {
         this.sorter?.dispose();
         this.sorter = null;
         owner.uniforms.ordering.value = emptyOrdering;
       }
 
-      owner.activeSplats = current.numSplats;
+      const submit = async (first, batchFrame, shownMeshes) => {
+        // Three already selected the material for this draw.
+        const deferred =
+          batchFrame?.insideDraw && owner.stochasticActive !== stochastic;
+        if (deferred) await Promise.resolve();
+        if (owner.disposed) return;
+        if (current.numSplats) {
+          const texture = first
+            ? this.sorter.sort(
+                current.sortDepth,
+                current.numSplats,
+                stochastic,
+                fastSort,
+              )
+            : this.sorter.advance();
+          if (!texture) return this.nextBatch(automatic, submit);
+          owner.uniforms.ordering.value = texture;
+        }
 
-      owner.sortedCenter.copy(current.viewOrigin);
-      owner.sortedDir.copy(current.viewDirection);
-      this.sortedRadial = sortRadial;
-      this.sortedFastSort = fastSort;
-      this.sortedStochastic = stochastic;
+        owner.activeSplats = current.numSplats;
+        owner.sortedCenter.copy(current.viewOrigin);
+        owner.sortedDir.copy(current.viewDirection);
+        this.sortedRadial = sortRadial;
+        this.sortedFastSort = fastSort;
+        this.sortedStochastic = stochastic;
 
-      if (owner.display !== current) {
-        this.showSpare();
-        owner.syncDrawState();
-      }
-      owner.setDirty();
+        if (owner.display !== current) {
+          this.showSpare();
+          owner.syncDrawState();
+        }
+        owner.sorting = false;
+
+        if (!shownMeshes || deferred) return true;
+        // Notify a manual caller before its draw clears dirty. Only newer
+        // inputs need a follow-up after the draw consumes this order.
+        if (!batchFrame.insideDraw) owner.setDirty();
+        return (
+          owner.sortDirty ||
+          owner.sortRadial !== sortRadial ||
+          !current.matchesSort(
+            owner.getGenerationCamera(batchFrame.layerCamera),
+            shownMeshes,
+          )
+        );
+      };
+      const redraw = await submit(true, frame);
+      if (redraw && !owner.disposed) owner.setDirty();
     } catch (error) {
       if (owner.disposed) return;
+      owner.sorting = false;
       owner.sortDirty = current === owner.display;
       owner.current = owner.display;
       throw error;
-    } finally {
-      owner.sorting = false;
     }
   }
 
-  async nextBatch(automatic) {
+  async nextBatch(automatic, submit) {
     const { owner } = this;
     const next = new Promise((resolve) => {
-      this.resume = resolve;
+      this.resume = (frame, shownMeshes) => {
+        this.waitingForDraw = false;
+        this.resume = null;
+        resolve(submit(false, frame, shownMeshes));
+      };
     });
     this.waitingForDraw =
       automatic && !this.queuedUpdate && owner.activeSplats > 0;
@@ -228,8 +259,6 @@ export class WebGLSortPipeline {
       // WebGL preserves submission order across tasks without a GPU fence.
       this.channel.port2.postMessage(null);
     }
-    await next;
-    this.waitingForDraw = false;
-    this.resume = null;
+    return next;
   }
 }

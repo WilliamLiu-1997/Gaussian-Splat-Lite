@@ -23,6 +23,9 @@ import {
   renderAccumulatorRange,
 } from "./webgl/AccumulatorGenerator.js";
 import { withWebGLTarget } from "./webgl/textureUtils.js";
+
+const viewVector = new THREE.Vector3();
+
 export class SplatAccumulator {
   constructor(modifierPrograms) {
     // The renderer's shader modifier programs.
@@ -235,6 +238,22 @@ export class SplatAccumulator {
     uniforms.sortRadial.value = this.sortRadial;
     renderAccumulatorRange(renderer, this.target, entry, generator);
   }
+  matchesView(camera, radial = false) {
+    const { matrixWorld } = camera;
+    return (
+      this.viewOrigin.equals(viewVector.setFromMatrixPosition(matrixWorld)) &&
+      (radial ||
+        this.viewDirection.equals(
+          viewVector.setFromMatrixColumn(matrixWorld, 2).normalize().negate(),
+        ))
+    );
+  }
+  matchesSort(camera, shownMeshes) {
+    return (
+      this.matchesView(camera, this.sortRadial) &&
+      matchesMapping(this.mapping, shownMeshes, true)
+    );
+  }
   refreshMeshChanges(renderer, shownMeshes) {
     let changed = false;
     let canFade;
@@ -441,7 +460,7 @@ function collectShownMeshes(node, nodes) {
 function isMappedMesh(node) {
   return node.splats && node.opacity > 0 && node.numSplats > 0;
 }
-function matchesMapping(mapping, shownMeshes) {
+function matchesMapping(mapping, shownMeshes, checkVersion = false) {
   let index = 0;
   for (const node of shownMeshes) {
     if (!isMappedMesh(node)) continue;
@@ -449,6 +468,7 @@ function matchesMapping(mapping, shownMeshes) {
     if (
       entry?.node !== node ||
       entry.count !== node.numSplats ||
+      (checkVersion && entry.version !== node.version) ||
       !canReuseMeshOrder(entry)
     )
       return false;
