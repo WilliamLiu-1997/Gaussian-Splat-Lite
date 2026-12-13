@@ -51,7 +51,7 @@ async function compileGenerateMaterials(renderer, program) {
   const fallback = isWebGPURenderer(renderer);
   const gl = renderer.getContext();
   for (const seeds of [false, true]) {
-    const target = createWebGLAccumulatorTarget(1, 1, seeds);
+    const target = createWebGLAccumulatorTarget(1, 1, 1, seeds);
     try {
       const generator = fallback
         ? getFallbackModifierGenerator(seeds, program)

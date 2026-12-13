@@ -4,6 +4,7 @@ import {
   emptyUintTexture,
 } from "../../data/textureLayout.js";
 import { isWebGPURenderer } from "../rendererUtils.js";
+import { getSplatTextureSize } from "../splatLayout.js";
 import {
   ORDERING_TEXTURE_WIDTH,
   SPLATS_PER_ORDERING_ROW,
@@ -17,14 +18,22 @@ import pack from "./shaders/sortPack.glsl";
 import reduce from "./shaders/sortReduce.glsl";
 import { withWebGLTarget } from "./textureUtils.js";
 
+const targetOptions = {
+  depthBuffer: false,
+  magFilter: THREE.NearestFilter,
+  minFilter: THREE.NearestFilter,
+  format: THREE.RGBAIntegerFormat,
+  type: THREE.UnsignedIntType,
+};
+
 function target(options) {
-  return new THREE.WebGLRenderTarget(1, 1, {
-    depthBuffer: false,
-    magFilter: THREE.NearestFilter,
-    minFilter: THREE.NearestFilter,
-    format: THREE.RGBAIntegerFormat,
-    type: THREE.UnsignedIntType,
-    ...options,
+  return new THREE.WebGLRenderTarget(1, 1, { ...targetOptions, ...options });
+}
+
+function pairTarget() {
+  return new THREE.WebGLArrayRenderTarget(1, 1, 1, {
+    ...targetOptions,
+    format: THREE.RGIntegerFormat,
   });
 }
 
@@ -53,8 +62,8 @@ export class RadixSort {
     this.capacity = 0;
     this.fallback = isWebGPURenderer(renderer);
 
-    this.a = target({ format: THREE.RGIntegerFormat });
-    this.b = target({ format: THREE.RGIntegerFormat });
+    this.a = pairTarget();
+    this.b = pairTarget();
     this.histogram = target({ count: 2 });
     this.ordering = target();
     this.leaves = target();
@@ -65,6 +74,7 @@ export class RadixSort {
 
     const pairs = this.a.texture;
     this.keys = pass(renderer, keys, {
+      rowBase: 0,
       depths: emptySeedTexture,
       width: 0,
       count: 0,
@@ -80,6 +90,7 @@ export class RadixSort {
     this.pack = pass(renderer, pack, { pairs, count: 0 });
 
     const inputs = {
+      rowBase: 0,
       pairs,
       ranges: this.ranges.texture,
       count: 0,
@@ -115,17 +126,16 @@ export class RadixSort {
     this.levelBindings = this.gather.bindings.slice(-depth);
   }
 
-  reserve(count) {
+  reserve(count, limits) {
     const capacity =
       Math.ceil(count / SPLATS_PER_ORDERING_ROW) * SPLATS_PER_ORDERING_ROW;
     if (capacity === this.capacity) return;
 
-    const width = THREE.MathUtils.ceilPowerOfTwo(Math.sqrt(capacity));
-    // Each band contains 16 interleaved rows of 4x8 tiles.
-    const height = bandHeight(width, capacity, 128);
-
-    this.a.setSize(width, height);
-    this.b.setSize(width, height);
+    const { width, height, depth } = getSplatTextureSize(capacity, limits);
+    // Keep all 64 strips of a band together within a layer.
+    const rows = Math.ceil(height / 128) * 128;
+    this.a.setSize(width, rows, depth);
+    this.b.setSize(width, rows, depth);
 
     // Each 8x8 tile holds 64 consecutive 32-key masks.
     resizeRows(this.histogram, capacity / 32, 8);
@@ -156,17 +166,20 @@ export class RadixSort {
     this.capacity = capacity;
   }
 
-  activeRows(target, count, band = 1) {
+  setViewport(target, height) {
+    if (target.viewport.w === height) return;
     // Keep active bands at GL row zero. The fallback measures Y from the top.
-    const height = bandHeight(target.width, count, band);
     const y = this.fallback ? target.height - height : 0;
     target.viewport.set(0, y, target.width, height);
   }
 
+  activeRows(target, count, band = 1) {
+    this.setViewport(target, bandHeight(target.width, count, band));
+  }
+
   setViewports(count) {
     this.numSplats = count;
-    this.activeRows(this.a, count, 128);
-    this.b.viewport.copy(this.a.viewport);
+    this.pairRows = bandHeight(this.a.width, count, 128);
     this.activeRows(this.histogram, count / 32, 8);
     let groups = Math.ceil(count / 128);
     this.activeRows(this.leaves, groups * 4);
@@ -182,6 +195,15 @@ export class RadixSort {
     }
   }
 
+  drawPairs(pass, target, ...values) {
+    const { height } = target;
+    for (let layer = 0; layer * height < this.pairRows; layer++) {
+      const rowBase = layer * height;
+      this.setViewport(target, Math.min(height, this.pairRows - rowBase));
+      pass.draw(target, [rowBase, ...values], layer);
+    }
+  }
+
   sort(depths, count, stochastic, fastSort) {
     if (this.numSplats !== count) this.setViewports(count);
     this.shift = stochastic ? 16 : fastSort ? 8 : 0;
@@ -193,7 +215,14 @@ export class RadixSort {
     return withWebGLTarget(renderer, () => {
       // Snapshot the keys once. The accumulator can keep animating during the sort.
       if (depths) {
-        this.keys.draw(renderer, a, depths, a.width, count, Number(stochastic));
+        this.drawPairs(
+          this.keys,
+          a,
+          depths,
+          a.width,
+          count,
+          Number(stochastic),
+        );
         // On growth, allocate the remaining sort targets in the next batch.
         if (this.yieldAfterKeys) {
           this.yieldAfterKeys = false;
@@ -212,28 +241,28 @@ export class RadixSort {
         this.capacity / SPLATS_PER_ORDERING_ROW,
       );
       this.activeRows(this.ordering, count / 4);
-      this.pack.draw(renderer, this.ordering, a.texture, count);
+      this.pack.draw(this.ordering, [a.texture, count]);
       return this.ordering.texture;
     });
   }
 
   sortDigit(pairs, target, shift, count) {
-    const { renderer, histogram, leaves, levels, digits, ranges } = this;
-    this.count.draw(renderer, histogram, pairs, shift, count);
+    const { histogram, leaves, levels, digits, ranges } = this;
+    this.count.draw(histogram, [pairs, shift, count]);
     let groups = Math.ceil(count / 32);
-    this.reduce.draw(renderer, leaves, histogram.texture, 0, groups);
+    this.reduce.draw(leaves, [histogram.texture, 0, groups]);
     let children = leaves;
     for (let i = 0; i < this.levelCount; i++) {
       const parent = levels[i];
       groups = Math.ceil(groups / 4);
       const stride = children === leaves ? 4 : 16;
-      this.reduce.draw(renderer, parent, children.texture, stride, groups);
+      this.reduce.draw(parent, [children.texture, stride, groups]);
       children = parent;
     }
-    this.reduce.draw(renderer, digits, children.texture, 1, 16);
+    this.reduce.draw(digits, [children.texture, 1, 16]);
 
-    this.gather.draw(renderer, ranges, pairs, digits.texture, count, 1);
-    this.gather.draw(renderer, target, pairs, ranges.texture, count, 0);
+    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1]);
+    this.drawPairs(this.gather, target, pairs, ranges.texture, count, 0);
   }
 
   dispose() {

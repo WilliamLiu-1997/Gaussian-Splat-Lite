@@ -4,7 +4,6 @@ import {
   emptySeedTexture,
   emptySplatTexture,
   emptySplatTexture2,
-  emptyUintTexture,
 } from "../data/textureLayout.js";
 import { SplatEdit, SplatEditTexture } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
@@ -13,6 +12,7 @@ import { getViews } from "../utils/cameraViews.js";
 import { threeRevision } from "../utils/three.js";
 import { decomposeSplatTransform } from "../utils/transforms.js";
 import { isWebGPURenderer, usesNativeWebGPU } from "./rendererUtils.js";
+import { getSplatTextureSize } from "./splatLayout.js";
 import {
   WebGLFallbackAccumulatorGenerator,
   getFallbackModifierGenerator,
@@ -84,7 +84,7 @@ export class SplatAccumulator {
   }
   get maxSplats() {
     const target = this.target;
-    return target ? target.width * target.height : 0;
+    return target ? target.width * target.height * target.depth : 0;
   }
   get sortDepth() {
     return this.target?.textures[2] ?? null;
@@ -102,10 +102,10 @@ export class SplatAccumulator {
   bindTextures(uniforms) {
     const textures = this.target?.textures;
     if (this.target) {
-      const { width } = this.target;
-      uniforms.splatLayout.value.set(width - 1, Math.log2(width));
+      const { width, height, depth } = this.target;
+      uniforms.splatLayout.value.set(width, height, depth, Math.log2(width));
     }
-    uniforms.splats.value = textures?.[0] ?? emptyUintTexture;
+    uniforms.splats.value = textures?.[0] ?? emptySplatTexture;
     uniforms.splats2.value = textures?.[1] ?? emptySplatTexture2;
     uniforms.stochasticSeeds.value = textures?.[3] ?? emptySeedTexture;
   }
@@ -114,6 +114,7 @@ export class SplatAccumulator {
     stochasticSeeds,
     sortRadial,
     capacity,
+    limits,
     reused,
   ) {
     if (usesNativeWebGPU(renderer)) {
@@ -130,13 +131,13 @@ export class SplatAccumulator {
       this.disposeStorage();
     if (!this.numSplats) return;
 
-    const width = THREE.MathUtils.ceilPowerOfTwo(Math.sqrt(capacity));
-    const height = Math.ceil(capacity / width);
-    if (this.target) this.target.setSize(width, height);
+    const { width, height, depth } = getSplatTextureSize(capacity, limits);
+    if (this.target) this.target.setSize(width, height, depth);
     else
       this.target = createWebGLAccumulatorTarget(
         width,
         height,
+        depth,
         stochasticSeeds,
       );
 

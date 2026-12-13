@@ -62,7 +62,7 @@ export declare function makeSplatUniforms(): {
   splatCount: {
     value: number;
   };
-  splatLayout: { value: THREE.Vector2 };
+  splatLayout: { value: THREE.Vector4 };
   ordering: {
     type: string;
     value: THREE.Texture;

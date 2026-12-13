@@ -9,9 +9,8 @@ import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
 const webGLMaterials = [];
 let webGLUniforms = null;
 const fullScreenQuad = new FullScreenQuad(null);
-export function createWebGLAccumulatorTarget(width, height, needsSeeds) {
-  const target = new THREE.WebGLRenderTarget(width, height, {
-    count: needsSeeds ? 4 : 3,
+export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
+  const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
     depthBuffer: false,
     stencilBuffer: false,
     generateMipmaps: false,
@@ -22,13 +21,16 @@ export function createWebGLAccumulatorTarget(width, height, needsSeeds) {
   });
   target.scissorTest = true;
   // Two textures hold the 24-byte 3D record. Sorting uses a separate float32 depth.
-  const [, second, depths, seeds] = target.textures;
+  const second = target.texture.clone();
   second.format = THREE.RGIntegerFormat;
+  const depths = target.texture.clone();
   depths.format = THREE.RedIntegerFormat;
   depths.name = "SplatAccumulator.sortDepth";
-  if (seeds) {
-    seeds.format = THREE.RedIntegerFormat;
+  target.textures.push(second, depths);
+  if (needsSeeds) {
+    const seeds = depths.clone();
     seeds.name = "SplatAccumulator.stochasticSeeds";
+    target.textures.push(seeds);
   }
   return target;
 }
@@ -65,23 +67,34 @@ export function renderAccumulatorRange(
   generator,
 ) {
   const { uniforms, quad } = generator;
-  const { width } = target;
-  uniforms.targetBase.value = base;
+  const { width, height } = target;
+  const layerSize = width * height;
+  const end = base + count;
   uniforms.targetWidth.value = width;
   uniforms.targetCount.value = count;
 
-  const y = Math.floor(base / width);
-  const rows = Math.ceil((base + count) / width) - y;
-  if (rows === 1) target.scissor.set(base % width, y, count, 1);
-  else target.scissor.set(0, y, width, rows);
-  renderer.setRenderTarget(target);
-  if (quad) return renderer.render(quad, quad.camera);
-
   const previous = fullScreenQuad.material;
-  fullScreenQuad.material = generator;
+  if (!quad) fullScreenQuad.material = generator;
   try {
-    fullScreenQuad.render(renderer);
+    for (
+      let layer = Math.floor(base / layerSize);
+      layer * layerSize < end;
+      layer++
+    ) {
+      const localBase = base - layer * layerSize;
+      uniforms.targetBase.value = localBase;
+      const start = Math.max(0, localBase);
+      const stop = Math.min(layerSize, localBase + count);
+      const y = Math.floor(start / width);
+      const rows = Math.ceil(stop / width) - y;
+      if (rows === 1) target.scissor.set(start % width, y, stop - start, 1);
+      else target.scissor.set(0, y, width, rows);
+
+      renderer.setRenderTarget(target, layer);
+      if (quad) renderer.render(quad, quad.camera);
+      else fullScreenQuad.render(renderer);
+    }
   } finally {
-    fullScreenQuad.material = previous;
+    if (!quad) fullScreenQuad.material = previous;
   }
 }

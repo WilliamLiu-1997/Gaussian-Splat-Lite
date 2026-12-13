@@ -24,39 +24,42 @@ export function getTextureSize(numSplats, maxLayers = 256) {
   const depth = Math.ceil(Math.max(1, numSplats) / (width * height));
   return { width, height, depth, maxSplats: width * height * depth };
 }
-// TSL uses the bound texture's channel count when generating shader code.
-function emptyTexture(format, channels) {
+export const emptyUintTexture = /* @__PURE__ */ (() => {
   const texture = new THREE.DataTexture(
-    new Uint32Array(channels),
+    new Uint32Array(4),
     1,
     1,
-    format,
+    THREE.RGBAIntegerFormat,
     THREE.UnsignedIntType,
   );
   texture.needsUpdate = true;
   return texture;
-}
-export const emptyUintTexture = /* @__PURE__ */ emptyTexture(
-  THREE.RGBAIntegerFormat,
-  4,
-);
-export const emptySplatTexture2 = /* @__PURE__ */ emptyTexture(
-  THREE.RGIntegerFormat,
-  2,
-);
-export const emptySeedTexture = /* @__PURE__ */ emptyTexture(
-  THREE.RedIntegerFormat,
-  1,
-);
-export const emptySplatTexture = /* @__PURE__ */ (() => {
+})();
+function emptyArrayTexture(format, channels, width = 1, height = 1) {
   const texture = new THREE.DataArrayTexture(
-    new Uint32Array(SPLAT_TEX_WIDTH * SPLAT_TEX_MIN_HEIGHT * 4),
-    SPLAT_TEX_WIDTH,
-    SPLAT_TEX_MIN_HEIGHT,
+    new Uint32Array(width * height * channels),
+    width,
+    height,
     1,
   );
-  texture.format = THREE.RGBAIntegerFormat;
+  texture.format = format;
   texture.type = THREE.UnsignedIntType;
   texture.needsUpdate = true;
   return texture;
-})();
+}
+
+export const emptySplatTexture = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RGBAIntegerFormat,
+  4,
+  SPLAT_TEX_WIDTH,
+  SPLAT_TEX_MIN_HEIGHT,
+);
+// TSL uses the bound texture's channel count when generating shader code.
+export const emptySplatTexture2 = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RGIntegerFormat,
+  2,
+);
+export const emptySeedTexture = /* @__PURE__ */ emptyArrayTexture(
+  THREE.RedIntegerFormat,
+  1,
+);

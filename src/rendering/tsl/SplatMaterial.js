@@ -5,7 +5,14 @@ import { registerStochasticSplatMaterial } from "../StochasticSplatMaterial.js";
 import { ORDERING_TEXTURE_WIDTH } from "../uniforms.js";
 import { createProjectionProgram, wideEdgeFade } from "./ProjectionProgram.js";
 import { readAccumulator } from "./readAccumulator.js";
-import { N, load2D, textureBinding, uniformBinding } from "./shaderUtils.js";
+import {
+  N,
+  cacheTexCoord,
+  load2D,
+  loadArray,
+  textureBinding,
+  uniformBinding,
+} from "./shaderUtils.js";
 import { stochasticCoverage } from "./stochasticCoverage.js";
 import { splatViewUniforms } from "./viewUniforms.js";
 /**
@@ -268,11 +275,8 @@ export function createSplatNodeMaterial({
       );
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
-      const layout = uniformBinding(uniforms, "splatLayout", "uvec2");
-      const texCoord = N.ivec2(
-        splatIndex.bitAnd(layout.x),
-        splatIndex.shiftRight(layout.y),
-      ).toVar();
+      const layout = uniformBinding(uniforms, "splatLayout", "uvec4");
+      const texCoord = cacheTexCoord(splatIndex, layout).toVar();
       const source = readAccumulator(accumulator, texCoord);
       const projected = project(source);
       N.If(projected.valid, () => {
@@ -315,7 +319,7 @@ export function createSplatNodeMaterial({
           splatUv: N.positionGeometry.xy.mul(radius),
           // Fetch stable coverage seeds only after all projection cutoffs.
           stochasticSeed: accumulator.seeds
-            ? load2D(accumulator.seeds, texCoord).r
+            ? loadArray(accumulator.seeds, texCoord).r
             : undefined,
           supportRadiusSquared: radiusSquared,
           kernelPower: projected.kernelPower,

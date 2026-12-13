@@ -30,8 +30,10 @@ uvec2 tileLayout(uint width, uint count) {
     return uvec2(width >> 4u, (count + 2047u) >> 11u);
 }
 
-uint tileIndex(uvec2 size) {
+uint tileIndex(uint width, uint count, uint rowBase) {
+    uvec2 size = tileLayout(width, count);
     uvec2 p = uvec2(gl_FragCoord.xy);
+    p.y += rowBase;
     uint columns = size.x;
     uint stripe = (p.x >> 2u) / columns + ((p.y >> 3u) & 15u) * 4u;
     uint tile = (p.y >> 7u) * columns + ((p.x >> 2u) & (columns - 1u));
@@ -39,12 +41,15 @@ uint tileIndex(uvec2 size) {
     return (stripe * size.y + tile) * 32u + (p.y & 7u) * 4u + (p.x & 3u);
 }
 
-ivec2 tileAddress(uint i, uvec2 size) {
+ivec3 tileAddress(uint i, usampler2DArray pairs, uint count) {
+    uvec3 dims = uvec3(textureSize(pairs, 0));
+    uvec2 size = tileLayout(dims.x, count);
     uint columns = size.x;
     uint tile = i >> 5u;
     uint stripe = tile / size.y;
     tile -= stripe * size.y;
     uint x = (stripe & 3u) * columns + (tile & (columns - 1u));
-    uint y = (tile / columns) * 16u + (stripe >> 2u);
-    return ivec2(x * 4u + (i & 3u), y * 8u + ((i >> 2u) & 7u));
+    uint y = (tile / columns) * 128u + (stripe >> 2u) * 8u + ((i >> 2u) & 7u);
+    uint layer = dims.z > 1u ? y / dims.y : 0u;
+    return ivec3(x * 4u + (i & 3u), y - layer * dims.y, layer);
 }

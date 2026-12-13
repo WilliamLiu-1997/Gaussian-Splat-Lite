@@ -1,9 +1,11 @@
 #pragma main
-uvec4 sortPass(usampler2D depths, uint width, uint count, uint front, uint flip) {
-    uint index = tileIndex(tileLayout(width, count));
+uvec4 sortPass(uint rowBase, usampler2DArray depths, uint width, uint count, uint front, uint flip) {
+    uint index = tileIndex(width, count, rowBase);
     if (index >= count) return uvec4(0xffffffffu);
-    uvec2 dims = uvec2(textureSize(depths, 0));
-    ivec2 p = ivec2(index & (dims.x - 1u), index / dims.x);
+    uvec3 dims = uvec3(textureSize(depths, 0));
+    uint row = index / dims.x;
+    uint layer = dims.z > 1u ? row / dims.y : 0u;
+    ivec3 p = ivec3(index & (dims.x - 1u), row - layer * dims.y, layer);
     if (flip != 0u) p.y = int(dims.y) - 1 - p.y;
     uint bits = texelFetch(depths, p, 0).r;
 

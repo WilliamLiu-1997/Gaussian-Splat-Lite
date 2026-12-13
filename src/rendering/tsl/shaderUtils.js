@@ -47,6 +47,29 @@ export function load2D(binding, coord) {
 export function loadArray(binding, coord) {
   return binding.load(coord.xy).depth(coord.z);
 }
+export const cacheTexCoord = N.Fn(([index, size]) => {
+  const value = N.uint(index);
+  const row = value.shiftRight(size.w).toVar();
+  const layer = N.uint(0).toVar();
+  N.If(size.z.greaterThan(N.uint(1)), () => {
+    layer.assign(row.div(size.y));
+  });
+  // Integer addressing stays exact above 2^24 entries; mono-layer caches need
+  // no division. The fourth size component holds log2(width).
+  return N.ivec3(
+    value.bitAnd(size.x.sub(N.uint(1))),
+    row.sub(layer.mul(size.y)),
+    layer,
+  );
+}).setLayout({
+  name: "gslCacheTexCoord",
+  type: "ivec3",
+  inputs: [
+    { name: "index", type: "uint" },
+    { name: "size", type: "uvec4" },
+  ],
+});
+
 export const splatTexCoord = N.Fn(([index]) => {
   const value = N.uint(index);
   return N.ivec3(

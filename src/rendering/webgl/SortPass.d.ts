@@ -10,9 +10,9 @@ export declare class SortPass {
     masks?: boolean,
   );
   draw(
-    renderer: GaussianSplatCompatibleRenderer,
     target: RenderTarget,
-    ...values: (Texture | number)[]
+    values: (Texture | number)[],
+    layer?: number,
   ): void;
   dispose(): void;
 }

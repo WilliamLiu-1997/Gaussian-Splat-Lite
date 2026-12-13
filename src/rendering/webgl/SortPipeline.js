@@ -12,11 +12,12 @@ export class WebGLSortPipeline {
     this.owner = owner;
     const gl = owner.renderer.getContext();
     const side = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    // The accumulator, radix pairs and order must each fit a single 2D texture.
-    this.maxCapacity = Math.min(
-      THREE.MathUtils.floorPowerOfTwo(side) ** 2,
-      side * SPLATS_PER_ORDERING_ROW,
-    );
+    // Only the packed ordering still needs one 2D texture.
+    this.maxCapacity = side * SPLATS_PER_ORDERING_ROW;
+    this.limits = {
+      maxTextureDimension2D: THREE.MathUtils.floorPowerOfTwo(side),
+      maxTextureArrayLayers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS),
+    };
     this.spare = new SplatAccumulator(owner.modifierPrograms);
     this.sorter = null;
     this.resume = null;
@@ -138,7 +139,14 @@ export class WebGLSortPipeline {
       const reuse = canReuseOrder && !throttled ? owner.display : null;
       if (reuse) next.swapStorage(reuse);
       try {
-        next.generateAll(frame, stochastic, sortRadial, capacity, reuse);
+        next.generateAll(
+          frame,
+          stochastic,
+          sortRadial,
+          capacity,
+          this.limits,
+          reuse,
+        );
       } catch (error) {
         if (reuse) next.swapStorage(reuse);
         throw error;
@@ -176,7 +184,7 @@ export class WebGLSortPipeline {
       owner.lastSortTime = performance.now();
       if (current.numSplats) {
         this.sorter ??= new RadixSort(owner.renderer, this.maxCapacity);
-        this.sorter.reserve(owner.maxSplats);
+        this.sorter.reserve(owner.maxSplats, this.limits);
       } else if (shrink) {
         this.sorter?.dispose();
         this.sorter = null;

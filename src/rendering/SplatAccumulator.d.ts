@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { SplatMesh } from "../scene/SplatMesh.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
+import type { TextureLimits } from "./splatLayout.js";
 import type { Uniforms } from "./uniforms.js";
 export type SplatFrame = {
   renderer: GaussianSplatCompatibleRenderer;
@@ -35,7 +36,7 @@ export declare class SplatAccumulator {
   viewDirection: THREE.Vector3;
   readonly maxSplats: number;
   numSplats: number;
-  target: THREE.WebGLRenderTarget | null;
+  target: THREE.WebGLArrayRenderTarget | null;
   readonly sortDepth: THREE.Texture | null;
   private sortRadial;
   mapping: SplatMapping[];
@@ -59,6 +60,7 @@ export declare class SplatAccumulator {
     stochasticSeeds: boolean,
     sortRadial: boolean,
     capacity: number,
+    limits: TextureLimits,
     reused: SplatAccumulator | null,
   ): void;
   prepareUniforms(

@@ -8,6 +8,7 @@ import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
 /** Run the same integer fragment kernel through either Three.js WebGL backend. */
 export class SortPass {
   constructor(renderer, source, inputs, masks = false) {
+    this.renderer = renderer;
     const fallback = isWebGPURenderer(renderer);
     const bindings = [];
     const args = [];
@@ -21,7 +22,11 @@ export class SortPass {
         bindings.push(binding);
         args.push(value.isTexture ? binding.convert("texture") : binding);
       } else {
-        const type = value.isTexture ? "usampler2D" : "uint";
+        const type = value.isDataArrayTexture
+          ? "usampler2DArray"
+          : value.isTexture
+            ? "usampler2D"
+            : "uint";
         declarations.push(`uniform ${type} ${name};`);
         uniforms[name] = { value };
         bindings.push(uniforms[name]);
@@ -47,6 +52,7 @@ export class SortPass {
           precision highp float;
           precision highp int;
           precision highp usampler2D;
+          precision highp usampler2DArray;
           ${declarations.join("\n")}
           layout(location = 0) out uvec4 result;
           ${masks ? "layout(location = 1) out uvec4 sortMasks;" : ""}
@@ -63,10 +69,10 @@ export class SortPass {
     material.toneMapped = false;
   }
 
-  draw(renderer, target, ...values) {
+  draw(target, values, layer = 0) {
     for (let i = 0; i < values.length; i++) this.bindings[i].value = values[i];
-    renderer.setRenderTarget(target);
-    this.quad.render(renderer);
+    this.renderer.setRenderTarget(target, layer);
+    this.quad.render(this.renderer);
   }
 
   dispose() {

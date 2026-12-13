@@ -6,8 +6,9 @@ import type { WebGLFallbackAccumulatorGenerator } from "../webgl-fallback/Accumu
 export declare function createWebGLAccumulatorTarget(
   width: number,
   height: number,
+  depth: number,
   needsSeeds: boolean,
-): THREE.WebGLRenderTarget;
+): THREE.WebGLArrayRenderTarget;
 /** The generate material for one output format, from a modifier program if given. */
 export declare function getWebGLGenerateMaterial(
   needsSeeds: boolean,
@@ -16,7 +17,7 @@ export declare function getWebGLGenerateMaterial(
 /** Boundary rows may be shared. The fragment shader discards neighboring entries. */
 export declare function renderAccumulatorRange(
   renderer: GaussianSplatCompatibleRenderer,
-  target: THREE.WebGLRenderTarget,
+  target: THREE.WebGLArrayRenderTarget,
   entry: SplatMapping,
   generator: THREE.RawShaderMaterial | WebGLFallbackAccumulatorGenerator,
 ): void;

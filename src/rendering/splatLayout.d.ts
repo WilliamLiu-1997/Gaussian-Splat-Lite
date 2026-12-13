@@ -4,7 +4,7 @@ export declare function getSplatCapacity(
   limit: number,
   shrink: boolean,
 ): number;
-type TextureLimits = {
+export type TextureLimits = {
   maxTextureDimension2D: number;
   maxTextureArrayLayers: number;
 };

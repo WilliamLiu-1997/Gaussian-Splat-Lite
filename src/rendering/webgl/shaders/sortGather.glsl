@@ -26,9 +26,9 @@ uint descend(usampler2D level, uint group, uint digit, inout uint rank) {
 }
 
 #pragma main
-uvec4 sortPass(usampler2D pairs, usampler2D ranges, uint count, uint buildRanges, usampler2D masks, usampler2D leaves, usampler2D digits, LEVEL_TEXTURES) {
-    uvec2 size = tileLayout(uint(textureSize(pairs, 0).x), count);
-    uint rank = buildRanges != 0u ? pixelIndex() * 128u : tileIndex(size);
+uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint count, uint buildRanges, usampler2D masks, usampler2D leaves, usampler2D digits, LEVEL_TEXTURES) {
+    uint rank = buildRanges != 0u ? pixelIndex() * 128u
+        : tileIndex(uint(textureSize(pairs, 0).x), count, rowBase);
     if (rank >= count) return uvec4(0xffffffffu);
 
     // Each sample names a digit, a 2048-key subtree and its output interval.
@@ -51,7 +51,7 @@ uvec4 sortPass(usampler2D pairs, usampler2D ranges, uint count, uint buildRanges
         rank -= span.z;
         // A uniform subtree preserves all of its input ranks.
         if (span.w - span.z == 2048u)
-            return texelFetch(pairs, tileAddress(group * 2048u + rank, size), 0);
+            return texelFetch(pairs, tileAddress(group * 2048u + rank, pairs, count), 0);
     } else {
         // A run between the two samples still needs an exact tree descent.
         uint outputRank = rank;
@@ -71,9 +71,9 @@ uvec4 sortPass(usampler2D pairs, usampler2D ranges, uint count, uint buildRanges
     group = descend(level0, group, digit, rank);
     uvec4 ends = texelFetch(leaves, levelAddress(group, digit >> 2u, 4u), 0);
     group = group * 4u + child((ends >> ((digit & 3u) * 8u)) & 255u, rank);
-    ivec2 base = tileAddress(group * 32u, size);
+    ivec3 base = tileAddress(group * 32u, pairs, count);
     uvec4 planes = texelFetch(masks, maskAddress(group), 0);
     uvec4 matchBits = planes ^ (uvec4(notEqual(uvec4(digit) & uvec4(1, 2, 4, 8), uvec4(0))) - 1u);
     uint lane = selectLane(matchBits.x & matchBits.y & matchBits.z & matchBits.w, rank);
-    return texelFetch(pairs, base + ivec2(lane & 3u, lane >> 2u), 0);
+    return texelFetch(pairs, base + ivec3(lane & 3u, lane >> 2u, 0), 0);
 }
