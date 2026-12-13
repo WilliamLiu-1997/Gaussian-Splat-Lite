@@ -162,7 +162,6 @@ export class RadixSort {
     }
 
     this.numSplats = 0;
-    this.yieldAfterKeys = capacity > this.capacity;
     this.capacity = capacity;
   }
 
@@ -207,32 +206,26 @@ export class RadixSort {
   sort(depths, count, stochastic, fastSort) {
     if (this.numSplats !== count) this.setViewports(count);
     this.shift = stochastic ? 16 : fastSort ? 8 : 0;
-    return this.advance(depths, stochastic);
+    this.batchSize = stochastic ? 2 : fastSort ? 3 : 4;
+
+    const { renderer, a } = this;
+    withWebGLTarget(renderer, () => {
+      this.drawPairs(this.keys, a, depths, a.width, count, Number(stochastic));
+    });
+    return null;
   }
 
-  advance(depths, stochastic) {
+  advance() {
     const { renderer, a, b, numSplats: count } = this;
     return withWebGLTarget(renderer, () => {
-      // Snapshot the keys once. The accumulator can keep animating during the sort.
-      if (depths) {
-        this.drawPairs(
-          this.keys,
-          a,
-          depths,
-          a.width,
-          count,
-          Number(stochastic),
-        );
-        // On growth, allocate the remaining sort targets in the next batch.
-        if (this.yieldAfterKeys) {
-          this.yieldAfterKeys = false;
-          return null;
-        }
+      const end = Math.min(this.shift + this.batchSize * 4, 32);
+      for (; this.shift < end; this.shift += 4) {
+        if (this.shift & 4) this.sortDigit(b.texture, a, this.shift, count);
+        else this.sortDigit(a.texture, b, this.shift, count);
       }
 
-      this.sortDigit(a.texture, b, this.shift, count);
-      this.sortDigit(b.texture, a, this.shift + 4, count);
-      this.shift += 8;
+      // Full sorts the low 16 bits together, then splits the high bits like stochastic.
+      if (this.shift === 16) this.batchSize = 2;
       if (this.shift < 32) return null;
 
       // Keep the previous order drawable until the last batch, even on resize.

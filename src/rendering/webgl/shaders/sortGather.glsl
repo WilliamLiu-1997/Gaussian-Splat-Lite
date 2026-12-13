@@ -33,20 +33,22 @@ uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint coun
 
     // Each sample names a digit, a 2048-key subtree and its output interval.
     uvec4 span = uvec4(0u);
-    if (buildRanges == 0u) {
+    bool cached = buildRanges == 0u;
+    if (cached) {
         uint slot = rank / 128u;
         span = texelFetch(ranges, address(slot), 0);
         if (rank >= span.w) {
             uvec4 next = texelFetch(ranges, address(slot + 1u), 0);
-            // A single intervening subtree owns the entire gap.
-            if (rank < next.z && next.x == span.x && next.y == span.y + 2u)
-                span = uvec4(span.x, span.y + 1u, span.w, next.z);
-            else span = next;
+            // The low four bits hold the digit. Two groups apart leaves one gap owner.
+            if (rank < next.z && next.y == span.y + 32u) {
+                span = uvec4(0u, span.y + 16u, span.w, next.z);
+                cached = false;
+            } else span = next;
         }
     }
 
-    uint digit = span.x;
-    uint group = span.y;
+    uint digit = span.y & 15u;
+    uint group = span.y >> 4u;
     if (rank >= span.z && rank < span.w) {
         rank -= span.z;
         // A uniform subtree preserves all of its input ranks.
@@ -54,6 +56,7 @@ uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint coun
             return texelFetch(pairs, tileAddress(group * 2048u + rank, pairs, count), 0);
     } else {
         // A run between the two samples still needs an exact tree descent.
+        cached = false;
         uint outputRank = rank;
         uvec4 totals = texelFetch(digits, ivec2(4, 0), 0);
         digit = child(totals, rank);
@@ -62,12 +65,19 @@ uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint coun
         DESCEND_LEVELS
         if (buildRanges != 0u) {
             uint start = outputRank - rank;
-            uint groupCount = texelFetch(level1, levelAddress(group, digit, 16u), 0).w;
-            return uvec4(digit, group, start, start + groupCount);
+            uvec4 ends = texelFetch(level1, levelAddress(group, digit, 16u), 0);
+            // The first three prefixes are at most 512, 1024 and 1536.
+            uint prefix = ends.x | (ends.y << 10u) | (ends.z << 21u);
+            return uvec4(prefix, (group << 4u) | digit, start, start + ends.w);
         }
     }
 
-    group = descend(level1, group, digit, rank);
+    if (cached) {
+        uvec4 ends = uvec4(span.x & 1023u, (span.x >> 10u) & 2047u, span.x >> 21u, 0u);
+        group = group * 4u + child(ends, rank);
+    } else {
+        group = descend(level1, group, digit, rank);
+    }
     group = descend(level0, group, digit, rank);
     uvec4 ends = texelFetch(leaves, levelAddress(group, digit >> 2u, 4u), 0);
     group = group * 4u + child((ends >> ((digit & 3u) * 8u)) & 255u, rank);

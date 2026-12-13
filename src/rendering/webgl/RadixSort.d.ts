@@ -14,13 +14,14 @@ export declare class RadixSort {
   private numSplats;
   private pairRows;
   private shift;
+  private batchSize;
   sort(
     depths: Texture,
     count: number,
     stochastic: boolean,
     fastSort: boolean,
-  ): Texture | null;
-  advance(depths?: Texture, stochastic?: boolean): Texture | null;
+  ): null;
+  advance(): Texture | null;
   private sortDigit;
   dispose(): void;
 }
