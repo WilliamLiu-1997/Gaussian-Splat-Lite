@@ -24,6 +24,11 @@ ivec2 levelAddress(uint group, uint digit, uint stride) {
     return address((group & ~15u) * stride + digit * 16u + (group & 15u));
 }
 
+// Texture widths and tile column counts are powers of two.
+uint log2PowerOfTwo(uint value) {
+    return (floatBitsToUint(float(value)) >> 23u) - 127u;
+}
+
 // A 4x8 tile holds one 32-key mask. Interleave 64 strips, four across
 // and 16 down, so neighboring digits can reuse input cache lines.
 uvec2 tileLayout(uint width, uint count) {
@@ -35,7 +40,7 @@ uint tileIndex(uint width, uint count, uint rowBase) {
     uvec2 p = uvec2(gl_FragCoord.xy);
     p.y += rowBase;
     uint columns = size.x;
-    uint stripe = (p.x >> 2u) / columns + ((p.y >> 3u) & 15u) * 4u;
+    uint stripe = (p.x >> (log2PowerOfTwo(columns) + 2u)) + ((p.y >> 3u) & 15u) * 4u;
     uint tile = (p.y >> 7u) * columns + ((p.x >> 2u) & (columns - 1u));
     if (tile >= size.y) return 0xffffffffu;
     return (stripe * size.y + tile) * 32u + (p.y & 7u) * 4u + (p.x & 3u);
@@ -49,7 +54,7 @@ ivec3 tileAddress(uint i, usampler2DArray pairs, uint count) {
     uint stripe = tile / size.y;
     tile -= stripe * size.y;
     uint x = (stripe & 3u) * columns + (tile & (columns - 1u));
-    uint y = (tile / columns) * 128u + (stripe >> 2u) * 8u + ((i >> 2u) & 7u);
+    uint y = (tile >> log2PowerOfTwo(columns)) * 128u + (stripe >> 2u) * 8u + ((i >> 2u) & 7u);
     uint layer = dims.z > 1u ? y / dims.y : 0u;
     return ivec3(x * 4u + (i & 3u), y - layer * dims.y, layer);
 }
