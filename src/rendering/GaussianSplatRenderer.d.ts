@@ -107,9 +107,8 @@ export interface GaussianSplatRendererOptions {
    */
   focalAdjustment?: number;
   /**
-   * Sort by distance from the camera for steadier results during rotation.
-   * Set to false to sort by Z-depth. Applies to both rendering modes.
-   * @default true
+   * Sort by camera distance instead of Z-depth in both rendering modes.
+   * @default false
    */
   sortRadial?: boolean;
   /**

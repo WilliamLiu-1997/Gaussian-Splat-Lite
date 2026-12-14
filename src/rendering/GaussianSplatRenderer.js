@@ -125,7 +125,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.apertureRadius = options.apertureRadius ?? 0;
     this.clipXY = options.clipXY ?? 1.25;
     this.focalAdjustment = options.focalAdjustment ?? 2.0;
-    this.sortRadial = options.sortRadial ?? true;
+    this.sortRadial = options.sortRadial ?? false;
     this._fastSort = options.fastSort ?? true;
     this.minSortIntervalMs = options.minSortIntervalMs ?? 0;
     const { timer, ownsTimer } = resolveTimer(options.timer);
