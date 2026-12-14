@@ -41,7 +41,6 @@ void main() {
     ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
     uint splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
     if (splatIndex == 0xffffffffu) return;
-    float minPeakAlpha = minAlpha;
     #include <splatProjection>
 
     #if GSL_STOCHASTIC

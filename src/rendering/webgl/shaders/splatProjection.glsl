@@ -4,7 +4,7 @@
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
     vec2 alphaShapeAmount = decodeAccumulatorAlphaShape(splat1);
     float alpha = alphaShapeAmount.x;
-    if (alpha <= 0.0 || alpha < minPeakAlpha) return;
+    if (alpha <= 0.0 || alpha < minAlpha) return;
     vec3 center = decodeAccumulatorCenter(splat1);
     // Compute the view space center of the splat
     vec3 viewCenter = renderToViewScale * quatVec(renderToViewQuat, center) + renderToViewPos;
@@ -100,7 +100,7 @@
     // Compensate opacity for the larger projected area.
     float blurAdjust = sqrt(max(0.0, detOrig / det));
     alpha *= blurAdjust;
-    if (!(alpha > 0.0) || alpha < minPeakAlpha) {
+    if (!(alpha > 0.0) || alpha < minAlpha) {
         return;
     }
 

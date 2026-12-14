@@ -6,5 +6,6 @@ import type { Uniforms } from "../uniforms.js";
 export declare function createPickMaterial(
   renderer: GaussianSplatCompatibleRenderer,
   uniforms: Uniforms,
+  single: boolean,
   program?: SplatModifierProgram,
 ): THREE.Material;

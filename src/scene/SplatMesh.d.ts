@@ -32,6 +32,7 @@ export type SplatMeshOptions = {
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
   editable?: boolean;
   raycastable?: boolean;
+  /** Minimum opacity per Splat for CPU raycasting only. Defaults to 0.1. */
   minRaycastOpacity?: number;
   onFrame?: (context: {
     mesh: SplatMesh;
@@ -72,6 +73,7 @@ export declare class SplatMesh extends THREE.Object3D {
   edits: (SplatEdit | SplatEditBlind)[] | null;
   editable: boolean;
   raycastable: boolean;
+  /** Minimum opacity per Splat for CPU raycasting only. Defaults to 0.1. */
   minRaycastOpacity: number;
   /** @internal Encoded edits for the renderer. */
   editTexture: SplatEditTexture | null;

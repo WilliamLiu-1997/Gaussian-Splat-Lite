@@ -50,7 +50,7 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 | `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices), or `undefined` if unavailable. Both flags default to `true`. Pass `false` to skip `sh` or `blind`                  |
 | `extra`                                      | Application-defined JSON from the current SOG file, or `undefined` when absent                                                                              |
 | `sceneExtra`                                 | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent                                                                     |
-| `forEachCenter(callback)`                    | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index                                                           |
+| `forEachCenter(callback)`                    | Visit each Splat's center as `(index, x, y, z)`                                                                                                             |
 | `forEachSplat(callback, options?)`           | Visit each Splat as one object with `index` and `storageIndex`. All five attributes are included by default. Pass `{ step: 10 }` to visit every tenth Splat |
 | `dispose()`                                  | Cancel loading and release the data                                                                                                                         |
 
@@ -97,7 +97,7 @@ for (const id of streaming.sourceIds) {
 
 Use the `index` from `forEachSplat()` or `forEachCenter()` with `getSplat(index)` to read the same Splat. [Raycasting](SplatMesh.md#raycasting) returns this index as `hit.splat.index`. For [GPU picking](GaussianSplatRenderer.md#gpu-picking), pass `includeSplat: true` to get it.
 
-The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`, so you can use it to fill a lookup table for that model. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
+The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
 
 | Data                                                                    | Index                                                 |
 | ----------------------------------------------------------------------- | ----------------------------------------------------- |

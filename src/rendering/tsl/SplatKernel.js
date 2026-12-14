@@ -17,12 +17,7 @@ export function fragmentParameters(uniforms) {
   });
 }
 
-export function splatCoverage(
-  vSplat,
-  vSplatUv,
-  fragmentParams,
-  threshold = fragmentParams.z,
-) {
+export function splatCoverage(vSplat, vSplatUv, fragmentParams) {
   const z2 = vSplatUv.dot(vSplatUv);
   z2.greaterThan(N.uintBitsToFloat(vSplat.w)).discard();
   const blueKernelPower = N.unpackHalf2x16(vSplat.y);
@@ -43,7 +38,7 @@ export function splatCoverage(
     fade.assign(peakAlpha.mul(fragmentParams.x).sub(fragmentParams.y).max(0));
   });
   const alpha = peakAlpha.add(fade).mul(kernelAlpha).sub(fade).toVar();
-  alpha.lessThan(threshold).discard();
+  alpha.lessThan(fragmentParams.z).discard();
   return { alpha, blue: blueKernelPower.x };
 }
 

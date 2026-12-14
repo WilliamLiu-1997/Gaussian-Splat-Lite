@@ -3,7 +3,7 @@ import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer, usesNativeWebGPU } from "../rendererUtils.js";
 import { N, load2D, uniformBinding } from "../tsl/shaderUtils.js";
 import { IDENT_VERTEX_SHADER } from "../webgl/textureUtils.js";
-import { createPickSource, packBytes } from "./PickSource.js";
+import { createPickSource } from "./PickSource.js";
 import fragmentShader from "./pickAttributes.glsl";
 
 // One RGBA8 texel per word: ID, depth, center, shape, scales, opacity, quaternion, RGB.
@@ -22,43 +22,18 @@ export function readPickedSplat(data, offset, origin, source) {
   };
 }
 
-function attributeNode(
-  [ids, depths],
-  coords,
-  uniforms,
-  native,
-  modifierProgram,
-) {
-  const idTexture = N.uniformTexture(ids).setSampler(false);
-  const depthTexture = N.uniformTexture(depths).setSampler(false);
+function attributeNode(texture, uniforms, native, modifierProgram) {
+  const hits = N.uniformTexture(texture).setSampler(false);
   const word = N.int(N.screenCoordinate.x);
-  // readPixels returns the bottom row first on every backend.
-  const row = N.int(N.screenSize.y.sub(N.screenCoordinate.y));
-  let pixel = N.ivec2(0);
-  if (coords) {
-    const point = native
-      ? N.storage(coords, "uvec2", coords.count).toReadOnly().element(row)
-      : load2D(N.uniformTexture(coords).setSampler(false), N.ivec2(row, 0)).xy;
-    pixel = N.ivec2(point);
-  }
-  const id = load2D(idTexture, pixel);
-  const depth = load2D(depthTexture, pixel);
-  const header = N.select(word.equal(0), id, depth);
-  if (!uniforms) return header;
-
+  const row = N.int(N.screenCoordinate.y);
   const read = createPickSource(uniforms, native, modifierProgram);
   return N.Fn(() => {
     const result = N.vec4(0).toVar();
     N.If(word.lessThan(2), () => {
-      result.assign(header);
+      result.assign(load2D(hits, N.ivec2(word, row)));
     }).Else(() => {
-      const bytes = N.uvec4(id.mul(255).add(0.5));
-      const index = bytes.x
-        .bitOr(bytes.y.shiftLeft(8))
-        .bitOr(bytes.z.shiftLeft(16))
-        .bitOr(bytes.w.shiftLeft(24))
-        .sub(N.uint(1))
-        .toVar();
+      const id = load2D(hits, N.ivec2(0, row));
+      const index = N.packUnorm4x8(id).sub(N.uint(1)).toVar();
       if (native) {
         index.subAssign(uniformBinding(uniforms, "pickBase", "uint"));
         index
@@ -80,19 +55,13 @@ function attributeNode(
         );
         value.assign(columns.element(lane.div(4)).element(lane.mod(4)));
       });
-      result.assign(packBytes(N.floatBitsToUint(value)));
+      result.assign(N.unpackUnorm4x8(N.floatBitsToUint(value)));
     });
     return result;
   })();
 }
 
-export function attributeMaterial(
-  renderer,
-  textures,
-  coords,
-  uniforms,
-  program,
-) {
+export function attributeMaterial(renderer, texture, uniforms, program) {
   const options = {
     depthTest: false,
     depthWrite: false,
@@ -102,8 +71,7 @@ export function attributeMaterial(
   if (isWebGPURenderer(renderer)) {
     const material = Object.assign(new NodeMaterial(), options);
     material.fragmentNode = attributeNode(
-      textures,
-      coords,
+      texture,
       uniforms,
       usesNativeWebGPU(renderer),
       program,
@@ -113,13 +81,7 @@ export function attributeMaterial(
   return new THREE.RawShaderMaterial({
     ...options,
     glslVersion: THREE.GLSL3,
-    defines: { GSL_PICK_ATTRIBUTES: !!uniforms, GSL_PICK_POINTS: !!coords },
-    uniforms: {
-      ...uniforms,
-      coords: { value: coords },
-      ids: { value: textures[0] },
-      depths: { value: textures[1] },
-    },
+    uniforms: { ...uniforms, hits: { value: texture } },
     vertexShader: IDENT_VERTEX_SHADER,
     fragmentShader,
   });

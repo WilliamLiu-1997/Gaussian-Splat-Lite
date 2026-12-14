@@ -5,16 +5,11 @@ import type { Uniforms } from "../uniforms.js";
 
 export declare class PickReadback {
   private readonly renderer;
-  readonly maxSize: number;
   readonly target: THREE.WebGLRenderTarget;
-  constructor(renderer: GaussianSplatCompatibleRenderer, maxPoints?: number);
-  begin(): void;
-  resize(
-    width: number,
-    height: number,
-    count: number,
-    shrink?: boolean,
-  ): Uint32Array;
+  constructor(renderer: GaussianSplatCompatibleRenderer, uniforms: Uniforms);
+  private bind;
+  begin(count: number): void;
+  resize(count: number): void;
   private readAttributes;
   read(
     count: number,

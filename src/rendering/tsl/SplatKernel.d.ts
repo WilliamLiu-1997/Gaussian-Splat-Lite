@@ -7,7 +7,6 @@ export declare function splatCoverage(
   packed: Node<"uvec4">,
   uv: Node<"vec2">,
   params: Node<"vec4">,
-  threshold?: Node<"float">,
 ): { alpha: Node<"float">; blue: Node<"float"> };
 export declare function splatCorner(
   projected: SplatProjection,

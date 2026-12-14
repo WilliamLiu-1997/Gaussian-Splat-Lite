@@ -48,7 +48,7 @@ For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [Sog
 | `onFrame`           | `({ mesh, time, deltaTime }) => void` | `undefined`                | Called before each update of the model; use it for animation                                                                              |
 | `editable`          | `boolean`                             | `true`                     | Allow [SDF edits](SplatEdit.md) to affect this model                                                                                      |
 | `raycastable`       | `boolean`                             | `true`                     | Include this model in Three.js raycasting and GPU picking                                                                                 |
-| `minRaycastOpacity` | `number`                              | `0.1`                      | Minimum opacity for raycasting and [GPU picking](GaussianSplatRenderer.md#gpu-picking)                                                    |
+| `minRaycastOpacity` | `number`                              | `0.1`                      | Minimum opacity per Splat for [Three.js raycasting](#raycasting)                                                                          |
 
 Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them throws.
 
@@ -120,7 +120,7 @@ mesh.dispose();
 
 ## Raycasting
 
-Use the Three.js raycaster for all hits on the original Splats. For the nearest hit after edits and [shader modifiers](SplatModifiers.md), use [GPU picking](GaussianSplatRenderer.md#gpu-picking).
+Use the Three.js raycaster for all hits on the original Splats. Use [GPU picking](GaussianSplatRenderer.md#gpu-picking) to estimate the surface after edits and [shader modifiers](SplatModifiers.md).
 
 ```js
 const raycaster = new THREE.Raycaster();

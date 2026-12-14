@@ -100,11 +100,7 @@ export const wideEdgeFade = N.Fn(
   ],
 });
 /** Shared projection for vertex and compute paths. Call inside a TSL Fn. */
-export function createProjectionProgram(
-  uniforms,
-  view,
-  { threshold, intersects } = {},
-) {
+export function createProjectionProgram(uniforms, view, { intersects } = {}) {
   const {
     projectionMatrix,
     renderToViewQuat,
@@ -117,7 +113,6 @@ export function createProjectionProgram(
   const maxStdDev = uniformBinding(uniforms, "maxStdDev", "float");
   const minPixelRadius = uniformBinding(uniforms, "minPixelRadius", "float");
   const minAlpha = uniformBinding(uniforms, "minAlpha", "float");
-  const minPeakAlpha = threshold ?? minAlpha;
   const preBlurAmount = uniformBinding(uniforms, "preBlurAmount", "float");
   const blurAmount = uniformBinding(uniforms, "blurAmount", "float");
   const depthOfField = uniformBinding(uniforms, "depthOfField", "vec2");
@@ -158,7 +153,7 @@ export function createProjectionProgram(
     const alphaShape = source.alphaShape;
     const alpha = alphaShape.x.toVar();
     const sourceVisible = alpha
-      .greaterThanEqual(minPeakAlpha)
+      .greaterThanEqual(minAlpha)
       .and(alpha.greaterThan(0));
     N.If(sourceVisible, () => {
       const {
@@ -251,7 +246,7 @@ export function createProjectionProgram(
             });
           });
           const alphaVisible = alpha
-            .greaterThanEqual(minPeakAlpha)
+            .greaterThanEqual(minAlpha)
             .and(alpha.greaterThan(0));
           N.If(alphaVisible, () => {
             N.If(kernelPower.equal(0), () => {

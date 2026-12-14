@@ -53,7 +53,6 @@ export declare function createProjectionProgram(
   uniforms: Uniforms,
   view: ProjectionView,
   options?: {
-    threshold?: Node<"float">;
     intersects?: (
       clipCenter: Node<"vec4">,
       scales: Node<"vec3">,

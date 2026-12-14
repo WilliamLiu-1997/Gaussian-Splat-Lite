@@ -5,8 +5,6 @@ import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { ProjectionInput } from "../tsl/ProjectionProgram.js";
 import type { Uniforms } from "../uniforms.js";
 
-export declare function packBytes(word: Node<"uint">): Node<"vec4">;
-
 export declare function createPickSource(
   uniforms: Uniforms,
   native: boolean,
@@ -22,7 +20,9 @@ export declare function preparePickMaterial(
   display: SplatAccumulator,
   entry: SplatMapping,
   uniforms: Uniforms,
-  key: string,
-  material: THREE.Material,
-  create: (program: SplatModifierProgram) => THREE.Material,
+  pass: {
+    key: string;
+    material: THREE.Material;
+    create: (program: SplatModifierProgram) => THREE.Material;
+  },
 ): THREE.Material;

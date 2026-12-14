@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-A modifier is a short piece of shader code that runs for each Splat before it is drawn. It can move, resize, rotate, or recolor each Splat, which makes effects such as waves, reveals, and dissolves possible without changing the model's data.
+A shader modifier can move, resize, rotate, or recolor each Splat before it is drawn without changing the model's data.
 
 Give a [SplatMesh](SplatMesh.md) an ordered list with `mesh.setShaderModifiers(modifiers)`. For a streaming input, pass `shaderModifiers` to `addSource()` or call `setShaderModifiers()` on its [StreamSource](StreamSource.md). Pass `[]` to clear the list.
 

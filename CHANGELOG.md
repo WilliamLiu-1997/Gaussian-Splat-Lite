@@ -31,11 +31,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - [Animate Splats](docs/SplatModifiers.md) on individual models or streaming inputs. You can [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for a smoother start.
 - [Build models from your own data](docs/ProceduralSplats.md) with `ProceduralSplats`.
 - Use [depth of field](docs/GaussianSplatRenderer.md#depth-of-field) to keep a subject in focus and blur the foreground and background. The same settings apply to captures.
-- [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and shader modifiers. Use `pick()` with a ray from a pointer or WebXR controller. Try `pickPoints()` for several points at once, as in [Paint](https://gaussian-splat-lite.vercel.app/examples/#paint).
+- [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and shader modifiers. Use `pick()` for a world-space ray or `pickPoints()` for multiple points in one view.
 - [Move, edit, and inspect streaming inputs](docs/StreamSource.md) without reloading. Adjust detail behind the camera per input with `lodBehindPenalty`.
 - [Sample Splats](docs/Splats.md#sampling-splats) at regular intervals and choose which attributes to read. Use `getTextureByteLength()` to estimate texture memory use.
 - [Compare the image before and after denoising](docs/NeuralDenoiseNode.md) with `getSourceTextureNode()`.
-- Search the [examples gallery](https://gaussian-splat-lite.vercel.app/examples/) for streaming and 3D Tiles demos, or try Paint, Reveal, Bubble Portals, and Water Simulation.
+- The [examples gallery](https://gaussian-splat-lite.vercel.app/examples/) now supports search.
 
 ### Changed
 

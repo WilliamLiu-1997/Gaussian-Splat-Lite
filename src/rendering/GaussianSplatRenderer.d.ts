@@ -259,7 +259,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private updateViewUniforms;
   private picker?;
   private getPicker;
-  /** Nearest matching hit on the current display, or null. */
+  /** Estimated surface hit on the current display, or null. */
   pick(
     options: SplatPickOptions & { includeSplat: true },
   ): Promise<Required<SplatPickHit> | null>;

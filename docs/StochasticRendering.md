@@ -31,7 +31,7 @@ import { RenderPipeline } from "three/webgpu";
 splatRenderer.stochastic = true;
 
 const denoise = new NeuralDenoiseNode(scene, camera);
-// Chain Bloom or other effects from denoise here.
+// Chain additional effects from denoise here.
 const pipeline = new RenderPipeline(renderer, denoise);
 
 renderer.setAnimationLoop(() => {
@@ -54,7 +54,7 @@ splatRenderer.stochastic = true;
 const denoise = new NeuralDenoisePass(scene, camera);
 const composer = new EffectComposer(renderer);
 composer.addPass(denoise);
-// Insert Bloom or other effects here.
+// Add other passes here.
 composer.addPass(new OutputPass());
 
 renderer.setAnimationLoop(() => {

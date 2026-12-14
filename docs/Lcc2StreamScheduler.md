@@ -43,7 +43,7 @@ After [raycasting](SplatMesh.md#raycasting), `hit.splat.index` identifies the Sp
 
 Use a scene-level [SplatEditBlind](SplatEditBlind.md) edit to select SOG v3 Blind fields throughout the streamed scene. Set `blindData: false` if you do not need them, to reduce memory use.
 
-For SOG chunks, `hit.object.splats.extra` holds the application-defined `extras` of that chunk's `meta.json`, for example to look up what a Blind ID means; see [Splats](Splats.md). `splats.sceneExtra` is not used for LCC2.
+For SOG chunks, [`hit.object.splats.extra`](Splats.md) holds the application-defined `extras` from the chunk's `meta.json`. LCC2 does not use `splats.sceneExtra`.
 
 ## Detail and loading
 

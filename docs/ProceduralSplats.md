@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Build a model from your own numbers instead of a file: particles, point clouds, generated shapes, or effects. `ProceduralSplats` is a [Splats](Splats.md) object, so you give it to a `SplatMesh` and transforms, [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md), and [picking](SplatMesh.md#raycasting) work as for a loaded file.
+Build a model from your own arrays or generate its attributes in a worker. Pass `ProceduralSplats` to a `SplatMesh` like any other [Splats](Splats.md) object. Transforms, [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md), and [picking](SplatMesh.md#raycasting) work as they do for loaded models.
 
 ```js
 import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";

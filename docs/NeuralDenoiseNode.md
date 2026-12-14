@@ -69,7 +69,7 @@ renderer.setAnimationLoop(() => {
 
 The node renders the scene and follows the renderer's size automatically.
 
-Chain effects from the node or from `denoise.getTextureNode()`. For Bloom, create the pipeline like this instead:
+Chain postprocessing effects from the node or from `denoise.getTextureNode()`. Pass the result to `RenderPipeline`.
 
 ```js
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
@@ -95,7 +95,7 @@ splatRenderer.stochastic = true;
 const denoise = new NeuralDenoisePass(scene, camera);
 const composer = new EffectComposer(renderer);
 composer.addPass(denoise);
-// Insert Bloom or other effects here.
+// Add other passes here.
 composer.addPass(new OutputPass());
 
 renderer.setAnimationLoop(() => {

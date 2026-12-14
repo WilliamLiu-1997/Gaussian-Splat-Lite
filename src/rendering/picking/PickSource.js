@@ -7,13 +7,6 @@ import {
   uniformBinding,
 } from "../tsl/shaderUtils.js";
 
-export const packBytes = (word) =>
-  N.vec4(
-    N.uvec4(word)
-      .shiftRight(N.uvec4(0, 8, 16, 24))
-      .bitAnd(255),
-  ).div(255);
-
 // Both shader stages read the same source. Only attribute gathering needs the final color.
 export function createPickSource(uniforms, native, modifierProgram) {
   if (native) {
@@ -41,15 +34,9 @@ export function createPickSource(uniforms, native, modifierProgram) {
     emit(readAccumulator(textures, cacheTexCoord(index, layout).toVar()));
 }
 
-export function preparePickMaterial(
-  display,
-  entry,
-  uniforms,
-  key,
-  material,
-  create,
-) {
+export function preparePickMaterial(display, entry, uniforms, pass) {
   const { node, base, count, matrixWorld } = entry;
+  const { key, material, create } = pass;
   display.prepareUniforms(node, uniforms, matrixWorld);
   uniforms.pickBase.value = base;
   uniforms.targetCount.value = Math.min(count, node.splats.getNumSplats());

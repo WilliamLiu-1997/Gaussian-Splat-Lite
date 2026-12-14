@@ -2,11 +2,12 @@ precision highp float;
 precision highp int;
 
 uniform vec2 edgeFade;
+uniform float minAlpha;
 flat in uvec4 vSplat;
 in vec2 vSplatUv;
 
-vec2 splatCoverage(float threshold) {
-    float z2 = dot(vSplatUv, vSplatUv);
+vec2 splatCoverage(vec2 uv) {
+    float z2 = dot(uv, uv);
     if (z2 > uintBitsToFloat(vSplat.w)) {
         discard;
     }
@@ -27,6 +28,6 @@ vec2 splatCoverage(float threshold) {
         fade = max(alpha * edgeFade.x - edgeFade.y, 0.0);
     }
     alpha = (alpha + fade) * kernelAlpha - fade;
-    if (alpha < threshold) discard;
+    if (alpha < minAlpha) discard;
     return vec2(blueKernelPower.x, alpha);
 }

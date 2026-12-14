@@ -1,7 +1,6 @@
 #include <splatCoverage>
 
 #define varying in
-uniform float minAlpha;
 out vec4 fragColor;
 #if GSL_STOCHASTIC
 uniform highp usampler2D stochasticNoise;
@@ -12,7 +11,7 @@ flat in uint vStochasticOffset;
 #include <logdepthbuf_pars_fragment>
 
 void main() {
-    vec2 blueAlpha = splatCoverage(minAlpha);
+    vec2 blueAlpha = splatCoverage(vSplatUv);
     float alpha = blueAlpha.y;
 
     #if GSL_STOCHASTIC

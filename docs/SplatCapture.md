@@ -80,14 +80,14 @@ capture.recurseSetEnvMap(reflectiveMesh, envMap);
 | `renderEnvMap(options)`          | Render a cube map and filter it into an environment map ready for `material.envMap` |
 | `recurseSetEnvMap(root, envMap)` | Assign an environment map to every `MeshStandardMaterial` under `root`              |
 
-| Option         | Default        | Description                                                                                                                                                                                                    |
-| -------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scene`        | Required       | Scene to capture                                                                                                                                                                                               |
-| `worldCenter`  | Required       | Capture position in world space                                                                                                                                                                                |
-| `size`         | `256`          | Size of each face in pixels, up to 8192                                                                                                                                                                        |
-| `near` / `far` | `0.1` / `1000` | Clipping distances                                                                                                                                                                                             |
-| `hideObjects`  | `[]`           | Objects to leave out of the capture, such as the mesh that will show the reflection. Their children, Splat models included, are left out too, except SDF edits, which still apply. They stay visible on screen |
-| `filter`       | `false`        | `renderCubeMap()` only. Capture linear color with mipmaps, for filtering the cube map into an environment map yourself                                                                                         |
+| Option         | Default        | Description                                                                                                            |
+| -------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `scene`        | Required       | Scene to capture                                                                                                       |
+| `worldCenter`  | Required       | Capture position in world space                                                                                        |
+| `size`         | `256`          | Size of each face in pixels, up to 8192                                                                                |
+| `near` / `far` | `0.1` / `1000` | Clipping distances                                                                                                     |
+| `hideObjects`  | `[]`           | Exclude these objects and their children from the capture. They remain visible on screen. SDF edits still apply        |
+| `filter`       | `false`        | `renderCubeMap()` only. Capture linear color with mipmaps, for filtering the cube map into an environment map yourself |
 
 Cube faces are read in +X, −X, +Y, −Y, +Z, −Z order, with the same layout on every renderer. Each side face starts with its top (+Y) row.
 

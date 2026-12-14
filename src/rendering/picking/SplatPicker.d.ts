@@ -11,6 +11,8 @@ export interface SplatPickOptions {
   near?: number;
   /** Farthest hit distance along the ray. Defaults to Infinity. */
   far?: number;
+  /** Accumulated opacity at the picked surface, in (0, 1]. Defaults to 0.3. */
+  pickOpacity?: number;
   /** Only matching models participate, including in depth testing. */
   filter?: (mesh: SplatMesh) => boolean;
   /** Include rendered attributes, source index and loaded Blind fields. Defaults to false. */

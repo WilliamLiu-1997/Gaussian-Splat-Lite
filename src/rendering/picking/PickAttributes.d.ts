@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import type { StorageBufferAttribute } from "three/webgpu";
 import type { SplatPickReader } from "../../data/Splats.js";
 import type { GaussianSplatCompatibleRenderer } from "../rendererUtils.js";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
@@ -15,8 +14,7 @@ export declare function readPickedSplat(
 ): NonNullable<SplatPickHit["splat"]>;
 export declare function attributeMaterial(
   renderer: GaussianSplatCompatibleRenderer,
-  textures: THREE.Texture[],
-  coords?: THREE.DataTexture | StorageBufferAttribute,
-  uniforms?: Uniforms,
+  texture: THREE.Texture,
+  uniforms: Uniforms,
   program?: SplatModifierProgram,
 ): THREE.Material;

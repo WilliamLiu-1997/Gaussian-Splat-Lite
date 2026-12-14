@@ -116,9 +116,11 @@ Automatic and background update errors are logged once per message. Waiting upda
 
 ## GPU picking
 
-Use `pick()` to find the nearest Splat along a world-space ray after edits and [shader modifiers](SplatModifiers.md). Call it after rendering or awaiting `update()`.
+Use `pick()` with a world-space ray or `pickPoints()` with multiple points in one view. Both methods account for edits and [shader modifiers](SplatModifiers.md). Call them after rendering or awaiting `update()`.
 
-For a mouse or touch position, pass `pointer` in normalized device coordinates. The top left is `(-1, 1)` and the bottom right is `(1, -1)`.
+GPU picking estimates where accumulated opacity along each ray first reaches `pickOpacity` (default `0.3`). The threshold must be greater than `0` and at most `1`. If the opacity never reaches it, the result for that ray is `null`.
+
+To construct a ray from a camera, pass `pointer` in normalized device coordinates to `setFromCamera()`. The top left is `(-1, 1)` and the bottom right is `(1, -1)`.
 
 ```js
 const raycaster = new THREE.Raycaster();
@@ -128,20 +130,20 @@ const hit = await splatRenderer.pick({ ray: raycaster.ray });
 if (hit) console.log(hit.object, hit.point);
 ```
 
-A hit gives you the model (`hit.object`) and the world position on the ray (`hit.point`). A miss returns `null`. Use `near` and `far` to limit the distance along the ray. They default to `0` and `Infinity`.
+A hit gives you the model (`hit.object`) and the world position on the ray (`hit.point`). With `pick()`, use `near` and `far` to limit the distance along the ray. They default to `0` and `Infinity`.
 
-You can filter models and request more details with either `pick()` or `pickPoints()`.
+Both methods let you filter models and request more details.
 
 - Use `filter: (mesh) => mesh === model` to pick only from one model. Excluded models do not block hits.
 - Set `includeSplat: true` to read the Splat's [index](Splats.md#indices), `blind` fields (if loaded), `color`, `opacity`, and `shapeAmount` from `hit.splat`. Its `center`, `scales`, and `quaternion` are in world space. The center can differ from `hit.point`.
 
-Set `mesh.raycastable = false` to exclude a model or raise `mesh.minRaycastOpacity` (default `0.1`) to ignore more transparent areas. Both settings also apply to [Three.js raycasting](SplatMesh.md#raycasting), which returns all hits on the original Splats.
+Set `mesh.raycastable = false` to exclude a model from GPU picking and [Three.js raycasting](SplatMesh.md#raycasting). Only Three.js raycasting uses `mesh.minRaycastOpacity`.
 
-GPU picking ignores other Three.js geometry and [depth of field](#depth-of-field).
+GPU picking works the same with stochastic rendering on or off. It ignores other Three.js geometry and [depth of field](#depth-of-field).
 
 ### Picking multiple points
 
-Use `pickPoints()` to sample a brush stroke or several points in one view. Pass normalized device coordinates and a single perspective or orthographic camera without a custom viewport.
+Pass `pickPoints()` an array of normalized device coordinates and a single perspective or orthographic camera without a custom viewport.
 
 ```js
 const hits = await splatRenderer.pickPoints({
@@ -188,7 +190,7 @@ Model colors are converted for you. Control the final image with your Three.js r
 
 Set `encodeLinear` to choose the conversion yourself. For example, to blend Splats in sRGB next to a linear scene, render them into their own target with `encodeLinear: false`, then unpremultiply that layer, convert it to linear, and premultiply it again before compositing.
 
-For neural denoising and effects such as Bloom, see [Neural denoising](NeuralDenoiseNode.md). To render offscreen, read pixels back, or build cube and environment maps, use [SplatCapture](SplatCapture.md).
+See [Neural denoising](NeuralDenoiseNode.md) for how to chain postprocessing effects. To render offscreen, read pixels back, or build cube and environment maps, use [SplatCapture](SplatCapture.md).
 
 ## On-demand rendering
 
