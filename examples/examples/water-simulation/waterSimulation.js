@@ -252,12 +252,8 @@ function clearSetup() {
 
 async function setBackend(backend) {
   countSlider.disabled = true;
-  const next = await createRenderer(
-    backend,
-    scene,
-    camera,
-    () => active?.requestFrame(),
-    { alpha: true },
+  const next = await createRenderer(backend, scene, camera, () =>
+    active?.requestFrame(),
   );
   if (disposed) {
     await next.dispose();

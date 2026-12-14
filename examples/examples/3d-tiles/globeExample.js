@@ -117,7 +117,6 @@ export function mountGlobeExample({
       camera,
       () => active?.requestFrame(),
       {
-        alpha: true,
         maxPixelRatio: Number.POSITIVE_INFINITY,
         beforeDraw: () => updateTiles(),
         onResize: syncResolution,

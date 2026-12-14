@@ -61,14 +61,12 @@ let rendererState = null;
 
 async function createRendererState(backend) {
   const state = await createRenderer(backend, scene, camera, requestRender, {
-    alpha: true,
     requiredLimits: backend === "webgpu" ? await getStorageLimits() : undefined,
     onResize() {
       state.denoiser?.setSize();
       syncStreamResolution();
     },
   });
-  state.renderer.setClearColor(0x000000, 0);
   return state;
 }
 

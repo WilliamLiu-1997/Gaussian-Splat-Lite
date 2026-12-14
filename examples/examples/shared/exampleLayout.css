@@ -6,10 +6,6 @@
 @import "../../shared/loadingPanel.css";
 @import "../../shared/toast.css";
 
-* {
-  box-sizing: border-box;
-}
-
 body {
   margin: 0;
 }
@@ -60,9 +56,14 @@ body {
   border: 1px solid var(--viewer-border);
   border-radius: 0.375rem;
   background: var(--viewer-raised);
-  color: inherit;
+  color: var(--viewer-control);
   font: inherit;
   cursor: pointer;
+}
+
+#retry:hover {
+  border-color: var(--viewer-accent);
+  background: var(--viewer-hover);
 }
 
 .statusbar {

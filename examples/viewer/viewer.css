@@ -1,45 +1,9 @@
 @import "../shared/rangeInput.css";
-@import "../theme.css";
-@import "../shared/siteHeader.css";
 @import "../shared/blindPanel.css";
 @import "../shared/cameraMode.css";
 @import "../shared/cameraHelp.css";
 @import "../shared/viewerChrome.css";
-@import "../shared/toolbarControls.css";
-@import "../shared/viewerInspector.css";
-@import "../shared/renderOptions.css";
-@import "../shared/loadingPanel.css";
-@import "../shared/toast.css";
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  background: inherit;
-}
-
-button,
-input,
-output {
-  font: inherit;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-button {
-  color: inherit;
-}
+@import "../shared/viewerLayout.css";
 
 .conversion-preview {
   --site-header-height: 0px;
@@ -48,18 +12,9 @@ button {
 }
 
 #viewport,
-.interface {
-  grid-area: 2 / 1;
-  position: relative;
-}
-
 #viewport canvas {
   position: absolute;
   inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  outline: none;
 }
 
 .blind-panel {
@@ -89,7 +44,6 @@ button {
 
 .blind-panel-content {
   padding-inline-end: 0.4rem;
-  scrollbar-color: rgb(196 201 210 / 36%) transparent;
 }
 
 .json-tree {
@@ -104,41 +58,33 @@ button {
 }
 
 .json-tree summary:hover {
-  background: rgb(255 255 255 / 6%);
+  background: rgb(var(--viewer-contrast) / 6%);
 }
 
 .json-key {
-  color: #aeb6c5;
+  color: var(--viewer-muted);
 }
 
 .json-children {
   margin-left: 0.2rem;
   padding-left: 0.85rem;
-  border-left: 1px solid rgb(255 255 255 / 12%);
+  border-left: 1px solid rgb(var(--viewer-contrast) / 12%);
 }
 
 .interface {
-  display: grid;
-  /* Keep wide toolbar content from stretching the layout past the viewport. */
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
+  grid-area: 2 / 1;
+  position: relative;
+  overflow: clip;
   padding: clamp(0.75rem, 2vw, 1.5rem);
   padding-bottom: clamp(0.3rem, 0.84vw, 0.6rem);
-  pointer-events: none;
 }
 
-.empty-state,
-.loading-panel,
-.options-panel,
-.source-panel-backdrop {
+#viewport {
   pointer-events: auto;
 }
 
 .toolbar {
-  position: relative;
-  display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 1rem;
 }
 
@@ -155,36 +101,10 @@ button {
   display: none;
 }
 
-.source-panel-backdrop {
-  position: absolute;
-  z-index: 14;
-  inset: 0;
-  background: rgb(0 0 0 / 22%);
-  cursor: default;
-  backdrop-filter: blur(12px) saturate(72%);
-  -webkit-backdrop-filter: blur(12px) saturate(72%);
-}
-
+.source-panel-backdrop,
 .interface .loading-backdrop,
 .interface .loading-panel {
   position: absolute;
-}
-
-.button-primary {
-  border-color: var(--viewer-accent);
-  background: var(--viewer-accent);
-  color: #10130c;
-  box-shadow: 0 10px 30px
-    color-mix(in srgb, var(--viewer-accent) 12%, transparent);
-}
-
-.button-primary:hover {
-  border-color: color-mix(in srgb, var(--viewer-accent) 70%, white);
-  background: color-mix(in srgb, var(--viewer-accent) 70%, white);
-}
-
-.toolbar-actions > .button-primary {
-  color: var(--viewer-accent);
 }
 
 .reference-toggle {
@@ -200,16 +120,11 @@ button {
 }
 
 .reference-toggle[aria-pressed="true"] {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 .open-file-icon {
   display: none;
-}
-
-.button-large {
-  min-height: 2.8rem;
-  padding-inline: 1.15rem;
 }
 
 .viewer-tools {
@@ -234,7 +149,7 @@ button {
 .toolbar-select {
   flex-shrink: 0;
   padding-left: 0.8rem;
-  border-left: 1px solid rgb(255 255 255 / 12%);
+  border-left: 1px solid rgb(var(--viewer-contrast) / 12%);
 }
 
 .toolbar-select .option-row {
@@ -249,33 +164,14 @@ button {
   display: none;
 }
 
-.stage {
-  display: grid;
-  min-height: 0;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-}
-
 .empty-state {
   position: absolute;
   inset: 0;
-  z-index: 15;
-  width: min(32rem, calc(100vw - 2rem));
   height: fit-content;
   max-height: calc(100% - 2rem);
   margin: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #4f5662 transparent;
-  padding: clamp(1.75rem, 5vw, 3rem);
   border: 1px solid var(--viewer-border);
-  border-radius: 1.2rem;
   background: var(--viewer-panel);
-  box-shadow:
-    0 30px 90px rgb(0 0 0 / 36%),
-    inset 0 1px rgb(255 255 255 / 7%);
-  text-align: center;
-  backdrop-filter: blur(24px);
 }
 
 .source-panel-close {
@@ -306,24 +202,16 @@ button {
   stroke-width: 1.5;
 }
 
-.empty-state h1 {
-  margin: 0;
-  font-size: clamp(1.65rem, 5vw, 2.2rem);
-  font-weight: 640;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
-}
-
 .empty-description {
   max-width: 25rem;
   margin: 1rem auto 1.5rem;
-  color: #a9b0bc;
+  color: var(--viewer-muted);
   font-size: 0.92rem;
   line-height: 1.65;
 }
 
 .empty-description strong {
-  color: #dce1e8;
+  color: var(--viewer-heading);
   font-weight: 650;
 }
 
@@ -335,27 +223,6 @@ button {
 
 .url-button {
   min-height: 2.55rem;
-}
-
-.source-actions .button,
-.url-button {
-  border-color: color-mix(
-    in srgb,
-    var(--viewer-accent) 12%,
-    var(--viewer-border)
-  );
-  background: rgb(255 255 255 / 4%);
-  color: var(--viewer-accent);
-}
-
-.source-actions .button:hover,
-.url-button:hover {
-  border-color: color-mix(
-    in srgb,
-    var(--viewer-accent) 25%,
-    var(--viewer-border)
-  );
-  background: rgb(255 255 255 / 8%);
 }
 
 .source-divider {
@@ -375,7 +242,7 @@ button {
 .source-divider::after {
   height: 1px;
   flex: 1;
-  background: rgb(255 255 255 / 9%);
+  background: rgb(var(--viewer-contrast) / 9%);
   content: "";
 }
 
@@ -392,12 +259,12 @@ button {
   min-width: 0;
   height: 2.55rem;
   padding: 0 0.78rem;
-  border: 1px solid rgb(255 255 255 / 12%);
+  border: 1px solid var(--viewer-border);
   border-radius: 0.65rem;
   outline: none;
   background: var(--viewer-input);
   box-shadow: inset 0 1px rgb(255 255 255 / 4%);
-  color: #e2e6ec;
+  color: var(--viewer-heading);
   font-size: 0.72rem;
   transition:
     border-color 150ms ease,
@@ -405,17 +272,13 @@ button {
     box-shadow 150ms ease;
 }
 
-.url-input::placeholder {
-  color: var(--viewer-muted);
-}
-
 .url-input:hover {
-  border-color: rgb(255 255 255 / 20%);
+  border-color: rgb(var(--viewer-contrast) / 20%);
   background: var(--viewer-surface);
 }
 
 .url-input:focus {
-  border-color: color-mix(in srgb, var(--viewer-accent) 58%, transparent);
+  border-color: var(--viewer-accent);
   background: var(--viewer-input);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--viewer-accent) 9%, transparent);
 }
@@ -465,7 +328,7 @@ button {
 
 .source-up-axis-choices label,
 .toolbar-select .option-copy label {
-  color: #c4c9d2;
+  color: var(--viewer-control);
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 400;
@@ -484,7 +347,7 @@ button {
   margin: 0;
   padding: 2px;
   appearance: none;
-  border: 1px solid #747d89;
+  border: 1px solid var(--viewer-subtle);
   border-radius: 50%;
   background-clip: content-box;
   cursor: pointer;
@@ -497,15 +360,7 @@ button {
 }
 
 .source-up-axis-choices input:focus-visible {
-  outline: 2px solid #b9d9ff;
   outline-offset: 3px;
-}
-
-.statusbar {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  font-size: 0.7rem;
 }
 
 .drop-overlay {
@@ -516,7 +371,7 @@ button {
   place-items: center;
   border: 1px dashed color-mix(in srgb, var(--viewer-accent) 68%, transparent);
   border-radius: 1.2rem;
-  background: rgb(0 0 0 / 78%);
+  background: color-mix(in srgb, var(--viewer-background) 85%, transparent);
   pointer-events: none;
   backdrop-filter: blur(16px);
 }
@@ -524,13 +379,13 @@ button {
 .drop-overlay-card {
   display: grid;
   place-items: center;
-  color: #a8aeba;
+  color: var(--viewer-muted);
   line-height: 1.6;
   text-align: center;
 }
 
 .drop-overlay-card strong {
-  color: #f4f7ee;
+  color: var(--viewer-heading);
   font-size: 1.35rem;
   letter-spacing: -0.025em;
 }
@@ -548,7 +403,7 @@ button {
   border: 1px solid color-mix(in srgb, var(--viewer-accent) 34%, transparent);
   border-radius: 50%;
   background: color-mix(in srgb, var(--viewer-accent) 9%, transparent);
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   font-size: 1.8rem;
   font-weight: 300;
 }
@@ -556,18 +411,6 @@ button {
 @media (max-width: 900px) {
   .toolbar {
     gap: 0.75rem;
-  }
-
-  .reset-view-label,
-  .options-label {
-    display: none;
-  }
-
-  #reset-view,
-  #render-options-toggle {
-    width: 2.35rem;
-    flex-shrink: 0;
-    padding: 0;
   }
 }
 
@@ -592,10 +435,6 @@ button {
     width: 2.35rem;
     flex-shrink: 0;
     padding: 0;
-  }
-
-  .empty-state {
-    padding: 1.75rem 1.25rem;
   }
 
   .file-glyph {

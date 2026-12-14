@@ -61,7 +61,7 @@ body .options-panel {
   display: grid;
   min-height: 2rem;
   place-items: center;
-  color: #d4d8df;
+  color: var(--viewer-control);
   font-size: 0.72rem;
 }
 
@@ -79,13 +79,17 @@ body .options-panel {
   cursor: pointer;
 }
 
+.model-choices label:hover {
+  background: var(--viewer-hover);
+}
+
 .model-choices label:has(:checked) {
   background: var(--viewer-selected);
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 .model-choices label:has(:focus-visible) {
-  outline: 2px solid #b9d9ff;
+  outline: 2px solid var(--viewer-accent);
   outline-offset: -2px;
 }
 

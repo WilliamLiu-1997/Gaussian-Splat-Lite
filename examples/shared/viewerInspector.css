@@ -28,8 +28,8 @@
 
 .three-inspector.viewer-inspector .profiler-toggle {
   --color-accent: var(--viewer-accent);
-  --text-primary: #f5f7f3;
-  --text-secondary: #9097a4;
+  --text-primary: var(--viewer-heading);
+  --text-secondary: var(--viewer-subtle);
   position: relative;
   /* Expanded and detached panels must cover the toolbar widget. */
   z-index: 0;

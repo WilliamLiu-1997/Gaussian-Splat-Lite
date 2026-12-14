@@ -45,11 +45,22 @@
     background: rgb(12 18 29 / 70%);
   }
 
+  [data-theme="light"] :is(#stick, #jump) {
+    background: var(--viewer-toolbar);
+    color: var(--viewer-heading);
+    border-color: var(--viewer-border);
+  }
+
+  [data-theme="light"] :is(#stick.running, #jump:active) {
+    border-color: var(--viewer-accent);
+    color: var(--viewer-accent-text);
+  }
+
   #stick span {
     width: 40%;
     height: 40%;
     border-radius: 50%;
-    background: rgb(255 255 255 / 65%);
+    background: rgb(var(--viewer-contrast) / 65%);
     pointer-events: none;
   }
 }

@@ -5,8 +5,16 @@ import { WebGPURenderer } from "three/webgpu";
 import { CameraController } from "./cameraController.js";
 import { createFrameGate } from "./frameGate.js";
 import { createViewerDenoise } from "./viewerDenoise.js";
-import { ViewerInspector } from "./viewerInspector.js";
 import { createViewportResize } from "./viewportResize.js";
+
+async function loadViewerInspector() {
+  // Three's Inspector reads localStorage during module initialization.
+  try {
+    return (await import("./viewerInspector.js")).ViewerInspector;
+  } catch (error) {
+    if (error.name !== "SecurityError") throw error;
+  }
+}
 
 /** Three's own adapter request, so large scenes can ask for its storage limits. */
 export async function getStorageLimits() {
@@ -30,7 +38,6 @@ export async function createRenderer(
   camera,
   onDirty,
   {
-    alpha,
     requiredLimits,
     beforeDraw,
     onResize,
@@ -39,11 +46,12 @@ export async function createRenderer(
   } = {},
 ) {
   const options = {
-    alpha,
+    alpha: true,
     powerPreference: "high-performance",
     reversedDepthBuffer: true,
   };
   let renderer;
+  let ViewerInspector;
   let activeBackend = backend;
   if (backend === "webgl") {
     renderer = new THREE.WebGLRenderer(options);
@@ -53,7 +61,10 @@ export async function createRenderer(
       requiredLimits,
       forceWebGL: backend === "webgl-fallback",
     });
-    await renderer.init();
+    [, ViewerInspector] = await Promise.all([
+      renderer.init(),
+      loadViewerInspector(),
+    ]);
     activeBackend = renderer.backend.isWebGPUBackend
       ? "webgpu"
       : "webgl-fallback";
@@ -95,7 +106,7 @@ export async function createRenderer(
   );
 
   function attachInspector(toolbar) {
-    if (!renderer.isWebGPURenderer) return;
+    if (!ViewerInspector) return;
     if (!(renderer.inspector instanceof ViewerInspector)) {
       renderer.inspector = new ViewerInspector();
     }

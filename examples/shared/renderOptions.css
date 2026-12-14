@@ -8,7 +8,7 @@
   border-radius: 1rem;
   background: var(--viewer-panel);
   box-shadow:
-    0 28px 90px rgb(0 0 0 / 42%),
+    var(--viewer-panel-shadow, 0 28px 90px rgb(0 0 0 / 42%)),
     inset 0 1px rgb(255 255 255 / 7%);
   backdrop-filter: blur(24px) saturate(115%);
   animation: options-enter 180ms ease-out;
@@ -16,7 +16,7 @@
 
 .eyebrow {
   margin: 0 0 0.7rem;
-  color: #9da5b3;
+  color: var(--viewer-muted);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.15em;
@@ -29,12 +29,12 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1.15rem 1.15rem 1rem;
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  border-bottom: 1px solid rgb(var(--viewer-contrast) / 8%);
 }
 
 .options-header .eyebrow {
   margin-bottom: 0.35rem;
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   font-size: 0.6rem;
 }
 
@@ -52,23 +52,22 @@
   flex: 0 0 auto;
   place-items: center;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--viewer-border);
   border-radius: 0.55rem;
-  background: rgb(255 255 255 / 4%);
-  color: #aeb4bd;
+  background: var(--viewer-raised);
+  color: var(--viewer-control);
   cursor: pointer;
 }
 
 .icon-button:hover {
-  border-color: rgb(255 255 255 / 22%);
-  background: rgb(255 255 255 / 8%);
-  color: #f5f7f3;
+  border-color: var(--viewer-accent);
+  background: var(--viewer-hover);
+  color: var(--viewer-heading);
 }
 
 .options-content {
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-color: #4f5662 transparent;
 }
 
 .option-group {
@@ -76,7 +75,7 @@
 }
 
 .option-group + .option-group {
-  border-top: 1px solid rgb(255 255 255 / 7%);
+  border-top: 1px solid rgb(var(--viewer-contrast) / 7%);
 }
 
 .option-group-heading {
@@ -85,7 +84,7 @@
 
 .option-group-heading h3 {
   margin: 0;
-  color: #e6e9ed;
+  color: var(--viewer-heading);
   font-size: 0.73rem;
   font-weight: 680;
   letter-spacing: 0.025em;
@@ -105,7 +104,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.82rem 1.15rem;
-  border-top: 1px solid rgb(255 255 255 / 8%);
+  border-top: 1px solid rgb(var(--viewer-contrast) / 8%);
   background: color-mix(in srgb, var(--viewer-background) 32%, transparent);
   color: var(--viewer-muted);
   font-size: 0.62rem;
@@ -115,13 +114,13 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #c9ced5;
+  color: var(--viewer-muted);
   cursor: pointer;
   font-size: 0.65rem;
 }
 
 .text-button:hover {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 .option-row {
@@ -138,7 +137,7 @@
 
 .option-copy label {
   display: block;
-  color: #d4d8df;
+  color: var(--viewer-text);
   font-size: 0.72rem;
   font-weight: 590;
   line-height: 1.25;
@@ -153,7 +152,7 @@
 
 .options-header p:last-child {
   margin: 0.35rem 0 0;
-  color: #858d99;
+  color: var(--viewer-subtle);
   font-size: 0.7rem;
   line-height: 1.45;
 }
@@ -170,22 +169,13 @@
   width: 100%;
   min-width: 0;
   padding: 0.35rem 0.4rem;
-  border: 1px solid rgb(255 255 255 / 13%);
+  border: 1px solid var(--viewer-border);
   border-radius: 0.35rem;
   background: var(--viewer-input);
-  color: #d4d8df;
+  color: var(--viewer-heading);
   font: inherit;
   font-size: 0.65rem;
   cursor: pointer;
-  color-scheme: dark;
-}
-
-.icon-button:focus-visible,
-.text-button:focus-visible,
-.select-input:focus-visible,
-.range-input:focus-visible {
-  outline: 2px solid #b9d9ff;
-  outline-offset: 2px;
 }
 
 .option-row-toggle .option-control {
@@ -195,7 +185,7 @@
 }
 
 .toggle-value {
-  color: #9ba2ad;
+  color: var(--viewer-muted);
   font-size: 0.63rem;
   text-align: right;
 }
@@ -206,9 +196,9 @@
   position: relative;
   width: 2.1rem;
   height: 1.15rem;
-  border: 1px solid rgb(255 255 255 / 13%);
+  border: 1px solid var(--viewer-border);
   border-radius: 999px;
-  background: rgb(255 255 255 / 7%);
+  background: var(--viewer-raised);
   cursor: pointer;
   transition:
     border-color 150ms ease,
@@ -222,7 +212,7 @@
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 50%;
-  background: #858d98;
+  background: var(--viewer-subtle);
   content: "";
   transition:
     background 150ms ease,
@@ -231,7 +221,7 @@
 
 .toggle-input:checked {
   border-color: color-mix(in srgb, var(--viewer-accent) 34%, transparent);
-  background: color-mix(in srgb, var(--viewer-accent) 13%, transparent);
+  background: var(--viewer-selected);
 }
 
 .toggle-input:checked::after {
@@ -242,11 +232,6 @@
 .toggle-input:disabled {
   cursor: wait;
   opacity: 0.55;
-}
-
-.toggle-input:focus-visible {
-  outline: 2px solid #b9d9ff;
-  outline-offset: 2px;
 }
 
 @keyframes options-enter {

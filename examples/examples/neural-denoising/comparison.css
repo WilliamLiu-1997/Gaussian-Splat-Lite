@@ -51,8 +51,8 @@
   top: 50%;
   padding: 0.28rem 0.55rem;
   border-radius: 1rem;
-  background: rgb(18 20 24 / 85%);
-  color: white;
+  background: var(--viewer-toolbar);
+  color: var(--viewer-heading);
   white-space: nowrap;
 }
 

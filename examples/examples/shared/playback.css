@@ -14,7 +14,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--viewer-accent);
-  color: #1c2311;
+  color: var(--viewer-on-accent);
 }
 
 #timeline {
@@ -24,7 +24,7 @@
 }
 
 #clock {
-  color: #c4c9d2;
+  color: var(--viewer-control);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }

@@ -4,10 +4,6 @@
   width: min(22rem, calc(100vw - 2 * var(--example-inset)));
 }
 
-.blind-panel-content {
-  scrollbar-color: #68707d transparent;
-}
-
 .blind-panel dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -17,7 +13,7 @@
 }
 
 .blind-panel dt {
-  color: #aeb6c5;
+  color: var(--viewer-muted);
 }
 
 .blind-panel dd {

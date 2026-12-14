@@ -8,7 +8,7 @@ export function createClippingBox(scene, camera, state) {
   edit.add(box);
 
   const accent = getComputedStyle(document.documentElement)
-    .getPropertyValue("--viewer-accent")
+    .getPropertyValue("--viewer-accent-dark")
     .trim();
 
   // A BOX SDF uses its scale as half-extents.

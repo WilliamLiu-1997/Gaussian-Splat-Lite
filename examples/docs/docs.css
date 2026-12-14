@@ -1,17 +1,11 @@
-@import "../theme.css";
-@import "../shared/siteHeader.css";
 @import "highlight.js/styles/github-dark.css";
-
-* {
-  box-sizing: border-box;
-}
+@import "./theme.css";
 
 :root {
   background: var(--viewer-background);
   font-size: 15px;
   line-height: 1.65;
   scrollbar-width: thin;
-  scrollbar-color: var(--viewer-hover) transparent;
 }
 
 .docs-layout {
@@ -37,7 +31,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 6px;
   padding: 0 10px;
   flex-shrink: 0;
   height: 36px;
@@ -57,7 +50,7 @@
   outline: none;
   border: none;
   background: none;
-  color: #fff;
+  color: var(--viewer-heading);
   font: inherit;
   font-size: 14px;
 }
@@ -79,12 +72,12 @@ main {
 
 article {
   container-type: inline-size;
-  color: #d2d8df;
+  color: var(--viewer-text);
   overflow-wrap: anywhere;
 }
 
 article :is(h1, h2, h3) {
-  color: #f5f7fa;
+  color: var(--viewer-heading);
   line-height: 1.25;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -114,7 +107,7 @@ article h3 {
 }
 
 article a {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   text-underline-offset: 3px;
 }
 
@@ -124,7 +117,7 @@ article :is(h2, h3) a {
 }
 
 article :is(h2, h3) a:where(:hover) {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 .docs-layout nav h2 {
@@ -146,6 +139,10 @@ article :is(h2, h3) a:where(:hover) {
   line-height: 1.45;
   padding: 7px 10px;
   border-radius: 6px;
+}
+
+.docs-layout nav a:focus-visible {
+  outline-offset: -2px;
 }
 
 main {
@@ -177,12 +174,12 @@ main {
 
 #pages a:hover {
   background: var(--viewer-hover);
-  color: #fff;
+  color: var(--viewer-heading);
 }
 
 #pages a[aria-current] {
   background: var(--viewer-selected);
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 #outline .level-3 a {
@@ -191,8 +188,8 @@ main {
 
 #outline a:hover,
 #outline a[aria-current] {
-  color: var(--viewer-accent);
-  border-color: currentColor;
+  color: var(--viewer-accent-text);
+  border-color: var(--viewer-accent);
 }
 
 code {
@@ -217,7 +214,7 @@ table {
 }
 
 .snippet {
-  background: #0d1117;
+  background: var(--docs-code);
   overflow: hidden;
 }
 
@@ -246,7 +243,7 @@ button {
 }
 
 button:hover {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 pre {
@@ -272,7 +269,7 @@ td {
 }
 
 th {
-  color: #fff;
+  color: var(--viewer-heading);
   background: var(--viewer-raised);
   font-weight: 600;
 }

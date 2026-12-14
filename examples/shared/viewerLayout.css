@@ -1,0 +1,120 @@
+@import "./toolbarControls.css";
+@import "./viewerInspector.css";
+@import "./renderOptions.css";
+@import "./loadingPanel.css";
+@import "./toast.css";
+
+button,
+input,
+output {
+  font: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+button {
+  color: inherit;
+}
+
+#viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.interface {
+  display: grid;
+  /* Keep wide toolbar content from stretching the layout past the viewport. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  pointer-events: none;
+}
+
+.empty-state,
+.loading-panel,
+.options-panel,
+.source-panel-backdrop {
+  pointer-events: auto;
+}
+
+.toolbar {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.source-panel-backdrop {
+  z-index: 14;
+  inset: 0;
+  background: var(--viewer-backdrop);
+  cursor: default;
+  backdrop-filter: blur(12px) saturate(72%);
+  -webkit-backdrop-filter: blur(12px) saturate(72%);
+}
+
+.stage {
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.empty-state {
+  z-index: 15;
+  width: min(32rem, calc(100vw - 2rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1.75rem, 5vw, 3rem);
+  border-radius: 1.2rem;
+  box-shadow:
+    var(--viewer-panel-shadow, 0 30px 90px rgb(0 0 0 / 36%)),
+    inset 0 1px rgb(255 255 255 / 7%);
+  text-align: center;
+  backdrop-filter: blur(24px);
+}
+
+.empty-state h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 5vw, 2.2rem);
+  font-weight: 640;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.statusbar {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 900px) {
+  .reset-view-label,
+  .options-label {
+    display: none;
+  }
+
+  #reset-view,
+  #render-options-toggle {
+    width: 2.35rem;
+    flex-shrink: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .empty-state {
+    padding: 1.75rem 1.25rem;
+  }
+}

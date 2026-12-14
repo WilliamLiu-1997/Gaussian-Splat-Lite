@@ -9,7 +9,7 @@
   border: 1px solid var(--viewer-border);
   border-radius: 0.75rem;
   background: color-mix(in srgb, var(--viewer-surface) 75%, transparent);
-  box-shadow: 0 4px 15px rgb(0 0 0 / 20%);
+  box-shadow: var(--viewer-panel-shadow, 0 4px 15px rgb(0 0 0 / 20%));
   font-size: 0.75rem;
   line-height: 1.5;
   pointer-events: auto;
@@ -26,7 +26,7 @@
 }
 
 .blind-panel-header > strong {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   font-size: 0.7rem;
 }
 

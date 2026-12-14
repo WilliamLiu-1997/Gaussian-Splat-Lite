@@ -1,13 +1,7 @@
-@import "../theme.css";
-@import "../shared/siteHeader.css";
-
 :root {
   background: var(--viewer-background);
   font-size: 15px;
   line-height: 1.5;
-}
-* {
-  box-sizing: border-box;
 }
 main {
   grid-area: 2 / 1;
@@ -29,7 +23,7 @@ a {
   text-decoration: none;
 }
 a:where(:hover) {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 h1,
 h2,
@@ -113,7 +107,7 @@ label {
   opacity: 0;
 }
 .switcher input:checked + span {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   border-bottom-color: var(--viewer-accent);
 }
 .workspace {
@@ -153,7 +147,7 @@ label {
   margin-bottom: 4px;
 }
 .drop strong {
-  color: #f5f7f3;
+  color: var(--viewer-heading);
   font-weight: 550;
   font-size: 1.14rem;
 }
@@ -175,7 +169,7 @@ label {
   border-color: var(--viewer-accent);
 }
 .choose {
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   font-weight: 600;
   margin-top: 5px;
 }
@@ -185,32 +179,17 @@ select {
   display: block;
   width: 100%;
   margin-top: 5px;
-  border: 1px solid #474f57;
+  border: 1px solid var(--viewer-border);
   border-radius: 5px;
   background: var(--viewer-input);
-  color: #eff2ef;
+  color: var(--viewer-heading);
   font: inherit;
   font-size: 0.94rem;
   padding: 9px 11px;
 }
-select {
-  appearance: none;
-  padding-right: 32px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23eff2ef' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
 textarea {
   min-height: 42px;
   resize: vertical;
-}
-input::placeholder,
-textarea::placeholder {
-  color: #949ca5;
-}
-:focus-visible {
-  outline: 2px solid var(--viewer-accent);
-  outline-offset: 2px;
 }
 .note {
   display: block;
@@ -227,29 +206,37 @@ textarea::placeholder {
 }
 button {
   cursor: pointer;
-  border: 1px solid #47505a;
+  border: 1px solid var(--viewer-border);
   border-radius: 5px;
   background: var(--viewer-raised);
-  color: inherit;
+  color: var(--viewer-control);
   font: inherit;
   font-weight: 550;
   padding: 8px 14px;
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: default;
 }
 button.primary {
   background: var(--viewer-accent);
   border-color: var(--viewer-accent);
-  color: #1c230f;
+  color: var(--viewer-on-accent);
+}
+button.primary:enabled:hover {
+  background: color-mix(
+    in srgb,
+    var(--viewer-accent) 85%,
+    var(--viewer-heading)
+  );
 }
 .log-head button {
   font-size: 0.8rem;
   padding: 5px 10px;
 }
-button:hover:enabled {
+main button:not(.primary, .drop):enabled:hover {
   border-color: var(--viewer-accent);
+  background: var(--viewer-hover);
 }
 .grid {
   display: grid;
@@ -311,7 +298,7 @@ output,
   overflow-wrap: anywhere;
 }
 .error {
-  color: #ffb2a9;
+  color: var(--viewer-error);
 }
 .panel {
   margin-top: 18px;
@@ -328,7 +315,7 @@ output,
   margin: 14px 0;
 }
 .metrics b {
-  color: #f5f7f3;
+  color: var(--viewer-heading);
   margin-left: 5px;
   font-variant-numeric: tabular-nums;
 }
@@ -381,7 +368,7 @@ progress::-moz-progress-bar {
   background: var(--viewer-input);
   border: 1px solid var(--viewer-border);
   border-radius: 5px;
-  color: #c1cac5;
+  color: var(--viewer-text);
   font:
     12px / 1.6 ui-monospace,
     monospace;
@@ -402,7 +389,7 @@ progress::-moz-progress-bar {
   width: 100%;
   height: clamp(300px, 60vh, 600px);
   max-height: 100dvh;
-  background: #000;
+  background: var(--viewer-canvas);
   border: 1px solid var(--viewer-border);
   border-radius: 6px;
 }
@@ -415,8 +402,11 @@ progress::-moz-progress-bar {
   width: 40px;
   height: 40px;
   padding: 0;
-  background: color-mix(in srgb, var(--viewer-input) 80%, transparent);
-  color: white;
+  background: var(--viewer-toolbar);
+  color: var(--viewer-control);
+}
+#maximize:hover {
+  background: var(--viewer-hover);
 }
 #preview-area:not(:fullscreen) .collapse,
 #preview-area:fullscreen .expand {

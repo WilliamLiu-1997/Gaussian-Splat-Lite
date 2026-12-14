@@ -7,7 +7,7 @@
   border: 1px solid rgba(255, 137, 137, 0.51);
   border-radius: 0.7rem;
   background: hsla(0, 59%, 53%, 0.75);
-  box-shadow: 0 20px 50px rgb(0 0 0 / 32%);
+  box-shadow: var(--viewer-panel-shadow, 0 20px 50px rgb(0 0 0 / 32%));
   color: #fff;
   font-size: 0.76rem;
   line-height: 1.45;

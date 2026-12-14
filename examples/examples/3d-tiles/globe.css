@@ -3,7 +3,7 @@
 .detail-labels {
   display: flex;
   justify-content: space-between;
-  color: #9ba2ad;
+  color: var(--viewer-muted);
   font-size: 0.63rem;
 }
 

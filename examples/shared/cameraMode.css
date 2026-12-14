@@ -27,7 +27,7 @@
   aspect-ratio: 1;
   place-items: center;
   border-radius: 0.4rem;
-  color: #c4c9d2;
+  color: var(--viewer-control);
   cursor: pointer;
 }
 
@@ -38,7 +38,7 @@
 }
 
 .camera-mode label:hover {
-  background: rgb(255 255 255 / 8%);
+  background: var(--viewer-hover);
 }
 
 .camera-mode input {
@@ -53,11 +53,11 @@
 
 .camera-mode label:has(:checked) {
   background: var(--viewer-selected);
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
 }
 
 .camera-mode label:has(:focus-visible) {
-  outline: 2px solid #b9d9ff;
+  outline: 2px solid var(--viewer-accent);
   outline-offset: 2px;
 }
 
@@ -66,7 +66,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border: 1px solid rgb(255 255 255 / 12%);
+  border: 1px solid rgb(var(--viewer-contrast) / 12%);
   border-radius: 0.65rem;
   background: linear-gradient(
     color-mix(in srgb, var(--viewer-surface) 30%, transparent),
@@ -76,4 +76,8 @@
   -webkit-backdrop-filter: blur(14px) saturate(115%);
   pointer-events: none;
   content: "";
+}
+
+[data-theme="light"] :is(.model-controls, .camera-mode)::before {
+  background: var(--viewer-panel);
 }

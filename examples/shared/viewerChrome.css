@@ -15,12 +15,17 @@
   border-radius: 0.65rem;
   /* Crop the SVG margin so the tile matches the toolbar buttons. */
   background: var(--viewer-logo) center / 112.3% no-repeat;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  box-shadow: var(--viewer-control-shadow, 0 12px 32px rgb(0 0 0 / 28%));
 }
 
 .brand-copy {
   display: grid;
   gap: 0.12rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.65rem;
+  background: var(--viewer-toolbar);
+  color: var(--viewer-heading);
   line-height: 1.15;
 }
 
@@ -33,12 +38,8 @@
   white-space: nowrap;
 }
 
-.brand-accent {
-  color: var(--viewer-accent);
-}
-
 .brand-copy small {
-  color: #9097a4;
+  color: var(--viewer-subtle);
   font-size: 0.69rem;
   letter-spacing: 0.055em;
   text-transform: uppercase;

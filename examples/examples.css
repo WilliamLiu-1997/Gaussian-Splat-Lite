@@ -1,8 +1,5 @@
-@import "./theme.css";
-@import "./shared/siteHeader.css";
-
-* {
-  box-sizing: border-box;
+:root[data-theme="light"] {
+  background: var(--viewer-background);
 }
 
 .examples-layout {
@@ -57,7 +54,7 @@ h1 {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #9097a4;
+  color: var(--viewer-subtle);
   cursor: pointer;
 }
 
@@ -79,16 +76,16 @@ h1 {
   height: 26px;
   margin: var(--inset);
   padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 9%);
+  border: 1px solid var(--viewer-border);
   border-radius: 5px;
-  background: transparent;
-  color: inherit;
+  background: var(--viewer-background);
+  color: var(--viewer-heading);
   font: inherit;
   font-size: 13px;
 }
 
 #example-search:focus {
-  border-color: rgb(255 255 255 / 32%);
+  border-color: var(--viewer-accent);
   outline: none;
 }
 
@@ -106,6 +103,8 @@ h1 {
   align-content: start;
   gap: 12px;
   overflow-y: auto;
+  /* Keep the 3px WebKit scrollbar instead of the native width. */
+  scrollbar-color: auto;
   margin-right: 1px;
   padding: 0 0 var(--inset) var(--inset);
 }
@@ -116,13 +115,13 @@ h1 {
 
 #example-list::-webkit-scrollbar-thumb {
   border-radius: 3px;
-  background: #4f5662;
+  background: var(--viewer-hover);
 }
 
 @supports not selector(::-webkit-scrollbar) {
   #example-list {
     scrollbar-width: thin;
-    scrollbar-color: #4f5662 transparent;
+    scrollbar-color: inherit;
   }
 }
 
@@ -130,7 +129,7 @@ h1 {
   overflow: hidden;
   border-radius: 7px;
   background: var(--viewer-raised);
-  color: #c4c9d2;
+  color: var(--viewer-control);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -141,6 +140,7 @@ h1 {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
+  background: var(--viewer-canvas);
 }
 
 #example-list span {
@@ -151,12 +151,12 @@ h1 {
 #example-list a:hover,
 #sidebar-toggle:hover {
   background: var(--viewer-hover);
-  color: #fff;
+  color: var(--viewer-heading);
 }
 
 #example-list a[aria-current="page"] {
   background: var(--viewer-selected);
-  color: var(--viewer-accent);
+  color: var(--viewer-accent-text);
   font-weight: 600;
 }
 
@@ -213,7 +213,7 @@ h1 {
 }
 
 .collapsed #example-list a:hover img {
-  border-color: #686868;
+  border-color: var(--viewer-accent);
 }
 
 .collapsed #example-list a[aria-current="page"] img {

@@ -1,6 +1,5 @@
 import { SplatMesh } from "gaussian-splat-lite";
 import {
-  Color,
   ColorManagement,
   DirectionalLight,
   HemisphereLight,
@@ -37,7 +36,6 @@ const camera = new PerspectiveCamera(45);
 const light = new DirectionalLight(0xffead7, 2);
 light.position.set(-3, 5, 4);
 scene.add(light, new HemisphereLight(0xe0efff, 0x646067, 1.7));
-scene.background = new Color(0x000000);
 
 let active;
 let model;

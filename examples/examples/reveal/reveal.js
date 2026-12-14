@@ -174,7 +174,6 @@ async function setBackend(backend) {
       state.mount(viewport);
       state.setPerformanceMode(performanceMode.checked);
       shell.bindCameraMode(state.controls);
-      state.renderer.setClearColor(0x000000, 1);
       state.splats.minPixelRadius = 0.7;
     },
   });
