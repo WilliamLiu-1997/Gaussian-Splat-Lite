@@ -32,7 +32,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 | **Large-scene streaming**                                          | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions                                     |
 | **RAD / SOG conversion**                                           | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
 | **Stochastic rendering**                                           | Optional transparency mode, with an experimental neural denoiser to smooth it                                   |
-| **[Depth of field](docs/GaussianSplatRenderer.md#depth-of-field)** | Focus on a subject and blur nearer and farther Splats with a perspective camera                                 |
+| **Depth of field**                                                 | Focus on a subject and blur nearer and farther Splats with a perspective camera                                 |
 | **Offscreen capture**                                              | Render Splats to images, cube maps, and environment maps for reflections                                        |
 | **SDF edits**                                                      | Recolor or hide parts of a model without moving Splats                                                          |
 | **Shader modifiers**                                               | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL                                        |
