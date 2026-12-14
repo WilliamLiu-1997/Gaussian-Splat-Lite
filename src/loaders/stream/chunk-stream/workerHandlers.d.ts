@@ -57,11 +57,7 @@ export declare function createChunkStreamHandlers(
       count: number;
     }[];
   }) => ReorderedSplatResult[];
-  releaseChunk: ({
-    id,
-  }: {
-    id: number;
-  }) => void;
+  releaseChunk: ({ id }: { id: number }) => void;
   parseIndex: (request: {
     id: number;
     chunks: Uint8Array[];

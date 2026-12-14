@@ -14,7 +14,6 @@ export class StreamSource {
     const initialized = Promise.resolve().then(() =>
       scheduler.initializeSource(input, options),
     );
-    // biome-ignore lint/complexity/noThisInStatic: Construct the format-specific source handle.
     input.handle = new this(scheduler, id, initialized, controller.signal);
     sources.set(id, input);
     return id;

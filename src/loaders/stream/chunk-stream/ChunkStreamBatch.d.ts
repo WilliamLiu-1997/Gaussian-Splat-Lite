@@ -1,10 +1,10 @@
 import type * as THREE from "three";
+import type { ReorderedSplatResult } from "../../../data/defines.js";
+import type { PendingUploads } from "../../../data/pendingUploads.js";
 import type {
   SogRegionSplats,
   SogRegionSplatsOptions,
 } from "../../../data/SogRegionSplats.js";
-import type { ReorderedSplatResult } from "../../../data/defines.js";
-import type { PendingUploads } from "../../../data/pendingUploads.js";
 import { SplatMesh } from "../../../scene/SplatMesh.js";
 import type { StreamSourceEffects } from "../StreamSourceEffects.js";
 

@@ -1,4 +1,5 @@
 import { wasm_allocation_failed } from "gaussian-splat-rs";
+
 let failed = false;
 let failure;
 /** Known allocation failures; invalid array lengths and bounds traps are not OOM. */

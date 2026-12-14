@@ -26,19 +26,19 @@ Coming from 1.1.8? These were methods and options of `GaussianSplatRenderer`. Th
 
 Pass `target` to capture 2D images. It accepts the options below plus `THREE.RenderTargetOptions`, except `stencilBuffer`, which follows the Three.js renderer.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `width` / `height` | Required | Image size in pixels |
-| `superXY` | `1` | Supersampling, an integer from 1 to 4. The scene renders at `superXY` times the size on each axis and is averaged down when read back |
-| `doubleBuffer` | `false` | Alternate between two targets, so `capture.target` keeps a finished image while the next one renders |
+| Option             | Default  | Description                                                                                                                           |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `width` / `height` | Required | Image size in pixels                                                                                                                  |
+| `superXY`          | `1`      | Supersampling, an integer from 1 to 4. The scene renders at `superXY` times the size on each axis and is averaged down when read back |
+| `doubleBuffer`     | `false`  | Alternate between two targets, so `capture.target` keeps a finished image while the next one renders                                  |
 
 `width` and `height` multiplied by `superXY` can be at most 8192.
 
-| Method | Description |
-| --- | --- |
-| `renderTarget({ scene, camera })` | Render the view and return the `THREE.RenderTarget` holding it |
-| `readTarget()` | Read the latest render as RGBA bytes |
-| `renderReadTarget({ scene, camera })` | Do both in one call |
+| Method                                | Description                                                    |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `renderTarget({ scene, camera })`     | Render the view and return the `THREE.RenderTarget` holding it |
+| `readTarget()`                        | Read the latest render as RGBA bytes                           |
+| `renderReadTarget({ scene, camera })` | Do both in one call                                            |
 
 `capture.target` always holds the latest finished render. Use `capture.target.texture` as a texture; its size includes supersampling.
 
@@ -73,21 +73,21 @@ capture.recurseSetEnvMap(reflectiveMesh, envMap);
 
 `target` is not needed when you only capture cube or environment maps.
 
-| Method | Description |
-| --- | --- |
-| `renderCubeMap(options)` | Render the six directions around a point and return a `THREE.CubeTexture` |
-| `readCubeTargets()` | Read the latest cube map as six RGBA arrays |
-| `renderEnvMap(options)` | Render a cube map and filter it into an environment map ready for `material.envMap` |
-| `recurseSetEnvMap(root, envMap)` | Assign an environment map to every `MeshStandardMaterial` under `root` |
+| Method                           | Description                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `renderCubeMap(options)`         | Render the six directions around a point and return a `THREE.CubeTexture`           |
+| `readCubeTargets()`              | Read the latest cube map as six RGBA arrays                                         |
+| `renderEnvMap(options)`          | Render a cube map and filter it into an environment map ready for `material.envMap` |
+| `recurseSetEnvMap(root, envMap)` | Assign an environment map to every `MeshStandardMaterial` under `root`              |
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `scene` | Required | Scene to capture |
-| `worldCenter` | Required | Capture position in world space |
-| `size` | `256` | Size of each face in pixels, up to 8192 |
-| `near` / `far` | `0.1` / `1000` | Clipping distances |
-| `hideObjects` | `[]` | Objects to leave out of the capture, such as the mesh that will show the reflection. Their children, Splat models included, are left out too, except SDF edits, which still apply. They stay visible on screen |
-| `filter` | `false` | `renderCubeMap()` only. Capture linear color with mipmaps, for filtering the cube map into an environment map yourself |
+| Option         | Default        | Description                                                                                                                                                                                                    |
+| -------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scene`        | Required       | Scene to capture                                                                                                                                                                                               |
+| `worldCenter`  | Required       | Capture position in world space                                                                                                                                                                                |
+| `size`         | `256`          | Size of each face in pixels, up to 8192                                                                                                                                                                        |
+| `near` / `far` | `0.1` / `1000` | Clipping distances                                                                                                                                                                                             |
+| `hideObjects`  | `[]`           | Objects to leave out of the capture, such as the mesh that will show the reflection. Their children, Splat models included, are left out too, except SDF edits, which still apply. They stay visible on screen |
+| `filter`       | `false`        | `renderCubeMap()` only. Capture linear color with mipmaps, for filtering the cube map into an environment map yourself                                                                                         |
 
 Cube faces are read in +X, −X, +Y, −Y, +Z, −Z order, with the same layout on every renderer. Each side face starts with its top (+Y) row.
 
@@ -106,18 +106,22 @@ renderer.setAnimationLoop((time) => {
   if (!reflectionPending && time >= nextCaptureTime) {
     reflectionPending = true;
     nextCaptureTime = time + 100; // Adjust the update interval for your scene.
-    capture.renderEnvMap({
-      scene,
-      worldCenter: sphere.getWorldPosition(new THREE.Vector3()),
-      hideObjects: [sphere],
-      size: 256,
-    }).then((envMap) => {
-      const previous = sphere.material.envMap;
-      capture.recurseSetEnvMap(sphere, envMap);
-      previous?.dispose();
-    }).catch(console.error).finally(() => {
-      reflectionPending = false;
-    });
+    capture
+      .renderEnvMap({
+        scene,
+        worldCenter: sphere.getWorldPosition(new THREE.Vector3()),
+        hideObjects: [sphere],
+        size: 256,
+      })
+      .then((envMap) => {
+        const previous = sphere.material.envMap;
+        capture.recurseSetEnvMap(sphere, envMap);
+        previous?.dispose();
+      })
+      .catch(console.error)
+      .finally(() => {
+        reflectionPending = false;
+      });
   }
   renderer.render(scene, camera);
 });

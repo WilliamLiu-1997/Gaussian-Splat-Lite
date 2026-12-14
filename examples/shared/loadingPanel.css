@@ -126,7 +126,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .progress-track.is-indeterminate {
-    animation: none !important;
+    animation: none;
     background-position: center;
   }
 }

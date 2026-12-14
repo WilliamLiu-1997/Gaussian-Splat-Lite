@@ -3,6 +3,7 @@ import type { Splats } from "../data/Splats.js";
 import type { SplatMesh } from "../scene/SplatMesh.js";
 import type { SplatDataLoadOptions } from "./loadSplatData.js";
 import type { SplatProgressEvent } from "./loadTypes.js";
+
 type SplatLoadOptions = Omit<SplatDataLoadOptions, "onLoad"> & {
   splats?: Splats;
   onLoad?: (decoded: Splats) => void;

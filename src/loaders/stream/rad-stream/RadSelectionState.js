@@ -1,6 +1,7 @@
 import { lowerBound } from "../../../data/splatData.js";
 import { prepareRadFade } from "./radFade.js";
 import { radChunkIndex } from "./radLod.js";
+
 const EMPTY_INDICES = new Uint32Array(0);
 
 function chunkEnds(meta, indices) {

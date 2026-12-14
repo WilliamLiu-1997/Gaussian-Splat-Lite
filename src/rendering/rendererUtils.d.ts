@@ -2,8 +2,7 @@ import type * as THREE from "three";
 import type { WebGPURenderer } from "three/webgpu";
 
 export type GaussianSplatCompatibleRenderer =
-  | THREE.WebGLRenderer
-  | WebGPURenderer;
+  THREE.WebGLRenderer | WebGPURenderer;
 export declare function isWebGPURenderer(
   renderer: GaussianSplatCompatibleRenderer,
 ): renderer is WebGPURenderer;

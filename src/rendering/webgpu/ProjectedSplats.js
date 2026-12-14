@@ -4,16 +4,17 @@ import {
   StorageBufferAttribute,
 } from "three/webgpu";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
-import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { getUnjitteredProjection } from "../projectionJitter.js";
+import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
 import { ProjectionSlots } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
-import { StereoProjection } from "./StereoProjection.js";
 import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
+import { StereoProjection } from "./StereoProjection.js";
+
 function buffer(name) {
   return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
 }

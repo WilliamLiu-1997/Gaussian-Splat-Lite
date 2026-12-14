@@ -1,5 +1,5 @@
-import { IndexedSplats } from "./IndexedSplats.js";
 import type { ReorderedSplatResult } from "./defines.js";
+import { IndexedSplats } from "./IndexedSplats.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
 

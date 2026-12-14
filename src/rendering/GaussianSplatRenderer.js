@@ -5,15 +5,16 @@ import {
   isStandaloneCamera,
 } from "../utils/cameraViews.js";
 import { resolveTimer } from "../utils/three.js";
+import { configureSplatOutput, createSplatBackend } from "./backend.js";
+import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import { MaterialState } from "./MaterialState.js";
+import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
-import { configureSplatOutput, createSplatBackend } from "./backend.js";
-import { compileModifierMaterials } from "./compileModifierMaterials.js";
-import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
 import { DEFAULT_MIN_ALPHA, makeSplatUniforms } from "./uniforms.js";
 import { WebGLSortPipeline } from "./webgl/SortPipeline.js";
+
 const renderToViewScaleTmp = new THREE.Vector3();
 const renderToViewMatrixTmp = new THREE.Matrix4();
 const renderTranslationTmp = new THREE.Matrix4();

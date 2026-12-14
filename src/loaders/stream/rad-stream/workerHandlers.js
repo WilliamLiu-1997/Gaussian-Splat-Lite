@@ -10,8 +10,9 @@ import { wasmCall } from "../../../runtime/wasmCall.js";
 import { reorderSplats } from "../../morton.js";
 import { RadSource } from "../../rad/RadSource.js";
 import { getRadChunkSpan, unpackRadChunk } from "../../rad/radFormat.js";
-import { RadSelectionState } from "./RadSelectionState.js";
 import { prepareRadMerge, prepareRadSelection } from "./prepareRadSelection.js";
+import { RadSelectionState } from "./RadSelectionState.js";
+
 /**
  * Column-major a × b, summed in Matrix4.multiplyMatrices order. Loading Three
  * here would delay every RAD worker's startup.

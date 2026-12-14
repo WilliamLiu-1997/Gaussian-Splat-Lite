@@ -7,6 +7,7 @@ import {
   requestOptions,
 } from "../source.js";
 import { collectRadHeader, getRadHeaderSize } from "./radFormat.js";
+
 function baseUrl() {
   return typeof document === "undefined" ? undefined : document.baseURI;
 }

@@ -65,9 +65,9 @@ Each addition supplies one of `url`, `file`, or `fileBytes`, and its own `resolv
 To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, and replaces its [shader modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
 
 ```js
-streaming.getSource(building).setTransform(
-  new THREE.Matrix4().makeTranslation(60, 0, 0),
-);
+streaming
+  .getSource(building)
+  .setTransform(new THREE.Matrix4().makeTranslation(60, 0, 0));
 ```
 
 A metadata failure rejects `source.initialized`, calls `onError`, and removes that input. Removing a pending input rejects its `initialized` promise with `AbortError`.
@@ -126,32 +126,32 @@ renderer.setAnimationLoop(() => {
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `splatBudget` | 1.5M mobile / 2.5M desktop | Target number of Splats. Higher values show more detail and use more memory |
-| `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
-| `maxSh` | `3` | Maximum SH degree to decode and store, an integer from `0` to `3`. Set at creation; `0` keeps only the base color |
-| `splatBudgetTolerance` | `0.1` | Allowed fractional overshoot of `splatBudget`. `0.1` allows up to 10% extra Splats; `0` keeps each new selection within `splatBudget`. Must be finite and nonnegative |
-| `maxResidentCpuBytes` | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
-| `maxResidentGpuBytes` | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler |
-| `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
-| `cooldownMs` | `0` | How long to retain unused detail, in milliseconds. `0` allows immediate release. Memory pressure can shorten the delay |
-| `maxConcurrentLoads` | `4` | Maximum number of simultaneous loads |
-| `onChange` | — | Called when the scene needs a redraw |
-| `onError` | Logs to the console | Called when loading fails: `(error, url)` |
+| Option                 | Default                        | Description                                                                                                                                                                |
+| ---------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `splatBudget`          | 1.5M mobile / 2.5M desktop     | Target number of Splats. Higher values show more detail and use more memory                                                                                                |
+| `lodBehindPenalty`     | `5`                            | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
+| `maxSh`                | `3`                            | Maximum SH degree to decode and store, an integer from `0` to `3`. Set at creation; `0` keeps only the base color                                                          |
+| `splatBudgetTolerance` | `0.1`                          | Allowed fractional overshoot of `splatBudget`. `0.1` allows up to 10% extra Splats; `0` keeps each new selection within `splatBudget`. Must be finite and nonnegative      |
+| `maxResidentCpuBytes`  | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
+| `maxResidentGpuBytes`  | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
+| `fadeDurationMs`       | `200`                          | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly                                                                          |
+| `cooldownMs`           | `0`                            | How long to retain unused detail, in milliseconds. `0` allows immediate release. Memory pressure can shorten the delay                                                     |
+| `maxConcurrentLoads`   | `4`                            | Maximum number of simultaneous loads                                                                                                                                       |
+| `onChange`             | —                              | Called when the scene needs a redraw                                                                                                                                       |
+| `onError`              | Logs to the console            | Called when loading fails: `(error, url)`                                                                                                                                  |
 
 Each `addSource()` call accepts:
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `url` / `file` / `fileBytes` | One required | URL, `Blob`/`File`, or complete `Uint8Array`/`ArrayBuffer` |
-| `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
-| `shaderModifiers` | `[]` | Ordered shader modifiers for this input, including meshes loaded later |
-| `edits` | `[]` | SDF edit groups for this input |
-| `lodBehindPenalty` | Scheduler value | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1` |
-| `resolveFile` | Relative URLs | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |
-| `manager` | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers |
-| `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Sensitive settings are not sent to other origins |
+| Option                              | Default                       | Description                                                                                                                                    |
+| ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url` / `file` / `fileBytes`        | One required                  | URL, `Blob`/`File`, or complete `Uint8Array`/`ArrayBuffer`                                                                                     |
+| `transform`                         | Identity                      | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4`                                                            |
+| `shaderModifiers`                   | `[]`                          | Ordered shader modifiers for this input, including meshes loaded later                                                                         |
+| `edits`                             | `[]`                          | SDF edit groups for this input                                                                                                                 |
+| `lodBehindPenalty`                  | Scheduler value               | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1`                                      |
+| `resolveFile`                       | Relative URLs                 | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |
+| `manager`                           | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers                                                                                          |
+| `requestHeader` / `withCredentials` | `{}` / `false`                | Request settings. Sensitive settings are not sent to other origins                                                                             |
 
 Detail already on screen stays visible while its replacement loads, if both memory budgets allow. At the limit, the scene may temporarily show less detail. During a fade, old and new detail overlap, so the visible count can briefly exceed the selection limit. Use both `splatBudgetTolerance: 0` and `fadeDurationMs: 0` to keep new selections and their transitions within `splatBudget`.
 
@@ -159,30 +159,30 @@ Memory grows as detail loads, up to the configured budgets; it is not reserved u
 
 ## Properties
 
-| Property | Description |
-| --- | --- |
-| `group` | Group created by this scheduler to hold the streamed scene |
-| `splatBudget` | Change it at any time to adjust detail, even while the camera is still. Must be a positive integer |
-| `lodBehindPenalty` | Change how strongly detail behind the camera is reduced without reloading |
-| `maxSh` | Read-only SH decoding and storage limit chosen at creation |
-| `splatBudgetTolerance` | Change the allowed overshoot at any time without reloading. `0` forbids overshoot |
-| `sourceIds` | Current source IDs in insertion order, including pending additions |
-| `firstRenderable` | Resolves when the first data is on screen, or the scene is empty; rejects if the first data cannot be loaded. Keep updating and rendering while you wait |
-| `cameras` | Read-only. The registered cameras |
-| `stats` | Visible Splats, loading progress, and estimated CPU/GPU cache sizes (`residentCpuBytes` / `residentGpuBytes`) |
+| Property               | Description                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `group`                | Group created by this scheduler to hold the streamed scene                                                                                               |
+| `splatBudget`          | Change it at any time to adjust detail, even while the camera is still. Must be a positive integer                                                       |
+| `lodBehindPenalty`     | Change how strongly detail behind the camera is reduced without reloading                                                                                |
+| `maxSh`                | Read-only SH decoding and storage limit chosen at creation                                                                                               |
+| `splatBudgetTolerance` | Change the allowed overshoot at any time without reloading. `0` forbids overshoot                                                                        |
+| `sourceIds`            | Current source IDs in insertion order, including pending additions                                                                                       |
+| `firstRenderable`      | Resolves when the first data is on screen, or the scene is empty; rejects if the first data cannot be loaded. Keep updating and rendering while you wait |
+| `cameras`              | Read-only. The registered cameras                                                                                                                        |
+| `stats`                | Visible Splats, loading progress, and estimated CPU/GPU cache sizes (`residentCpuBytes` / `residentGpuBytes`)                                            |
 
 ## Methods
 
-| Method | Description |
-| --- | --- |
-| `addSource(options)` | Add an input and return its stable ID immediately |
-| `removeSource(id)` | Cancel and release one input immediately; returns whether it existed |
-| `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered |
-| `setResolution(camera, width, height)` | Set a registered camera's size in CSS pixels; also accepts a `THREE.Vector2` |
-| `setResolutionFromRenderer(camera, renderer)` | Set a registered camera's size from `renderer.getSize()` |
-| `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
-| `getSource(id)` | Return the [StreamSource](StreamSource.md) for this ID, including pending additions. Returns `undefined` for unknown or removed IDs |
-| `dispose()` | Stop loading and release the scene. Pending `source.initialized` and `firstRenderable` promises reject with `AbortError` |
+| Method                                                             | Description                                                                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `addSource(options)`                                               | Add an input and return its stable ID immediately                                                                                   |
+| `removeSource(id)`                                                 | Cancel and release one input immediately; returns whether it existed                                                                |
+| `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered                                                      |
+| `setResolution(camera, width, height)`                             | Set a registered camera's size in CSS pixels; also accepts a `THREE.Vector2`                                                        |
+| `setResolutionFromRenderer(camera, renderer)`                      | Set a registered camera's size from `renderer.getSize()`                                                                            |
+| `update()`                                                         | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered                     |
+| `getSource(id)`                                                    | Return the [StreamSource](StreamSource.md) for this ID, including pending additions. Returns `undefined` for unknown or removed IDs |
+| `dispose()`                                                        | Stop loading and release the scene. Pending `source.initialized` and `firstRenderable` promises reject with `AbortError`            |
 
 ### On-demand rendering
 

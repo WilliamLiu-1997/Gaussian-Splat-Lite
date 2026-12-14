@@ -5,8 +5,11 @@ import { linkedAbortController } from "../runtime/abort.js";
 import { wasmCall, wasmFree } from "../runtime/wasmCall.js";
 import { RadSource } from "./rad/RadSource.js";
 import { collectRadHeader, getRadChunkSpan } from "./rad/radFormat.js";
+
 export { isRadPrefix } from "./rad/radFormat.js";
+
 import { collectBytes, prefetchOrdered } from "./source.js";
+
 const TEXTURE_KEYS = ["splat0", "splat1", ...SH_KEYS, "shLabels"];
 /** Rust validates each page's ranges; check ownership and cycles across pages. */
 function validateRadTree(start, count) {

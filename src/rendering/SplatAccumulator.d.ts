@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { SplatMesh } from "../scene/SplatMesh.js";
-import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
+import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
 import type { TextureLimits } from "./splatLayout.js";
 import type { Uniforms } from "./uniforms.js";
 export type SplatFrame = {

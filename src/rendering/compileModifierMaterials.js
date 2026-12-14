@@ -1,13 +1,13 @@
 import { BufferGeometry, Mesh, OrthographicCamera, Scene } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { isWebGPURenderer } from "./rendererUtils.js";
-import { getFallbackModifierGenerator } from "./webgl-fallback/AccumulatorGenerator.js";
-import { compileFallbackMaterial } from "./webgl-fallback/compileMaterials.js";
 import {
   createWebGLAccumulatorTarget,
   getWebGLGenerateMaterial,
 } from "./webgl/AccumulatorGenerator.js";
 import { withWebGLTarget } from "./webgl/textureUtils.js";
+import { getFallbackModifierGenerator } from "./webgl-fallback/AccumulatorGenerator.js";
+import { compileFallbackMaterial } from "./webgl-fallback/compileMaterials.js";
 
 const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const geometry = new BufferGeometry();

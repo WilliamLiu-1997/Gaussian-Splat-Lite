@@ -41,15 +41,15 @@ h1 {
   font-size: clamp(1.6rem, 2.5vw, 2.2rem);
   font-weight: 520;
   line-height: 1.12;
-  letter-spacing: -.055em;
+  letter-spacing: -0.055em;
 }
 h2 {
   font-size: 1.45rem;
-  letter-spacing: -.035em;
+  letter-spacing: -0.035em;
   font-weight: 570;
 }
 h3 {
-  font-size: .9rem;
+  font-size: 0.9rem;
   font-weight: 650;
   margin: 23px 0 12px;
   padding-top: 18px;
@@ -80,6 +80,10 @@ fieldset {
   margin: 0;
   min-width: 0;
   border: 0;
+}
+label {
+  display: block;
+  font-size: 0.86rem;
 }
 .sr {
   position: absolute;
@@ -112,14 +116,9 @@ fieldset {
   color: var(--viewer-accent);
   border-bottom-color: var(--viewer-accent);
 }
-.switcher input:focus-visible + span,
-.drop:focus-within {
-  outline: 2px solid var(--viewer-accent);
-  outline-offset: -3px;
-}
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
 }
 .source,
 .build,
@@ -138,7 +137,7 @@ fieldset {
   gap: 6px;
   text-align: center;
   width: 100%;
-  font-size: .86rem;
+  font-size: 0.86rem;
   font-weight: 400;
   margin: 12px 0 0;
   padding: 14px 12px;
@@ -165,6 +164,11 @@ fieldset {
   width: 100%;
   cursor: pointer;
 }
+.switcher input:focus-visible + span,
+.drop:focus-within {
+  outline: 2px solid var(--viewer-accent);
+  outline-offset: -3px;
+}
 .drop:hover,
 .drop.drag,
 #folder-drop.drag .drop {
@@ -174,10 +178,6 @@ fieldset {
   color: var(--viewer-accent);
   font-weight: 600;
   margin-top: 5px;
-}
-label {
-  display: block;
-  font-size: .86rem;
 }
 input:not([type="radio"], [type="checkbox"], [type="file"]),
 textarea,
@@ -190,7 +190,7 @@ select {
   background: var(--viewer-input);
   color: #eff2ef;
   font: inherit;
-  font-size: .94rem;
+  font-size: 0.94rem;
   padding: 9px 11px;
 }
 select {
@@ -215,7 +215,7 @@ textarea::placeholder {
 .note {
   display: block;
   margin-top: 5px;
-  font-size: .76rem;
+  font-size: 0.76rem;
 }
 #custom-label {
   margin-top: 14px;
@@ -235,9 +235,6 @@ button {
   font-weight: 550;
   padding: 8px 14px;
 }
-button:hover:enabled {
-  border-color: var(--viewer-accent);
-}
 button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -248,13 +245,21 @@ button.primary {
   color: #1c230f;
 }
 .log-head button {
-  font-size: .8rem;
+  font-size: 0.8rem;
   padding: 5px 10px;
+}
+button:hover:enabled {
+  border-color: var(--viewer-accent);
 }
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 17px;
+}
+.log-head h3 {
+  padding: 0;
+  border: 0;
+  margin: 0;
 }
 #fields h3:first-child {
   margin-top: 12px;
@@ -288,7 +293,7 @@ input[type="checkbox"] {
 }
 .forecast dt {
   color: var(--viewer-muted);
-  font-size: .84rem;
+  font-size: 0.84rem;
 }
 .forecast dd {
   margin: 2px 0 0;
@@ -302,7 +307,7 @@ input[type="checkbox"] {
 }
 output,
 #current-file {
-  font-size: .88rem;
+  font-size: 0.88rem;
   overflow-wrap: anywhere;
 }
 .error {
@@ -319,7 +324,7 @@ output,
 .metrics {
   flex-wrap: wrap;
   gap: 10px 30px;
-  font-size: .84rem;
+  font-size: 0.84rem;
   margin: 14px 0;
 }
 .metrics b {
@@ -365,11 +370,6 @@ progress::-moz-progress-bar {
 .log-head {
   margin: 24px 0 10px;
 }
-.log-head h3 {
-  padding: 0;
-  border: 0;
-  margin: 0;
-}
 #log {
   margin: 0;
   padding: 14px;
@@ -382,7 +382,9 @@ progress::-moz-progress-bar {
   border: 1px solid var(--viewer-border);
   border-radius: 5px;
   color: #c1cac5;
-  font: 12px / 1.6 ui-monospace, monospace;
+  font:
+    12px / 1.6 ui-monospace,
+    monospace;
 }
 #summary,
 #failures {
@@ -424,9 +426,6 @@ progress::-moz-progress-bar {
   height: 100%;
   border: 0;
   border-radius: 0;
-}
-[hidden] {
-  display: none !important;
 }
 @media (max-width: 720px) {
   .forecast dl {

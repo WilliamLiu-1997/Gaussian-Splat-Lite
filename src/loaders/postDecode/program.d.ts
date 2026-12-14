@@ -3,6 +3,7 @@ import type {
   SplatPostDecodePatch,
 } from "./builder.js";
 import type { SerializedSplatPostDecode } from "./protocol.js";
+
 declare const SPLAT_POST_DECODE_PROGRAM: unique symbol;
 export type SplatPostDecodeProgram = {
   readonly [SPLAT_POST_DECODE_PROGRAM]: true;

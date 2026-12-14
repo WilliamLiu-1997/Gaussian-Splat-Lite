@@ -1,6 +1,6 @@
-import { IndexedSplats } from "./IndexedSplats.js";
 import { getBlindUploadBytes } from "./blindData.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "./defines.js";
+import { IndexedSplats } from "./IndexedSplats.js";
 import {
   readRegionIndex,
   regionIndexWordCount,
@@ -12,6 +12,7 @@ import {
   unionSplatBounds,
 } from "./splatData.js";
 import { getTextureSize } from "./textureLayout.js";
+
 // Small allocation blocks avoid a separate 2048-Splat texture row per region.
 const BLOCK_BITS = 6;
 const BLOCK_SIZE = 1 << BLOCK_BITS;

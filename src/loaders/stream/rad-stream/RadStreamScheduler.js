@@ -15,11 +15,11 @@ import {
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
+import { selectionIndexBytes } from "./prepareRadSelection.js";
 import { RadDisplay } from "./RadDisplay.js";
 import { RadPagePools } from "./RadPagePools.js";
 import { RadStreamLoader } from "./RadStreamLoader.js";
 import { RadStreamSource } from "./RadStreamSource.js";
-import { selectionIndexBytes } from "./prepareRadSelection.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
 
 function pixelScale(camera, resolution) {

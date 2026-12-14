@@ -14,7 +14,6 @@ import {
 } from "./lod-config.js";
 import { sortMorton } from "./morton.js";
 import { Positions } from "./positions.js";
-import { Centers, divide } from "./spatial-order.js";
 import {
   CUT_BYTES,
   CUT_SUFFIX_BYTES,
@@ -24,6 +23,7 @@ import {
   partRange,
   splitRange,
 } from "./spatial.js";
+import { Centers, divide } from "./spatial-order.js";
 
 // Bytes of a scanned row: its center and part.
 const SCANNED_BYTES = 16;
@@ -470,9 +470,9 @@ async function cutLarge(workspace, positions, where, parts, fit, advance) {
         part: parts.indexOf(part),
         bound: part.box,
       }));
-      await pass({ kind: "bins", cuts: bins }, (batch) =>
-        batch.forEach((binned, i) => open[i].cut.merge(binned)),
-      );
+      await pass({ kind: "bins", cuts: bins }, (batch) => {
+        for (let i = 0; i < batch.length; i++) open[i].cut.merge(batch[i]);
+      });
       // Coincident centers divide by row, the first half first: their
       // batches go in order.
       let ordered = false;

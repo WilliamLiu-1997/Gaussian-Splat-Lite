@@ -15,15 +15,15 @@ import { decomposeSplatTransform } from "../utils/transforms.js";
 import { isWebGPURenderer, usesNativeWebGPU } from "./rendererUtils.js";
 import { getSplatTextureSize } from "./splatLayout.js";
 import {
-  WebGLFallbackAccumulatorGenerator,
-  getFallbackModifierGenerator,
-} from "./webgl-fallback/AccumulatorGenerator.js";
-import {
   createWebGLAccumulatorTarget,
   getWebGLGenerateMaterial,
   renderAccumulatorRange,
 } from "./webgl/AccumulatorGenerator.js";
 import { withWebGLTarget } from "./webgl/textureUtils.js";
+import {
+  WebGLFallbackAccumulatorGenerator,
+  getFallbackModifierGenerator,
+} from "./webgl-fallback/AccumulatorGenerator.js";
 
 const viewVector = new THREE.Vector3();
 

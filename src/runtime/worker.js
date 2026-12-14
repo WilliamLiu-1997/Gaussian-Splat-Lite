@@ -5,6 +5,7 @@ import {
   resolveFile,
 } from "../loaders/workerDecode.js";
 import { startWorker } from "./workerServer.js";
+
 const rpcHandlers = {
   loadProceduralSplats,
   loadSplats,

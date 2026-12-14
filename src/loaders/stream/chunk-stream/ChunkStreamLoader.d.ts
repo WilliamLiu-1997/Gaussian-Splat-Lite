@@ -1,6 +1,6 @@
 import type { Matrix4 } from "three";
-import type { Splats } from "../../../data/Splats.js";
 import type { ReorderedSplatResult } from "../../../data/defines.js";
+import type { Splats } from "../../../data/Splats.js";
 import type { ShPalette } from "../../../data/shPalette.js";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type { StreamRequestOptions } from "../streamOptions.js";

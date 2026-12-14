@@ -8,8 +8,10 @@
   border-radius: 0.65rem;
   font-variant-numeric: tabular-nums;
   text-align: left;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms
-    ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease;
 }
 
 .performance-stats:is(:hover, :focus-visible) {
@@ -75,6 +77,56 @@
   white-space: normal;
 }
 
+.button {
+  display: inline-flex;
+  min-height: 2.35rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 0.62rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 0.65rem;
+  background: rgb(20 23 30 / 82%);
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 20%),
+    inset 0 1px rgb(255 255 255 / 7%);
+  cursor: pointer;
+  font-size: 0.79rem;
+  font-weight: 620;
+  line-height: 1;
+  backdrop-filter: blur(18px);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+.button:hover {
+  border-color: rgb(255 255 255 / 25%);
+  background: rgb(31 35 45 / 92%);
+  transform: translateY(-1px);
+}
+
+.button:active {
+  transform: translateY(0);
+}
+
+.button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+  transform: none;
+}
+
+.button:focus-visible {
+  outline: 2px solid #b9d9ff;
+  outline-offset: 3px;
+}
+
+.button-quiet {
+  color: #c4c9d2;
+}
+
 .toolbar-actions {
   position: relative;
   display: flex;
@@ -104,51 +156,6 @@
 .toolbar-actions .viewer-inspector .profiler-toggle:hover {
   border-color: rgb(255 255 255 / 25%);
   background: var(--viewer-hover);
-}
-
-.button {
-  display: inline-flex;
-  min-height: 2.35rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.7rem;
-  padding: 0.62rem 0.9rem;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 0.65rem;
-  background: rgb(20 23 30 / 82%);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 20%), inset 0 1px rgb(255 255 255 / 7%);
-  cursor: pointer;
-  font-size: 0.79rem;
-  font-weight: 620;
-  line-height: 1;
-  backdrop-filter: blur(18px);
-  transition: border-color 150ms ease, background 150ms ease, color 150ms ease,
-    transform 150ms ease;
-}
-
-.button:hover {
-  border-color: rgb(255 255 255 / 25%);
-  background: rgb(31 35 45 / 92%);
-  transform: translateY(-1px);
-}
-
-.button:active {
-  transform: translateY(0);
-}
-
-.button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-  transform: none;
-}
-
-.button:focus-visible {
-  outline: 2px solid #b9d9ff;
-  outline-offset: 3px;
-}
-
-.button-quiet {
-  color: #c4c9d2;
 }
 
 .button-icon,

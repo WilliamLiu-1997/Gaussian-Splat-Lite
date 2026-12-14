@@ -15,10 +15,6 @@
   box-sizing: border-box;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 body {
   background: inherit;
 }
@@ -49,11 +45,6 @@ button {
   --site-header-height: 0px;
   /* Leave room for the converter's 40px fullscreen button outside the iframe. */
   --camera-mode-right: calc(var(--corner-inset) + 40px + var(--panel-gap));
-}
-
-.conversion-preview .site-header,
-:root:not(.conversion-preview) .toolbar .brand {
-  display: none;
 }
 
 #viewport,
@@ -155,12 +146,13 @@ button {
   margin-right: auto;
 }
 
-.toolbar-actions > .button-primary {
-  color: #cfff58;
-}
-
 .interface.is-source-panel-open .brand {
   z-index: 18;
+}
+
+.conversion-preview .site-header,
+:root:not(.conversion-preview) .toolbar .brand {
+  display: none;
 }
 
 .source-panel-backdrop {
@@ -188,6 +180,10 @@ button {
 .button-primary:hover {
   border-color: #ddff8a;
   background: #ddff8a;
+}
+
+.toolbar-actions > .button-primary {
+  color: #cfff58;
 }
 
 .reference-toggle {
@@ -248,14 +244,6 @@ button {
   border: 0;
 }
 
-.toolbar-select .option-copy label {
-  color: #c4c9d2;
-  cursor: pointer;
-  font-size: 0.75rem;
-  font-weight: 400;
-  white-space: nowrap;
-}
-
 .toolbar-select .option-copy p {
   display: none;
 }
@@ -282,7 +270,9 @@ button {
   border: 1px solid var(--viewer-border);
   border-radius: 1.2rem;
   background: var(--viewer-panel);
-  box-shadow: 0 30px 90px rgb(0 0 0 / 36%), inset 0 1px rgb(255 255 255 / 7%);
+  box-shadow:
+    0 30px 90px rgb(0 0 0 / 36%),
+    inset 0 1px rgb(255 255 255 / 7%);
   text-align: center;
   backdrop-filter: blur(24px);
 }
@@ -340,6 +330,10 @@ button {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
+}
+
+.url-button {
+  min-height: 2.55rem;
 }
 
 .source-actions .button,
@@ -404,8 +398,10 @@ button {
   box-shadow: inset 0 1px rgb(255 255 255 / 4%);
   color: #e2e6ec;
   font-size: 0.72rem;
-  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms
-    ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .url-input::placeholder {
@@ -421,10 +417,6 @@ button {
   border-color: rgb(207 255 88 / 58%);
   background: var(--viewer-input);
   box-shadow: 0 0 0 3px rgb(207 255 88 / 9%);
-}
-
-.url-button {
-  min-height: 2.55rem;
 }
 
 .url-hint {
@@ -468,6 +460,10 @@ button {
   align-items: center;
   gap: 0.25rem;
   min-height: 1.5rem;
+}
+
+.source-up-axis-choices label,
+.toolbar-select .option-copy label {
   color: #c4c9d2;
   cursor: pointer;
   font-size: 0.75rem;
@@ -665,16 +661,5 @@ button {
 
   .toolbar-select .option-control {
     grid-template-columns: auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
   }
 }

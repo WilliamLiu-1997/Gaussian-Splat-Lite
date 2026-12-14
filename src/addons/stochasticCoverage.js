@@ -1,6 +1,6 @@
 import { MaterialState } from "../rendering/MaterialState.js";
-import { createStochasticSplatVariant } from "../rendering/StochasticSplatMaterial.js";
 import { usesNativeWebGPU } from "../rendering/rendererUtils.js";
+import { createStochasticSplatVariant } from "../rendering/StochasticSplatMaterial.js";
 
 /** Four coverage decisions in one fragment, resolved by 4x MSAA. */
 export class StochasticCoverage {

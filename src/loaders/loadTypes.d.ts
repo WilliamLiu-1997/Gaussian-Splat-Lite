@@ -27,10 +27,7 @@ export type SplatSourceArgs = SplatRequestOptions & {
   resolveFile?: SplatFileResolver;
   resolveAsset: (url: string) => Promise<string>;
   signal?: AbortSignal;
-  sendStatus: (status: {
-    loaded: number;
-    total: number;
-  }) => void;
+  sendStatus: (status: { loaded: number; total: number }) => void;
 };
 /** Shared input contract for worker-side decoding. */
 export type SplatLoadArgs = SplatRequestOptions & {

@@ -6,6 +6,7 @@ import type {
   SplatPostDecodeInstruction,
   SplatPostDecodeOutputs,
 } from "./protocol.js";
+
 type CompiledProgram = {
   instructions: SplatPostDecodeInstruction[];
   constants: number[];

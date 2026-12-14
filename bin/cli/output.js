@@ -1,6 +1,6 @@
 import {
-  constants,
   closeSync,
+  constants,
   copyFileSync,
   fsyncSync,
   openSync,

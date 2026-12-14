@@ -1,16 +1,16 @@
 import type { RadReadRequest, RadResourceState } from "../../rad/RadSource.js";
 import type { RadHeader, RadStreamChunk } from "../../rad/radFormat.js";
 import type {
-  RadSelectionReply,
-  RadSelectionRequest,
-} from "./RadSelectionState.js";
-import type { RadStreamSourceMetadata } from "./RadStreamLoader.js";
-import type {
   RadSelectionChunk,
   RadSelectionPreparation,
   prepareRadMerge,
   prepareRadSelection,
 } from "./prepareRadSelection.js";
+import type {
+  RadSelectionReply,
+  RadSelectionRequest,
+} from "./RadSelectionState.js";
+import type { RadStreamSourceMetadata } from "./RadStreamLoader.js";
 import type { RadChunkedCut, RadLodChunk } from "./radLod.js";
 /** Workers own LOD traversal, display preparation, or a persistent page decoder. */
 export declare function createRadStreamHandlers(): {
@@ -41,9 +41,7 @@ export declare function createRadStreamHandlers(): {
       needsPalette: boolean;
     },
     options: {
-      sendStatus: (data: {
-        loaded: number;
-      }) => void;
+      sendStatus: (data: { loaded: number }) => void;
     },
   ): Promise<{
     data: RadStreamChunk;

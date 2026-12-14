@@ -15,6 +15,7 @@ import {
 } from "./shaderUtils.js";
 import { stochasticCoverage } from "./stochasticCoverage.js";
 import { splatViewUniforms } from "./viewUniforms.js";
+
 /**
  * Splat colors and alpha are never negative, so the output skips
  * NodeMaterial's clamp to zero: one max per channel and fragment.

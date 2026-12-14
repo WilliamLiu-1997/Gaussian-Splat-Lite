@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "vcs": {
     "enabled": false,
     "clientKind": "git",
@@ -7,14 +7,15 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "ignore": [
-      "dist/**",
-      "bin/decoder/**",
-      "site/**",
-      "site-dist/**",
-      "rust/target/**",
-      "rust/gaussian-splat-rs/pkg/**",
-      "**/._*"
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/bin/decoder",
+      "!**/site",
+      "!**/site-dist",
+      "!**/rust/target",
+      "!**/rust/gaussian-splat-rs/pkg",
+      "!**/._*"
     ]
   },
   "formatter": {
@@ -22,18 +23,27 @@
     "indentStyle": "space",
     "lineEnding": "lf"
   },
-  "organizeImports": {
-    "enabled": true
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "identifierOrder": "lexicographic"
+          }
+        }
+      }
+    }
   },
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended"
     }
   },
   "overrides": [
     {
-      "include": ["**/*.d.ts"],
+      "includes": ["**/*.d.ts"],
       "linter": {
         "rules": {
           "complexity": {

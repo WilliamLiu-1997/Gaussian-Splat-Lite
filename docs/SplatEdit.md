@@ -59,14 +59,14 @@ Keep an input's edits out of the scene. An edit anywhere in the scene outside a 
 
 ## SplatEdit options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `name` | `string` | Generated | Object name |
+| Option          | Type                     | Default         | Description                                                                                 |
+| --------------- | ------------------------ | --------------- | ------------------------------------------------------------------------------------------- |
+| `name`          | `string`                 | Generated       | Object name                                                                                 |
 | `rgbaBlendMode` | `SplatEditRgbaBlendMode` | `MULTIPLY_RGBA` | How the shapes' color and opacity combine with the model's; see [blend modes](#blend-modes) |
-| `softEdge` | `number` | `0` | Soften the edge of the edited region; `0` gives a hard edge |
-| `sdfSmooth` | `number` | `0` | Smooth transitions between shapes; needs at least two shapes. `0` disables smoothing |
-| `invert` | `boolean` | `false` | Affect the outside of the shapes instead of the inside |
-| `sdfs` | `SplatEditSdf[]` | `null` | Explicit list of shapes, instead of using child objects |
+| `softEdge`      | `number`                 | `0`             | Soften the edge of the edited region; `0` gives a hard edge                                 |
+| `sdfSmooth`     | `number`                 | `0`             | Smooth transitions between shapes; needs at least two shapes. `0` disables smoothing        |
+| `invert`        | `boolean`                | `false`         | Affect the outside of the shapes instead of the inside                                      |
+| `sdfs`          | `SplatEditSdf[]`         | `null`          | Explicit list of shapes, instead of using child objects                                     |
 
 Shapes are normally children of the edit: use `edit.add(sdf)` and `edit.remove(sdf)`. If you set an explicit `sdfs` list, it is used instead of the children; manage it with `edit.addSdf(sdf)`, which skips duplicates, and `edit.removeSdf(sdf)`.
 
@@ -74,23 +74,23 @@ SDF and Blind edit groups apply in the order they were created. Change `edit.ord
 
 ## Blend modes
 
-| Mode | Description |
-| --- | --- |
-| `MULTIPLY_RGBA` | Multiply the model's color and opacity by the shape's values |
-| `SET_RGBA` | Replace the model's color and opacity with the shape's values |
-| `ADD_RGBA` | Add the shape's values to the model's color and opacity |
+| Mode            | Description                                                   |
+| --------------- | ------------------------------------------------------------- |
+| `MULTIPLY_RGBA` | Multiply the model's color and opacity by the shape's values  |
+| `SET_RGBA`      | Replace the model's color and opacity with the shape's values |
+| `ADD_RGBA`      | Add the shape's values to the model's color and opacity       |
 
 Only the channels a shape assigns are affected. A `THREE.Color` assigns red, green, and blue; `opacity` assigns alpha. For example, `color: { r: 1, g: 0.5 }` with `SET_RGBA` replaces only red and green. Set a channel to `undefined` to stop assigning it.
 
 ## SplatEditSdf options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `type` | `SplatEditSdfType` | `SPHERE` | Shape |
-| `color` | `THREE.Color \| { r?: number; g?: number; b?: number }` | Unassigned | Color applied inside the shape |
-| `opacity` | `number` | Unassigned | Opacity applied inside the shape |
-| `radius` | `number` | `0` | Radius of a sphere, cylinder, capsule, and similar shapes |
-| `invert` | `boolean` | `false` | Affect the outside of this shape instead of the inside |
+| Option    | Type                                                    | Default    | Description                                               |
+| --------- | ------------------------------------------------------- | ---------- | --------------------------------------------------------- |
+| `type`    | `SplatEditSdfType`                                      | `SPHERE`   | Shape                                                     |
+| `color`   | `THREE.Color \| { r?: number; g?: number; b?: number }` | Unassigned | Color applied inside the shape                            |
+| `opacity` | `number`                                                | Unassigned | Opacity applied inside the shape                          |
+| `radius`  | `number`                                                | `0`        | Radius of a sphere, cylinder, capsule, and similar shapes |
+| `invert`  | `boolean`                                               | `false`    | Affect the outside of this shape instead of the inside    |
 
 Shapes (`SplatEditSdfType`): `ALL`, `PLANE`, `SPHERE`, `BOX`, `ELLIPSOID`, `CYLINDER`, `CAPSULE`, `INFINITE_CONE`.
 

@@ -35,4 +35,5 @@ type NeuralDenoiseShaders = {
   };
   groups: number;
 };
+
 export {};

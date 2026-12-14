@@ -1,14 +1,14 @@
 import type * as THREE from "three";
 import type { GaussianSplatCompatibleRenderer } from "../rendering/rendererUtils.js";
-import type { IndexedTextures } from "./IndexedTextures.js";
-import type { SplatOpacityTable } from "./SplatOpacityTable.js";
-import { Splats, type SplatsOptions } from "./Splats.js";
 import type {
   ReorderedSplatResult,
   SplatBlindField,
   SplatResult,
 } from "./defines.js";
+import type { IndexedTextures } from "./IndexedTextures.js";
 import type { PendingUploads } from "./pendingUploads.js";
+import type { SplatOpacityTable } from "./SplatOpacityTable.js";
+import { Splats, type SplatsOptions } from "./Splats.js";
 import type { ShPalette } from "./shPalette.js";
 import type {
   ForEachSplatOptions,

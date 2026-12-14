@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+
 type SplatFields = {
   center: THREE.Vector3;
   scales: THREE.Vector3;

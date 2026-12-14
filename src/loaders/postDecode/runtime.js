@@ -23,6 +23,7 @@ import {
   allocateSplatPostDecodeRegisters,
   getInstructionCount,
 } from "./registers.js";
+
 const MAX_BLOCK_SIZE = 512;
 const MAX_REGISTER_BYTES = 4 * 1024 ** 2;
 function getBlockSize(registerValueCount, processCount) {

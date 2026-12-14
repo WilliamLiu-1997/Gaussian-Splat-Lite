@@ -22,13 +22,13 @@ export default defineConfig({
   resolve: {
     alias: {
       ...converterAliases,
-      "gaussian-splat-lite": path.resolve(__dirname, "src/index.js"),
+      "gaussian-splat-lite": path.resolve(import.meta.dirname, "src/index.js"),
     },
   },
 
   build: {
     target: "es2022",
-    rollupOptions: {
+    rolldownOptions: {
       input: [
         "index.html",
         "converter/index.html",
@@ -66,8 +66,12 @@ export default defineConfig({
 
   worker: {
     format: "es",
-    rollupOptions: {
-      treeshake: "smallest",
+    rolldownOptions: {
+      treeshake: {
+        moduleSideEffects: false,
+        propertyReadSideEffects: false,
+        unknownGlobalSideEffects: false,
+      },
       output: {
         entryFileNames: (chunk) =>
           chunk.facadeModuleId?.includes("/converter/")

@@ -16,6 +16,7 @@ export function createViewerUI({
   const cameraHelp = createCameraHelp(statusBar);
   const modelControls = document.querySelector("#model-controls");
   const emptyState = document.querySelector("#empty-state");
+  const loadUrlButton = document.querySelector("#load-url");
   const sourcePanelBackdrop = document.querySelector("#source-panel-backdrop");
   const sourcePanelToggle = document.querySelector("#source-panel-toggle");
   const sourcePanelClose = document.querySelector("#source-panel-close");
@@ -38,6 +39,7 @@ export function createViewerUI({
   const stats = createPerformanceStats(document);
 
   let hasModel = false;
+  let indexingArchive = false;
   const events = new window.AbortController();
 
   function setRenderOptionsOpen(open) {
@@ -64,6 +66,7 @@ export function createViewerUI({
     modelControls.hidden = !hasModel;
     modelControls.inert = sourcePanelOpen || loading;
     emptyState.inert = loading;
+    loadUrlButton.disabled = loading;
     renderOptionsPanel.inert = loading;
   }
 
@@ -105,11 +108,13 @@ export function createViewerUI({
     total = file.size,
     stage = "download",
   ) {
-    const wasHidden = loadingPanel.hidden;
-    loadingBackdrop.hidden = false;
-    loadingPanel.hidden = false;
-    syncBackgroundInteractivity();
-    if (wasHidden) loadingCancelButton.focus();
+    indexingArchive = stage === "archive";
+    if (loadingPanel.hidden) {
+      loadingBackdrop.hidden = false;
+      loadingPanel.hidden = false;
+      syncBackgroundInteractivity();
+      loadingCancelButton.focus();
+    }
     loadingProgress.setName(file.name);
     loadingProgress.update(loaded, total, stage);
   }
@@ -187,7 +192,7 @@ export function createViewerUI({
       if (!stats.update(time, rendered) || !stream) return;
       const streamStats = stream.stats;
       fileStats.textContent = formatStreamStats(streamStats);
-      if (!loadingPanel.hidden)
+      if (!loadingPanel.hidden && !indexingArchive)
         loadingProgress.update(streamStats.loadProgress, 1, "stream");
     },
     dispose() {

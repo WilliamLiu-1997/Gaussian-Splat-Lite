@@ -118,7 +118,6 @@ function showResult(index) {
 }
 function showSummary() {
   const { details } = result;
-  el("zip").hidden = details?.canPack === false;
   const stats = details
     ? `${details.count} ${details.count === 1 ? "file" : "files"} · ${(details.size / 1048576).toFixed(2)} MiB`
     : "File details unavailable";

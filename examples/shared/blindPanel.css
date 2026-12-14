@@ -45,7 +45,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .blind-panel {
-    transition: opacity 150ms ease-out, display 150ms allow-discrete;
+    transition:
+      opacity 150ms ease-out,
+      display 150ms allow-discrete;
 
     @starting-style {
       opacity: 0;

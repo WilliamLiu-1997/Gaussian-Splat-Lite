@@ -45,8 +45,10 @@
 @media (prefers-reduced-motion: no-preference) {
   #camera-help {
     opacity: 0;
-    transition: opacity 150ms ease-out, display 150ms allow-discrete, overlay
-      150ms allow-discrete;
+    transition:
+      opacity 150ms ease-out,
+      display 150ms allow-discrete,
+      overlay 150ms allow-discrete;
   }
 
   #camera-help:popover-open {

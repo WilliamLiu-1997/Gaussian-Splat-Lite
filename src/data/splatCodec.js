@@ -1,4 +1,5 @@
 import { fromHalf, toHalf } from "../utils/numeric.js";
+
 const F32_EPSILON = 1.192_092_895_507_812_5e-7;
 const SMALLEST_THREE_SCALE = 511 * Math.SQRT2;
 const SMALLEST_THREE_DECODE_SCALE = 1 / SMALLEST_THREE_SCALE;

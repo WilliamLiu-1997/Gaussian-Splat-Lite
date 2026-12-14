@@ -1,5 +1,5 @@
-import { IndexedSplats } from "./IndexedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "./defines.js";
+import { IndexedSplats } from "./IndexedSplats.js";
 import { lowerBound } from "./splatData.js";
 /** Eight shared 65,536-record RAD slots, one page per texture array layer. */
 export class RadPagedSplats extends IndexedSplats {

@@ -1,9 +1,9 @@
 import { MathUtils } from "three";
-import { RadStreamBatch } from "./RadStreamBatch.js";
 import {
   preparationRequestBytes,
   radSelectionResult,
 } from "./prepareRadSelection.js";
+import { RadStreamBatch } from "./RadStreamBatch.js";
 
 /** The ready, preparing and displayed cuts share a worker-side selection baseline. */
 export class RadDisplay {

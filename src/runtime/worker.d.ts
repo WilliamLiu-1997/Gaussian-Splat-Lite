@@ -4,6 +4,7 @@ import type {
   resolveAsset,
   resolveFile,
 } from "../loaders/workerDecode.js";
+
 declare const rpcHandlers: {
   loadSplats: typeof loadSplats;
   loadProceduralSplats: typeof loadProceduralSplats;

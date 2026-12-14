@@ -21,18 +21,18 @@ For SOG v3 models, `splats.blindFields` lists the available Blind fields, and `i
 
 The constructor and `initialize()` accept `SplatsOptions`:
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `url` | `string` | `undefined` | PLY/SPZ/SOG/RAD file or SOG `meta.json` URL |
-| `file` | `Blob` (including `File`) | `undefined` | Local file |
-| `fileBytes` | `Uint8Array \| ArrayBuffer` | `undefined` | Complete file data in memory |
-| `fileType` | `SplatFileType` | Detected from the name | Set the format explicitly |
-| `fileName` | `string` | `File.name` when available | Name used to detect the format |
-| `maxSh` | `number` | `4` | Maximum SH degree to decode and store; integer `0`–`4`, further limited by the model's degree |
-| `blindData` | `boolean` | `true` | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md); `false` skips its decoding and storage |
-| `resolveFile` | `SplatFileResolver` | `undefined` | Supply the extra files of a split SOG or RAD model; see [local split files](SplatLoader.md#local-split-files) |
-| `postDecode` | `SplatPostDecodeProgram` | `undefined` | [Change each Splat while loading](PostDecode.md) |
-| `onProgress` | `(event: SplatProgressEvent) => void` | `undefined` | [Loading progress](SplatLoader.md#loading-progress) callback |
+| Option        | Type                                  | Default                    | Description                                                                                                   |
+| ------------- | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `url`         | `string`                              | `undefined`                | PLY/SPZ/SOG/RAD file or SOG `meta.json` URL                                                                   |
+| `file`        | `Blob` (including `File`)             | `undefined`                | Local file                                                                                                    |
+| `fileBytes`   | `Uint8Array \| ArrayBuffer`           | `undefined`                | Complete file data in memory                                                                                  |
+| `fileType`    | `SplatFileType`                       | Detected from the name     | Set the format explicitly                                                                                     |
+| `fileName`    | `string`                              | `File.name` when available | Name used to detect the format                                                                                |
+| `maxSh`       | `number`                              | `4`                        | Maximum SH degree to decode and store; integer `0`–`4`, further limited by the model's degree                 |
+| `blindData`   | `boolean`                             | `true`                     | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md); `false` skips its decoding and storage        |
+| `resolveFile` | `SplatFileResolver`                   | `undefined`                | Supply the extra files of a split SOG or RAD model; see [local split files](SplatLoader.md#local-split-files) |
+| `postDecode`  | `SplatPostDecodeProgram`              | `undefined`                | [Change each Splat while loading](PostDecode.md)                                                              |
+| `onProgress`  | `(event: SplatProgressEvent) => void` | `undefined`                | [Loading progress](SplatLoader.md#loading-progress) callback                                                  |
 
 Choose at most one of `url`, `file`, or `fileBytes`; combining them throws.
 
@@ -40,19 +40,19 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 
 ## Methods
 
-| API | Description |
-| --- | --- |
-| `initialized` / `isInitialized` | Promise that resolves when loading finishes, and whether it has |
-| `initialize(options)` | Load new data from a URL, file, or bytes, replacing what was there. Returns the new `initialized` promise |
-| `getNumSplats()` / `getNumSh()` | Splat count, and the level of view-dependent color (spherical harmonics degree) the model has |
-| `getByteLength()` | Estimated CPU memory used by the model in bytes |
-| `getTextureByteLength()` | Estimated GPU memory used by the model's textures in bytes |
-| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices), or `undefined` if unavailable. Both flags default to `true`. Pass `false` to skip `sh` or `blind` |
-| `extra` | Application-defined JSON from the current SOG file, or `undefined` when absent |
-| `sceneExtra` | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent |
-| `forEachCenter(callback)` | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index |
-| `forEachSplat(callback, options?)` | Visit each Splat as one object with `index` and `storageIndex`. All five attributes are included by default. Pass `{ step: 10 }` to visit every tenth Splat |
-| `dispose()` | Cancel loading and release the data |
+| API                                          | Description                                                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialized` / `isInitialized`              | Promise that resolves when loading finishes, and whether it has                                                                                             |
+| `initialize(options)`                        | Load new data from a URL, file, or bytes, replacing what was there. Returns the new `initialized` promise                                                   |
+| `getNumSplats()` / `getNumSh()`              | Splat count, and the level of view-dependent color (spherical harmonics degree) the model has                                                               |
+| `getByteLength()`                            | Estimated CPU memory used by the model in bytes                                                                                                             |
+| `getTextureByteLength()`                     | Estimated GPU memory used by the model's textures in bytes                                                                                                  |
+| `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices), or `undefined` if unavailable. Both flags default to `true`. Pass `false` to skip `sh` or `blind`                  |
+| `extra`                                      | Application-defined JSON from the current SOG file, or `undefined` when absent                                                                              |
+| `sceneExtra`                                 | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent                                                                     |
+| `forEachCenter(callback)`                    | Visit only the center of every Splat, as `(index, x, y, z)`, for example to build a spatial index                                                           |
+| `forEachSplat(callback, options?)`           | Visit each Splat as one object with `index` and `storageIndex`. All five attributes are included by default. Pass `{ step: 10 }` to visit every tenth Splat |
+| `dispose()`                                  | Cancel loading and release the data                                                                                                                         |
 
 Calling `initialize()` again or `dispose()` cancels a load still in progress; its promise rejects with `AbortError`.
 
@@ -82,7 +82,13 @@ for (const id of streaming.sourceIds) {
   toWorld.multiplyMatrices(streaming.group.matrixWorld, source.getTransform());
   source.forEachSplat(
     ({ center }) => points.push(center.clone().applyMatrix4(toWorld)),
-    { step: 10, scales: false, quaternion: false, opacity: false, color: false },
+    {
+      step: 10,
+      scales: false,
+      quaternion: false,
+      opacity: false,
+      color: false,
+    },
   );
 }
 ```
@@ -93,12 +99,12 @@ Use the `index` from `forEachSplat()`, `forEachCenter()`, or a [raycast hit](Spl
 
 The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`, so you can use it to fill a lookup table for that model. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
 
-| Data | Index |
-| --- | --- |
-| PLY, SPZ, SOG, or RAD file | Position of the Splat in the file, from 0 |
-| [ProceduralSplats](ProceduralSplats.md) | Position in your input arrays |
-| [Streamed RAD](RadStreamScheduler.md) | Position in the whole RAD model, across all its files |
-| [Streamed SOG](SogStreamScheduler.md) or [LCC2](Lcc2StreamScheduler.md) | Position in the chunk file that `hit.object` shows |
+| Data                                                                    | Index                                                 |
+| ----------------------------------------------------------------------- | ----------------------------------------------------- |
+| PLY, SPZ, SOG, or RAD file                                              | Position of the Splat in the file, from 0             |
+| [ProceduralSplats](ProceduralSplats.md)                                 | Position in your input arrays                         |
+| [Streamed RAD](RadStreamScheduler.md)                                   | Position in the whole RAD model, across all its files |
+| [Streamed SOG](SogStreamScheduler.md) or [LCC2](Lcc2StreamScheduler.md) | Position in the chunk file that `hit.object` shows    |
 
 An index keeps pointing at the same Splat for as long as the data exists, but not every index can be read:
 

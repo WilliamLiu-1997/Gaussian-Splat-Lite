@@ -1,6 +1,6 @@
 import {
-  constants,
   accessSync,
+  constants,
   lstatSync,
   mkdirSync,
   mkdtempSync,

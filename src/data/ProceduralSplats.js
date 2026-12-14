@@ -1,6 +1,6 @@
 import { workerPool } from "../runtime/SplatWorker.js";
-import { Splats } from "./Splats.js";
 import { prepareProceduralInput } from "./proceduralInput.js";
+import { Splats } from "./Splats.js";
 
 export class ProceduralSplats extends Splats {
   constructor(dataOrWorker, parameters) {

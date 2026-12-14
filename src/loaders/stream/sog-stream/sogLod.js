@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from "three";
+
 function fail(message) {
   throw new Error(`Streamed SOG: ${message}`);
 }

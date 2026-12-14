@@ -21,6 +21,7 @@ import {
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
+
 const SH_TEXTURE_KEYS = [...SH_KEYS, "shLabels"];
 function packedCenters(words) {
   return new Float32Array(words.buffer, words.byteOffset, words.length);

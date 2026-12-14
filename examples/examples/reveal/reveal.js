@@ -9,8 +9,8 @@ import { mountExampleShell } from "../shared/exampleShell.js";
 import { bindModelSelect } from "../shared/modelSelect.js";
 import { frameExampleModel, placeExampleModel } from "../shared/models.js";
 import { bindPerformanceMode } from "../shared/performanceMode.js";
-import { SplatReveal } from "./SplatReveal.js";
 import { junkShopReveal as preset } from "./junkShopReveal.js";
+import { SplatReveal } from "./SplatReveal.js";
 
 const shell = mountExampleShell({
   title: "Reveal",

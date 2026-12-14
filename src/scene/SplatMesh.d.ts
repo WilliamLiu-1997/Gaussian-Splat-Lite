@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { Splats } from "../data/Splats.js";
 import type { SplatFileType } from "../data/defines.js";
+import type { Splats } from "../data/Splats.js";
 import type {
   SplatFileResolver,
   SplatProgressEvent,
@@ -117,11 +117,7 @@ export declare class SplatMesh extends THREE.Object3D {
   ): void;
   /** Edits applying to this mesh, in order, each with its SDF shapes. */
   private collectEditGroups;
-  updateVersion({
-    sort,
-  }?: {
-    sort?: boolean;
-  }): void;
+  updateVersion({ sort }?: { sort?: boolean }): void;
   updateMappingVersion(): void;
   /** @internal Record a streaming fade without requesting another depth sort. */
   updateFadeVersion(): void;

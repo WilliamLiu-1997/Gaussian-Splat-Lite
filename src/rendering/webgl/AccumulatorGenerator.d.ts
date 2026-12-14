@@ -1,7 +1,7 @@
 import type * as THREE from "three";
+import type { GaussianSplatCompatibleRenderer } from "../rendererUtils.js";
 import type { SplatMapping } from "../SplatAccumulator.js";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
-import type { GaussianSplatCompatibleRenderer } from "../rendererUtils.js";
 import type { WebGLFallbackAccumulatorGenerator } from "../webgl-fallback/AccumulatorGenerator.js";
 export declare function createWebGLAccumulatorTarget(
   width: number,

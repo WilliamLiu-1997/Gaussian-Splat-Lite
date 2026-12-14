@@ -84,8 +84,8 @@ export function neuralDenoiseGLSL(wgsl) {
       `${type} ${name}(${args.replace(/(\w+): (\w+)/g, "$2 $1")})`,
   );
   code = code.replace(
-    /\b(let|var) (\w+): (\w+)(\[\d+\])?/g,
-    (_, kind, name, type, count = "") => `${type} ${name}${count}`,
+    /\b(?:let|var) (\w+): (\w+)(\[\d+\])?/g,
+    (_, name, type, count = "") => `${type} ${name}${count}`,
   );
   code = code.replace(
     /const (\w+) = (\w+)(\[\d+\])?\(/g,

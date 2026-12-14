@@ -10,8 +10,7 @@ export function bindPerformanceMode(
       <div class="option-copy"><label for="performance-mode">Performance Mode</label></div>
       <div class="option-control">
         <output class="toggle-value" for="performance-mode">Off</output>
-        <input class="toggle-input" id="performance-mode" type="checkbox" role="switch" />
-        <label class="toggle-track" for="performance-mode" aria-hidden="true"></label>
+        <input class="toggle-input" id="performance-mode" type="checkbox" />
       </div>
     </div>`,
   );

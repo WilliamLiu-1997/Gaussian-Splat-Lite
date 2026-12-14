@@ -2,6 +2,7 @@ import {
   NEURAL_DENOISE_UNIFORM_FLOATS,
   neuralDenoiseShaders,
 } from "./neuralDenoiseShaders.js";
+
 const HALF = "rgba16float";
 const DEPTH = "rg32float";
 const CELLS = "rgba32float";

@@ -1,4 +1,4 @@
-import { buffer, Fn, int, mat4, mix, step, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, buffer, int, mat4, mix, step, vec2, vec3, vec4 } from "three/tsl";
 
 const offsets = vec4(0, 1, 2, 3);
 

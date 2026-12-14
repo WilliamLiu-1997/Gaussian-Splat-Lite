@@ -17,28 +17,28 @@ Every option except `renderer` and `timer` is also a property, so you can change
 
 ## Basic options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `renderer` | `WebGPURenderer \| THREE.WebGLRenderer` | Required | Your Three.js renderer |
-| `onDirty` | `() => void` | `undefined` | Called when the image needs a redraw; see [on-demand rendering](#on-demand-rendering) |
-| `autoUpdate` | `boolean` | `true` | Update Splats automatically on each render. Set to `false` to call `update()` yourself |
-| `preUpdate` | `boolean` | `true` | On WebGL, update before drawing so changes show in the same frame. In WebXR, updates run after drawing. Not used on native WebGPU |
-| `timer` | `THREE.Timer` | New internal timer | Share your own timer with [`onFrame`](SplatMesh.md#scene-integration) animations; update it yourself when supplied |
-| `premultipliedAlpha` | `boolean` | `true` | Blend with premultiplied alpha |
+| Option               | Type                                    | Default            | Description                                                                                                                       |
+| -------------------- | --------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `renderer`           | `WebGPURenderer \| THREE.WebGLRenderer` | Required           | Your Three.js renderer                                                                                                            |
+| `onDirty`            | `() => void`                            | `undefined`        | Called when the image needs a redraw; see [on-demand rendering](#on-demand-rendering)                                             |
+| `autoUpdate`         | `boolean`                               | `true`             | Update Splats automatically on each render. Set to `false` to call `update()` yourself                                            |
+| `preUpdate`          | `boolean`                               | `true`             | On WebGL, update before drawing so changes show in the same frame. In WebXR, updates run after drawing. Not used on native WebGPU |
+| `timer`              | `THREE.Timer`                           | New internal timer | Share your own timer with [`onFrame`](SplatMesh.md#scene-integration) animations; update it yourself when supplied                |
+| `premultipliedAlpha` | `boolean`                               | `true`             | Blend with premultiplied alpha                                                                                                    |
 
 ## Quality options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `maxStdDev` | `number` | `Math.sqrt(8)` | How far each Splat extends from its center. Lower values trim its soft outer edge and render faster, without leaving a hard edge. `Math.sqrt(4)` to `Math.sqrt(9)` looks acceptable |
-| `minPixelRadius` | `number` | `1` | Skip Splats smaller than this radius in screen pixels |
-| `minAlpha` | `number` | `0.5 / 255` | Hide the parts of a Splat more transparent than this |
-| `preBlurAmount` | `number` | `0.3` | Enlarge and soften Splats. Use `0` for models trained with anti-aliasing |
-| `blurAmount` | `number` | `0` | Soften Splats while adjusting their opacity to compensate. For models trained with anti-aliasing, use `0.3` together with `preBlurAmount: 0` |
-| `focusDistance` | `number` | `10` | Distance along the camera's viewing direction to the plane of sharp focus, in world units |
-| `apertureRadius` | `number` | `0` | Perspective lens opening radius in world units. Increase it to soften foreground and background Splats. Zero disables depth of field |
-| `clipXY` | `number` | `1.25` | How far outside the view a Splat's center may be before the Splat is skipped; `1` cuts exactly at the edge |
-| `focalAdjustment` | `number` | `2` | Adjust the size of Splats on screen; higher values generally look sharper |
+| Option            | Type     | Default        | Description                                                                                                                                                                         |
+| ----------------- | -------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxStdDev`       | `number` | `Math.sqrt(8)` | How far each Splat extends from its center. Lower values trim its soft outer edge and render faster, without leaving a hard edge. `Math.sqrt(4)` to `Math.sqrt(9)` looks acceptable |
+| `minPixelRadius`  | `number` | `1`            | Skip Splats smaller than this radius in screen pixels                                                                                                                               |
+| `minAlpha`        | `number` | `0.5 / 255`    | Hide the parts of a Splat more transparent than this                                                                                                                                |
+| `preBlurAmount`   | `number` | `0.3`          | Enlarge and soften Splats. Use `0` for models trained with anti-aliasing                                                                                                            |
+| `blurAmount`      | `number` | `0`            | Soften Splats while adjusting their opacity to compensate. For models trained with anti-aliasing, use `0.3` together with `preBlurAmount: 0`                                        |
+| `focusDistance`   | `number` | `10`           | Distance along the camera's viewing direction to the plane of sharp focus, in world units                                                                                           |
+| `apertureRadius`  | `number` | `0`            | Perspective lens opening radius in world units. Increase it to soften foreground and background Splats. Zero disables depth of field                                                |
+| `clipXY`          | `number` | `1.25`         | How far outside the view a Splat's center may be before the Splat is skipped; `1` cuts exactly at the edge                                                                          |
+| `focalAdjustment` | `number` | `2`            | Adjust the size of Splats on screen; higher values generally look sharper                                                                                                           |
 
 A Splat's radius on screen is limited automatically to the short side of the viewport.
 
@@ -55,15 +55,15 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 
 ## Sorting and blending options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `sortRadial` | `boolean` | `true` | Sort by distance from the camera for steadier results during rotation. Set to `false` to sort by Z-depth |
-| `fastSort` | `boolean` | `true` | Faster, lower-precision sorting. Has no effect on stochastic rendering |
-| `minSortIntervalMs` | `number` | `0` | Minimum time between sorts on WebGL. Not used on native WebGPU |
-| `transparent` | `boolean` | `true` | Blend Splats as transparent objects |
-| `encodeLinear` | `boolean` | `undefined` | Convert model colors from sRGB to linear before blending; `false` keeps their sRGB values. Chosen automatically when unset |
-| `depthTest` | `boolean` | `true` | Let other geometry hide the Splats behind it |
-| `depthWrite` | `boolean` | `false` | Write Splat depth. Normally leave off, because most of a Splat is transparent |
+| Option              | Type      | Default     | Description                                                                                                                |
+| ------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `sortRadial`        | `boolean` | `true`      | Sort by distance from the camera for steadier results during rotation. Set to `false` to sort by Z-depth                   |
+| `fastSort`          | `boolean` | `true`      | Faster, lower-precision sorting. Has no effect on stochastic rendering                                                     |
+| `minSortIntervalMs` | `number`  | `0`         | Minimum time between sorts on WebGL. Not used on native WebGPU                                                             |
+| `transparent`       | `boolean` | `true`      | Blend Splats as transparent objects                                                                                        |
+| `encodeLinear`      | `boolean` | `undefined` | Convert model colors from sRGB to linear before blending; `false` keeps their sRGB values. Chosen automatically when unset |
+| `depthTest`         | `boolean` | `true`      | Let other geometry hide the Splats behind it                                                                               |
+| `depthWrite`        | `boolean` | `false`     | Write Splat depth. Normally leave off, because most of a Splat is transparent                                              |
 
 With automatic updates on WebGL2, overlapping Splats may briefly appear in the wrong order when the camera or Splats move. Streamed scenes keep showing the current level of detail until the next one is ready.
 
@@ -71,32 +71,32 @@ For [manual updates](#methods), use `await splatRenderer.update({ scene, camera 
 
 ## Stochastic rendering options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `stochastic` | `boolean` | `false` | Use stochastic rendering, which draws Splats from front to back; smooth its noise with neural denoising |
-| `autoAdvanceStochasticSample` | `boolean` | `true` | Change the noise pattern on every render, including in WebXR |
+| Option                        | Type      | Default | Description                                                                                             |
+| ----------------------------- | --------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `stochastic`                  | `boolean` | `false` | Use stochastic rendering, which draws Splats from front to back; smooth its noise with neural denoising |
+| `autoAdvanceStochasticSample` | `boolean` | `true`  | Change the noise pattern on every render, including in WebXR                                            |
 
 See [Stochastic rendering](StochasticRendering.md) for setup.
 
 ## Properties
 
-| Property | Type / default | Description |
-| --- | --- | --- |
+| Property           | Type / default       | Description                                                                                          |
+| ------------------ | -------------------- | ---------------------------------------------------------------------------------------------------- |
 | `stochasticActive` | Read-only, `boolean` | Whether stochastic rendering is currently being drawn; it changes shortly after you set `stochastic` |
-| `stochasticSample` | `0` | Noise pattern index. Set `autoAdvanceStochasticSample = false` to control it yourself |
-| `synchronousSort` | Read-only, `boolean` | `true` when Splats are always sorted before they are drawn, as on native WebGPU |
+| `stochasticSample` | `0`                  | Noise pattern index. Set `autoAdvanceStochasticSample = false` to control it yourself                |
+| `synchronousSort`  | Read-only, `boolean` | `true` when Splats are always sorted before they are drawn, as on native WebGPU                      |
 
 ## Methods
 
-| Method | Description |
-| --- | --- |
-| `update({ scene, camera, waitForSort })` | Update the Splats for the scene and camera. Returns a promise. `waitForSort` defaults to `true` |
-| `shrinkResources({ scene, camera })` | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise |
-| `prepareShaderModifiers(modifiers)` | Prepare effects before you show them. Returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
-| `getCachedShaderModifiers()` | Return a copy of each ordered modifier list currently cached by this renderer |
-| `releaseShaderModifiers(modifiers)` | Release a saved list without interrupting active effects |
-| `clearSplats()` | Clear the Splats from the display without removing models from the scene |
-| `dispose()` | Release this renderer's resources |
+| Method                                   | Description                                                                                                                   |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `update({ scene, camera, waitForSort })` | Update the Splats for the scene and camera. Returns a promise. `waitForSort` defaults to `true`                               |
+| `shrinkResources({ scene, camera })`     | Update, then release memory that is no longer needed, for example after removing models or SDF edits; returns a promise       |
+| `prepareShaderModifiers(modifiers)`      | Prepare effects before you show them. Returns a promise. See [Preparing and caching](SplatModifiers.md#preparing-and-caching) |
+| `getCachedShaderModifiers()`             | Return a copy of each ordered modifier list currently cached by this renderer                                                 |
+| `releaseShaderModifiers(modifiers)`      | Release a saved list without interrupting active effects                                                                      |
+| `clearSplats()`                          | Clear the Splats from the display without removing models from the scene                                                      |
+| `dispose()`                              | Release this renderer's resources                                                                                             |
 
 Custom settings on `splatRenderer.material` are preserved when switching between sorted and stochastic rendering.
 

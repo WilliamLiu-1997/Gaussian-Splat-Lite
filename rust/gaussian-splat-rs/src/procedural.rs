@@ -38,9 +38,10 @@ pub fn encode_procedural_splats(
         let p = attribute(centers, i, [0.0; 3]);
         let s = attribute(scales, i, [1.0; 3]);
         let [alpha] = attribute(opacities, i, [1.0]);
-        if !p.iter().all(|x| x.is_finite())
-            || !s.iter().all(|&x| x.is_finite() && x >= 0.0)
-            || !(alpha.is_finite() && alpha >= 0.0)
+        if p.iter().any(|x| !x.is_finite())
+            || s.iter().any(|&x| !x.is_finite() || x < 0.0)
+            || !alpha.is_finite()
+            || alpha < 0.0
         {
             return Err(JsError::new("Invalid procedural center, scale or opacity"));
         }

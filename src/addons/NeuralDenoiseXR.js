@@ -79,7 +79,7 @@ export class NeuralDenoiseXR {
       this.output = new QuadMesh(material);
     } else {
       this.output = new Mesh(new PlaneGeometry(2, 2), this.views[0].pass.copy);
-      this.output.onBeforeRender = (renderer, scene, camera) => {
+      this.output.onBeforeRender = (renderer, _scene, camera) => {
         const { denoise } = this.views.find((view) => view.eye === camera);
         const uniforms = this.output.material.uniforms;
         uniforms.image.value = denoise.textureNode.value;

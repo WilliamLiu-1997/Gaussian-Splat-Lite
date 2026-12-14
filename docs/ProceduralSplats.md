@@ -21,13 +21,13 @@ await mesh.initialized;
 
 Use a `Float32Array` for each attribute, with Splats in the same order across arrays. Only `centers` is required. For `n` Splats, supply `3 * n` center values.
 
-| Array | Values per Splat | Default |
-| --- | --- | --- |
-| `centers` | 3: XYZ position | Required |
-| `scales` | 3: size along each of the Splat's axes, 0 or more | `1, 1, 1` |
-| `colors` | 3: RGB | White |
-| `quaternions` | 4: rotation in XYZW order | No rotation |
-| `opacities` | 1: opacity, 0 or more | `1` |
+| Array         | Values per Splat                                  | Default     |
+| ------------- | ------------------------------------------------- | ----------- |
+| `centers`     | 3: XYZ position                                   | Required    |
+| `scales`      | 3: size along each of the Splat's axes, 0 or more | `1, 1, 1`   |
+| `colors`      | 3: RGB                                            | White       |
+| `quaternions` | 4: rotation in XYZW order                         | No rotation |
+| `opacities`   | 1: opacity, 0 or more                             | `1`         |
 
 - **The constructor takes ownership of the buffers.** Passing arrays directly detaches their buffers, including any other views of the same buffers. Use `.slice()` first to keep a copy.
 - **Indices match your arrays.** `getSplat(i)`, the callback's `index`, and raycast hits use the original input order. For shader lookups, use the callback's [`storageIndex`](Splats.md#indices).
@@ -40,7 +40,10 @@ Filling the arrays for a large model can block the page. Pass a function that cr
 
 ```js
 const splats = new ProceduralSplats(
-  () => new Worker(new URL("./generate-splats.js", import.meta.url), { type: "module" }),
+  () =>
+    new Worker(new URL("./generate-splats.js", import.meta.url), {
+      type: "module",
+    }),
   { count: 1_000_000 },
 );
 const mesh = new SplatMesh({ splats });
@@ -68,7 +71,10 @@ self.onmessage = ({ data: { count } }) => {
   }
 
   const data = { centers, colors, scales };
-  self.postMessage(data, Object.values(data).map((array) => array.buffer));
+  self.postMessage(
+    data,
+    Object.values(data).map((array) => array.buffer),
+  );
 };
 ```
 

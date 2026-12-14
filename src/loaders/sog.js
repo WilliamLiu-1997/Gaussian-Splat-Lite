@@ -4,6 +4,7 @@ import { wasmCall, wasmFree } from "../runtime/wasmCall.js";
 import { openSogSource, readSogAsset } from "./sog/SogSource.js";
 import { readZip } from "./sog/sogZip.js";
 import { joinBytes as join } from "./source.js";
+
 function fail(message) {
   throw new Error(`SOG: ${message}`);
 }

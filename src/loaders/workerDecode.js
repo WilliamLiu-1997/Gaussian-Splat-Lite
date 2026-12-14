@@ -8,6 +8,7 @@ import { reorderSplats } from "./morton.js";
 import { applySplatPostDecode } from "./postDecode/runtime.js";
 import { isRadPrefix, loadRad } from "./rad.js";
 import { isSogPrefix, loadSog } from "./sog.js";
+
 /** Limit worker messages while always reporting stage boundaries. */
 function createStageProgress(sendStatus, stage) {
   if (!sendStatus) return undefined;

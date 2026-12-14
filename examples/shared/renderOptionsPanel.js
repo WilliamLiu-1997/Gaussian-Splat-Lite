@@ -93,10 +93,6 @@ export function createRenderOptionsPanel({
       control.append(output, input);
       if (isToggle) {
         row.classList.add("option-row-toggle");
-        const toggle = createElement("label", "toggle-track");
-        toggle.htmlFor = input.id;
-        toggle.setAttribute("aria-hidden", "true");
-        control.append(toggle);
       } else {
         input.min = String(option.min);
         input.max = String(option.max);

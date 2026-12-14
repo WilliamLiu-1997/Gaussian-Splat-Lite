@@ -1,9 +1,9 @@
 import * as THREE from "three";
+import { PendingUploads } from "../../../data/pendingUploads.js";
 import {
   regionUploadBytes,
   sogBatchAllocationSize,
 } from "../../../data/SogRegionSplats.js";
-import { PendingUploads } from "../../../data/pendingUploads.js";
 import {
   getSplatByteLength,
   getSplatTextureBytes,
@@ -29,6 +29,7 @@ import {
   checkLodBaseDistance,
   checkLodMultiplier,
 } from "./ChunkStreamSource.js";
+
 const EMPTY_SELECTION = new Uint32Array(0);
 const MAX_REGION_WRITES = 64;
 function* retryDeadlines(chunks) {

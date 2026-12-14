@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { Node, TSL, TextureNode, UniformNode } from "three/webgpu";
 import type { Uniforms } from "../uniforms.js";
+
 export * as N from "three/tsl";
 export type UniformType =
   | "bool"

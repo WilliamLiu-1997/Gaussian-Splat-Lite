@@ -22,7 +22,6 @@ import {
   uniform,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import { display } from "./display.js";
 import { layoutSplats, wallNet } from "./layout.js";

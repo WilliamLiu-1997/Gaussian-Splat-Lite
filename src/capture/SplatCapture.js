@@ -5,10 +5,10 @@ import {
   isWebGPURenderer,
   usesNativeWebGPU,
 } from "../rendering/rendererUtils.js";
-import { WebGLCapture } from "./WebGLCapture.js";
-import { WebGPUCapture } from "./WebGPUCapture.js";
 import { downsamplePixels, readPixels } from "./pixels.js";
 import { withCaptureState } from "./rendererState.js";
+import { WebGLCapture } from "./WebGLCapture.js";
+import { WebGPUCapture } from "./WebGPUCapture.js";
 /** Optional offscreen capture and environment maps, independent of core rendering. */
 export class SplatCapture {
   constructor({ splatRenderer, target }) {

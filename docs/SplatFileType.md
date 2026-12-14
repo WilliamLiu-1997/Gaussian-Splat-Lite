@@ -4,12 +4,12 @@
 
 The model formats you can load:
 
-| Name | Value | Files |
-| --- | --- | --- |
-| `SplatFileType.PLY` | `"ply"` | `.ply` |
-| `SplatFileType.SPZ` | `"spz"` | `.spz` |
+| Name                | Value   | Files                                        |
+| ------------------- | ------- | -------------------------------------------- |
+| `SplatFileType.PLY` | `"ply"` | `.ply`                                       |
+| `SplatFileType.SPZ` | `"spz"` | `.spz`                                       |
 | `SplatFileType.SOG` | `"sog"` | `.sog`, or a SOG `meta.json` with its images |
-| `SplatFileType.RAD` | `"rad"` | `.rad` |
+| `SplatFileType.RAD` | `"rad"` | `.rad`                                       |
 
 PLY, SPZ, and SOG v3 support view-dependent color up to SH4 on WebGL, WebGPU, and the WebGL2 fallback, including SOG and LCC2 streaming. RAD and SOG v1/v2 support up to SH3. Models render all their available coefficients by default; set the [`maxSh` constructor option](SplatMesh.md#options) to limit the degree.
 

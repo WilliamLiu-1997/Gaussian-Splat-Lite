@@ -1,5 +1,5 @@
-import { MergeTree } from "../core/lod/MergeTree.js";
 import { sortSplats } from "../core/lod/heap.js";
+import { MergeTree } from "../core/lod/MergeTree.js";
 import { mergeLevels } from "../core/lod/merge.js";
 import { Pool } from "../core/lod/pool.js";
 import { refresh } from "../core/lod/records.js";

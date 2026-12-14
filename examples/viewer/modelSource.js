@@ -3,10 +3,6 @@ import { SplatFileType } from "../../src/data/defines.js";
 
 const droppedPaths = new WeakMap();
 
-function localPath(file) {
-  return droppedPaths.get(file) || file.webkitRelativePath || file.name;
-}
-
 // DataTransfer entries must be captured while the drop event is still active.
 export async function filesFromDrop(dataTransfer) {
   const items = Array.from(dataTransfer?.items ?? []);
@@ -59,6 +55,10 @@ export function fileTypeFor(file) {
   return undefined;
 }
 
+function isSceneIndex(name) {
+  return /\.lcc2$|^lod-meta\.json$/i.test(name);
+}
+
 async function hasRadHeader(file) {
   return (await file.slice(0, 4).text()) === "RAD0";
 }
@@ -90,60 +90,73 @@ export function modelFromUrl(value) {
   return { name: name || "model", size: 0, url };
 }
 
-export async function modelFromEntries(entries) {
-  const files = [];
-  for await (const { path, file } of entries) {
-    droppedPaths.set(file, path);
-    files.push(file);
-  }
-  return modelFromLocalFiles(files);
+export async function modelFromLocalFiles(files) {
+  const entries = files.map((file) => [
+    droppedPaths.get(file) || file.webkitRelativePath || file.name,
+    { file },
+  ]);
+  return modelFromSceneFiles(sceneFiles(entries));
 }
 
-export async function modelFromLocalFiles(selectedFiles) {
-  const entries = selectedFiles.filter(
-    (entry) =>
-      (!entry.name.startsWith(".") || /\.radc?$/i.test(entry.name)) &&
-      !localPath(entry).split("/").includes("__MACOSX"),
-  );
-  // A selected scene folder can itself be hidden. Keep its path for chunk URLs.
-  const root = entries.length && localPath(entries[0]).match(/^\.[^/]*\//)?.[0];
-  const start =
-    root && entries.every((entry) => localPath(entry).startsWith(root))
-      ? root.length
-      : 0;
-  // Exclude hidden subdirectories for every format, including hidden RAD headers.
-  const sceneFiles = entries.filter(
-    (entry) => !/(^|\/)\.[^/]*\//.test(localPath(entry).slice(start)),
-  );
-  const files = sceneFiles.filter((entry) => !entry.name.startsWith("."));
-  const indexes = files.filter(
-    (entry) =>
-      entry.name.toLowerCase() === "lod-meta.json" ||
-      entry.name.toLowerCase().endsWith(".lcc2"),
-  );
-  const models = indexes.length
-    ? indexes
-    : files.filter((entry) => fileTypeFor(entry));
-  if (!models.length) {
-    // Converting .capture.ply produces a dot-prefixed RAD and companion files.
-    for (const entry of sceneFiles) {
-      if (!entry.name.startsWith(".")) continue;
-      if (fileTypeFor(entry)) {
-        // A real header and a macOS resource fork can both start with "._".
-        if (!(await hasRadHeader(entry))) continue;
-        models.push(entry);
-      }
-      files.push(entry);
-    }
-  }
+export async function modelFromEntries(sources) {
+  const entries = [];
+  for await (const source of sources) entries.push([source.path, source]);
+  return modelFromSceneFiles(sceneFiles(entries));
+}
+
+function singleModel(models) {
   if (models.length > 1) {
     throw new Error(
       "Choose one model or metadata file together with its companion files.",
     );
   }
-  const file =
-    models[0] ?? files.find((entry) => !/\.(radc|webp)$/i.test(entry.name));
-  if (!file) {
+  return models[0];
+}
+
+export function sceneFiles(sources) {
+  const entries = [];
+  for (const [path, source] of sources) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (name.startsWith(".") && !/\.radc?$/i.test(name)) continue;
+    if (path.split("/").includes("__MACOSX")) continue;
+    entries.push({ name, path, source });
+  }
+
+  // A selected scene folder can itself be hidden. Keep its path for chunk URLs.
+  const root = entries[0]?.path.match(/^\.[^/]*\//)?.[0];
+  const start =
+    root && entries.every((entry) => entry.path.startsWith(root))
+      ? root.length
+      : 0;
+  // Exclude hidden subdirectories for every format, including hidden RAD headers.
+  const scene = entries.filter(
+    (entry) => !/(^|\/)\.[^/]*\//.test(entry.path.slice(start)),
+  );
+  const files = scene.filter((entry) => !entry.name.startsWith("."));
+  const model =
+    singleModel(files.filter(({ name }) => isSceneIndex(name))) ??
+    singleModel(files.filter(fileTypeFor));
+  return { files: model ? files : scene, model };
+}
+
+async function fallbackModel(files) {
+  // A converted .capture.ply and a macOS resource fork can both have hidden names.
+  const headers = [];
+  for (const entry of files) {
+    if (!entry.name.startsWith(".") || !fileTypeFor(entry)) continue;
+    if (await hasRadHeader(entry.source.file)) headers.push(entry);
+  }
+  return (
+    singleModel(headers) ??
+    files.find(
+      ({ name }) => !name.startsWith(".") && !/\.(radc|webp)$/i.test(name),
+    )
+  );
+}
+
+export async function modelFromSceneFiles({ files, model: selected }) {
+  const model = selected ?? (await fallbackModel(files));
+  if (!model) {
     throw new Error(
       "Include .lcc2 or lod-meta.json with their chunks, meta.json with SOG images, or the .rad header with RAD chunks.",
     );
@@ -158,32 +171,32 @@ export async function modelFromLocalFiles(selectedFiles) {
   };
   const paths = new Map();
   const names = new Map();
-  for (const entry of files) {
-    for (const [map, key] of [
-      [paths, normalize(localPath(entry))],
-      [names, entry.name],
-    ]) {
-      const matches = map.get(key) ?? [];
-      matches.push(entry);
-      map.set(key, matches);
-    }
+  const ambiguous = Symbol();
+  function add(map, key, source) {
+    map.set(key, map.has(key) ? ambiguous : source);
   }
-  const rootPath = normalize(localPath(file));
+  for (const { path, name, source } of files) {
+    add(paths, normalize(path), source);
+    add(names, name, source);
+  }
+
+  const file = model.source.file;
+  const rootPath = normalize(model.path);
   const directory = rootPath.slice(0, rootPath.lastIndexOf("/") + 1);
   const findFile = (filename, base = directory) => {
     const relative = normalize(base + filename);
     const exact = paths.get(relative) ?? paths.get(normalize(filename));
-    const matches = exact ?? names.get(normalize(filename).split("/").at(-1));
-    if (matches?.length === 1) return matches[0];
-    if (matches?.length > 1)
+    const match = exact ?? names.get(normalize(filename).split("/").at(-1));
+    if (match === ambiguous)
       throw new Error(`Ambiguous companion filename: ${filename}`);
-    throw new Error(`Select the companion file: ${filename}`);
+    if (!match) throw new Error(`Select the companion file: ${filename}`);
+    return match.file;
   };
   const resolveFile = (filename, signal) => {
     signal.throwIfAborted();
     return findFile(filename);
   };
-  if (indexes.length) {
+  if (isSceneIndex(model.name)) {
     // Keep hierarchical URLs for relative chunk/image references. The manager
     // maps them to local blobs only at fetch time, including inside workers.
     const origin = "https://local-sog.invalid";

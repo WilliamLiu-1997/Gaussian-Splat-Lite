@@ -1,5 +1,5 @@
-import { RadPagedSplats } from "../../../data/RadPagedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "../../../data/defines.js";
+import { RadPagedSplats } from "../../../data/RadPagedSplats.js";
 import { getSplatTextureBytes } from "../../../data/splatData.js";
 import { RadPoolMerge, planConsolidation } from "./RadPoolMerge.js";
 import { radPageCosts, radPoolBytes } from "./radLod.js";

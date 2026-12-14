@@ -1,10 +1,10 @@
 import * as THREE from "three";
+import type { SplatMaterial } from "./backend.js";
+import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
 import type { SplatModifier } from "./SplatModifier.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
-import type { SplatMaterial } from "./backend.js";
-import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { makeSplatUniforms } from "./uniforms.js";
 export interface GaussianSplatRendererOptions {
   /**

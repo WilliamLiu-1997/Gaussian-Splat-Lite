@@ -19,6 +19,7 @@ import {
   textureBinding,
   uniformBinding,
 } from "./shaderUtils.js";
+
 // Finite sentinel for empty/unbounded SDFs. Runtime infinity arithmetic is not
 // portable in WGSL, and smooth ALL shapes otherwise evaluate exp(inf - inf).
 const SDF_DISTANCE_LIMIT = 1e20;

@@ -1,8 +1,8 @@
 import { Color } from "three";
+import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
 import { IndexedTextures, makeTexture } from "./IndexedTextures.js";
 import { SplatOpacityTable } from "./SplatOpacityTable.js";
 import { Splats } from "./Splats.js";
-import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_ARRAY_COUNTS,
@@ -12,6 +12,7 @@ import {
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
+
 function findRange(ranges, key, index) {
   let lo = 0;
   let hi = ranges.length;

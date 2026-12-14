@@ -65,12 +65,7 @@ export declare const InputField: {
 export type InputField = (typeof InputField)[keyof typeof InputField];
 /** @internal */
 export type SplatPostDecodeValueType =
-  | "float"
-  | "bool"
-  | "vec2"
-  | "vec3"
-  | "vec4"
-  | "quaternion";
+  "float" | "bool" | "vec2" | "vec3" | "vec4" | "quaternion";
 /** @internal */
 export declare const TYPE_WIDTHS: Record<SplatPostDecodeValueType, number>;
 /** @internal */

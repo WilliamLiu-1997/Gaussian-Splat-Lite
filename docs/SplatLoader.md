@@ -41,7 +41,11 @@ For large RAD scenes with levels of detail, use [RadStreamScheduler](RadStreamSc
 
 ```js
 const controller = new AbortController();
-const loading = loader.loadAsync("/assets/model.sog", undefined, controller.signal);
+const loading = loader.loadAsync(
+  "/assets/model.sog",
+  undefined,
+  controller.signal,
+);
 controller.abort(); // `loading` rejects with the signal's reason.
 ```
 
@@ -51,11 +55,11 @@ controller.abort(); // `loading` rejects with the signal's reason.
 
 `onProgress` receives a `SplatProgressEvent`: a standard `ProgressEvent` with an extra `stage` field. `Splats` and `SplatMesh` report progress the same way.
 
-| `stage` | `loaded` / `total` |
-| --- | --- |
-| `download` | Bytes read or downloaded; `total === 0` means the size is unknown |
+| `stage`      | `loaded` / `total`                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `download`   | Bytes read or downloaded; `total === 0` means the size is unknown                        |
 | `postDecode` | Splats processed by your [`postDecode`](PostDecode.md) program; skipped when none is set |
-| `optimize` | Steps completed while preparing the model for rendering |
+| `optimize`   | Steps completed while preparing the model for rendering                                  |
 
 Progress starts again from zero for each stage. Use `event.loaded / event.total` when `event.lengthComputable` is true. It measures completed work, not time.
 

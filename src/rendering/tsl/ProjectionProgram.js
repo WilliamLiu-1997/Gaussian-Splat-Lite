@@ -1,4 +1,5 @@
 import { E, N, quatQuat, quatVec, uniformBinding } from "./shaderUtils.js";
+
 const scaleQuaternionToMatrix = N.Fn(([scale, quaternion]) => {
   const x = quaternion.x;
   const y = quaternion.y;

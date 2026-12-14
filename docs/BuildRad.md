@@ -98,25 +98,28 @@ See [RAD streaming](RadStreamScheduler.md) for loading and display options.
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--lod-base <base>` | `1.75` | LOD spacing, from `1.1` to `16`. |
-| `--max-sh <0..3>` | `3` | Highest SH degree to keep, limited by the input. |
-| `--within-dist <x,y,z,radius>` | Disabled | Keep splat centers inside or on a sphere in input coordinates. |
-| `--sh-codebook <K>` | Automatic | Maximum SH entries for the LOD tree, 1–256 K; `0` disables the codebook. |
-| `--cluster-sh[=<n>]` | `10` | SH codebook refinement iterations; nonnegative. |
-| `--memory-budget <GiB>` | `4` | Memory target, at least 1 GiB; fractional values accepted. |
-| `--temp-dir <path>` | System temp directory | Directory for temporary working files. |
-| `--rad-chunked` | Disabled | Write a header and separate `.radc` files. |
-| `-o, --output <path>` | `<input-stem>-lod.rad` | Output file, for one input only. |
-| `-h, --help` | — | Show command help. |
+| Option                         | Default                | Description                                                              |
+| ------------------------------ | ---------------------- | ------------------------------------------------------------------------ |
+| `--lod-base <base>`            | `1.75`                 | LOD spacing, from `1.1` to `16`.                                         |
+| `--max-sh <0..3>`              | `3`                    | Highest SH degree to keep, limited by the input.                         |
+| `--within-dist <x,y,z,radius>` | Disabled               | Keep splat centers inside or on a sphere in input coordinates.           |
+| `--sh-codebook <K>`            | Automatic              | Maximum SH entries for the LOD tree, 1–256 K; `0` disables the codebook. |
+| `--cluster-sh[=<n>]`           | `10`                   | SH codebook refinement iterations; nonnegative.                          |
+| `--memory-budget <GiB>`        | `4`                    | Memory target, at least 1 GiB; fractional values accepted.               |
+| `--temp-dir <path>`            | System temp directory  | Directory for temporary working files.                                   |
+| `--rad-chunked`                | Disabled               | Write a header and separate `.radc` files.                               |
+| `-o, --output <path>`          | `<input-stem>-lod.rad` | Output file, for one input only.                                         |
+| `-h, --help`                   | —                      | Show command help.                                                       |
 
 ## Browser API
 
 Pass a PLY or SPZ `File`. Use browser storage as shown, or pass a writable folder handle as `workingDirectory`.
 
 ```js
-import { convertFile, ConversionController } from "gaussian-splat-lite/converter";
+import {
+  convertFile,
+  ConversionController,
+} from "gaussian-splat-lite/converter";
 
 const controller = new ConversionController(); // Optional
 const { directory, entryPath } = await convertFile(file, {

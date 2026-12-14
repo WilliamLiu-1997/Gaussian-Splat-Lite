@@ -9,8 +9,8 @@ import * as THREE from "three";
 import { createCameraModeSelector } from "../shared/cameraMode.js";
 import { createRenderer, getStorageLimits } from "../shared/exampleRenderer.js";
 import { flySpeedForRadius } from "../shared/frameBounds.js";
-import { createRenderOptionsPanel } from "../shared/renderOptionsPanel.js";
 import { requestedBackend } from "../shared/rendererBackend.js";
+import { createRenderOptionsPanel } from "../shared/renderOptionsPanel.js";
 import { switchViewerRenderer } from "../shared/viewerBackend.js";
 import { createViewerDenoise } from "../shared/viewerDenoise.js";
 import { createViewerHalfFloat } from "../shared/viewerHalfFloat.js";
@@ -190,17 +190,21 @@ function replaceDenoiser() {
 }
 
 let viewerDisposed = false;
+let rendererChange = null;
+
 async function switchRendererBackend(backend) {
-  await switchViewerRenderer(backend, {
+  rendererChange = switchViewerRenderer(backend, {
     previous: rendererState,
     toolbar,
     create: createRendererState,
     activate: activateRenderer,
-    clearModel() {
-      cancelLoading();
-      clearActiveModel();
+    clearModel: clearActiveModel,
+    async reload() {
+      // A dropped folder or ZIP may still be resolving the next source.
+      while (selection) await selection.done;
+      if (selectedSource && !cancelActiveLoad)
+        void loadModel(selectedSource, true);
     },
-    reload: () => selectedSource && loadModel(selectedSource, true),
     isDisposed: () => viewerDisposed,
     optionsPanel,
     reset: renderOptionsReset,
@@ -210,6 +214,8 @@ async function switchRendererBackend(backend) {
     renderFrame,
     ui,
   });
+  await rendererChange;
+  rendererChange = null;
 }
 
 function applyRenderOption(property, value) {
@@ -232,11 +238,11 @@ const frameSize = new THREE.Vector3();
 const frameCenter = new THREE.Vector3();
 let activeSplat = null;
 let selectedSource = null;
+let selection = null;
 let radReloadQueued = false;
 let modelUpAxis = "auto";
 let cancelActiveLoad = null;
-export let activeLoad = 0;
-const remoteRequestByButton = new WeakMap();
+let activeLoad = 0;
 
 const optionsPanel = createRenderOptionsPanel({
   container: renderOptionsContent,
@@ -303,6 +309,9 @@ function reloadRadStream() {
   queueMicrotask(() => {
     radReloadQueued = false;
     if (!(activeStream instanceof RadStreamScheduler) || viewerDisposed) return;
+    // Switching renderers already reloads the source with the new budgets.
+    if (optionsPanel.getValue("rendererBackend") !== rendererState.backend)
+      return;
     if (
       activeStream.maxResidentCpuBytes ===
         optionsPanel.getValue("maxResidentCpuBytes") &&
@@ -340,10 +349,33 @@ function clearActiveModel() {
   requestRender();
 }
 
+function releaseSource() {
+  selectedSource?.dispose?.();
+  selectedSource = null;
+}
+
+export function beginSelection() {
+  cancelLoading();
+  const request = {};
+  request.done = new Promise((resolve) => {
+    request.finish = resolve;
+  });
+  selection = request;
+  return () => selection === request;
+}
+
+function finishSelection() {
+  selection?.finish();
+  selection = null;
+}
+
 export function cancelLoading() {
+  finishSelection();
   activeLoad += 1;
-  cancelActiveLoad?.();
+  if (!cancelActiveLoad) return;
+  cancelActiveLoad();
   cancelActiveLoad = null;
+  releaseSource();
 }
 
 function applyModelOrientation(splat) {
@@ -427,8 +459,13 @@ async function initializeModel(
     onError: (error, chunkUrl) => {
       // A RAD file without LOD falls back to ordinary loading below.
       if (error?.name === "RadLodRequiredError") return;
+      // A cancelled file selection can leave the previous stream on screen.
+      if (
+        !model.stream ||
+        (loadId !== activeLoad && model.stream !== activeStream)
+      )
+        return;
       console.error("Streaming chunk failed", chunkUrl, error);
-      if (loadId !== activeLoad) return;
       const detail = error instanceof Error ? error.message : String(error);
       ui.showToast(`Streaming load failed: ${detail}`);
     },
@@ -471,9 +508,12 @@ async function initializeModel(
       environment: optionsPanel.getValue("environment"),
     });
     await model.stream.getSource(id).initialized;
-    const manifest = await new THREE.FileLoader(manager)
-      .setResponseType("json")
-      .loadAsync(url);
+    if (loadId !== activeLoad) return;
+    model.manifestLoader = new THREE.FileLoader(manager).setResponseType(
+      "json",
+    );
+    const manifest = await model.manifestLoader.loadAsync(url);
+    model.manifestLoader = null;
     const frameBounds = lcc2Stream
       ? getLcc2FrameBounds(manifest.root)
       : getSogFrameBounds(manifest.tree);
@@ -498,6 +538,7 @@ async function initializeModel(
 }
 
 export function loadFile(file, source = {}) {
+  finishSelection();
   const previous = selectedSource;
   selectedSource = { ...source, file };
   const loading = loadModel(selectedSource);
@@ -506,7 +547,7 @@ export function loadFile(file, source = {}) {
 }
 
 async function loadModel(
-  { file, url, button, resolveFile, manager },
+  { file, url, resolveFile, manager },
   preserveView = false,
 ) {
   const loadId = ++activeLoad;
@@ -514,21 +555,23 @@ async function loadModel(
   clearActiveModel();
 
   // Keep ownership available to cancellation while initialization is pending.
-  const model = { splat: null, stream: null };
+  const model = { splat: null, stream: null, manifestLoader: null };
   const disposeModel = () => {
+    model.manifestLoader?.abort();
     if (model.splat && activeSplat === model.splat) clearActiveModel();
     else if (model.stream) model.stream.dispose();
     else model.splat?.dispose();
   };
   cancelActiveLoad = disposeModel;
-  if (button) {
-    remoteRequestByButton.set(button, loadId);
-    button.disabled = true;
-  }
   ui.showLoading(file);
   ui.setStatus(`Loading ${file.name}`);
 
   try {
+    // Mount the incoming renderer before initializing a new or reloaded model.
+    if (rendererChange) {
+      await rendererChange;
+      if (loadId !== activeLoad) return;
+    }
     await initializeModel(model, file, { url, resolveFile, manager }, loadId);
 
     if (loadId !== activeLoad) {
@@ -571,6 +614,7 @@ async function loadModel(
     disposeModel();
     if (loadId !== activeLoad) return;
 
+    releaseSource();
     ui.clearLoading();
     ui.setStatus(`Could not load ${file.name}`);
     const detail = error instanceof Error ? error.message : String(error);
@@ -578,10 +622,6 @@ async function loadModel(
     ui.showToast(`Could not load ${file.name}: ${detail}`);
   } finally {
     if (cancelActiveLoad === disposeModel) cancelActiveLoad = null;
-    if (button && remoteRequestByButton.get(button) === loadId) {
-      remoteRequestByButton.delete(button);
-      button.disabled = false;
-    }
   }
 }
 
@@ -615,7 +655,7 @@ window.addEventListener("pagehide", (event) => {
   viewerDisposed = true;
   cancelLoading();
   clearActiveModel();
-  selectedSource?.dispose?.();
+  releaseSource();
   referenceHelpers.dispose();
   rendererState.dispose();
   ui.dispose();

@@ -4,6 +4,7 @@ import {
   Opcode,
   TYPE_WIDTHS,
 } from "./protocol.js";
+
 class SplatPostDecodeValue {
   /** @internal */
   constructor(type, /** @internal */ register, /** @internal */ owner) {

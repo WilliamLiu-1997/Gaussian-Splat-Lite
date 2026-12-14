@@ -228,7 +228,7 @@ export function createFluid({
     const breaking = (c) => {
       const s = (steep[c] - 0.3) * 2;
       return (
-        (s <= 0 ? blend : blend + (peak - blend) * (s < 1 ? s : 1)) / passes
+        (s <= 0 ? blend : blend + (peak - blend) * Math.min(s, 1)) / passes
       );
     };
     let fromU = flowU;
@@ -373,7 +373,7 @@ export function createFluid({
         const f = c + j;
         const h =
           depth[c] - k * (flowU[f + 1] - flowU[f] + flowW[c + nx] - flowW[c]);
-        depth[c] = h > 0 ? h : 0;
+        depth[c] = Math.max(0, h);
         if (h > dry) {
           if (i < a) a = i;
           if (i > b) b = i;
@@ -404,9 +404,8 @@ export function createFluid({
         }
         let v = u[f] + ax * dt - slope * (er - el);
         v /=
-          1 +
-          dt * (0.25 + (0.02 * Math.abs(v)) / ((hl > hr ? hl : hr) + 0.002));
-        u[f] = v > cap ? cap : v < -cap ? -cap : v;
+          1 + dt * (0.25 + (0.02 * Math.abs(v)) / (Math.max(hl, hr) + 0.002));
+        u[f] = Math.min(cap, Math.max(-cap, v));
       }
     for (let j = j0; j <= j1 + 1; j++)
       for (let i = i0; i <= i1; i++) {
@@ -426,9 +425,8 @@ export function createFluid({
         }
         let v = w[f] + az * dt - slope * (er - el);
         v /=
-          1 +
-          dt * (0.25 + (0.02 * Math.abs(v)) / ((hl > hr ? hl : hr) + 0.002));
-        w[f] = v > cap ? cap : v < -cap ? -cap : v;
+          1 + dt * (0.25 + (0.02 * Math.abs(v)) / (Math.max(hl, hr) + 0.002));
+        w[f] = Math.min(cap, Math.max(-cap, v));
       }
     fit(a, b, c0, c1);
   }

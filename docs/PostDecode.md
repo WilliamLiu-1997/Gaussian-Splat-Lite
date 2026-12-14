@@ -35,12 +35,12 @@ After loading, use [SplatMesh properties](SplatMesh.md#properties), [SDF edits](
 
 Read these from `splat`:
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `splat.position` | `vec3` | Center, xyz |
-| `splat.scale` | `vec3` | Size along each axis |
-| `splat.quaternion` | `quaternion` | Rotation, xyzw |
-| `splat.opacity` | `float` | Opacity as stored in the model, which can be above 1 |
+| Field              | Type         | Description                                          |
+| ------------------ | ------------ | ---------------------------------------------------- |
+| `splat.position`   | `vec3`       | Center, xyz                                          |
+| `splat.scale`      | `vec3`       | Size along each axis                                 |
+| `splat.quaternion` | `quaternion` | Rotation, xyzw                                       |
+| `splat.opacity`    | `float`      | Opacity as stored in the model, which can be above 1 |
 
 These are the only Splat fields available to `postDecode`. Color, independent alpha, and SH coefficients are not exposed. Use [mesh properties](SplatMesh.md#properties) or [SDF edits](SplatEdit.md) for display color changes.
 

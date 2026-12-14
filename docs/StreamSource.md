@@ -21,26 +21,26 @@ After removing an input or disposing of the scheduler, stop using that source. `
 
 ## Properties
 
-| Property | Type | Description |
-| --- | --- | --- |
-| `id` | `number` | The ID returned by `addSource()` |
-| `scheduler` | scheduler or `undefined` | The scheduler this input belongs to; `undefined` after removal or disposal |
-| `initialized` | `Promise<number>` | Resolves to `id` when the input's metadata is ready. Rejects if the metadata fails to load, or with `AbortError` if the input is removed or the scheduler is disposed first |
+| Property      | Type                     | Description                                                                                                                                                                 |
+| ------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `number`                 | The ID returned by `addSource()`                                                                                                                                            |
+| `scheduler`   | scheduler or `undefined` | The scheduler this input belongs to; `undefined` after removal or disposal                                                                                                  |
+| `initialized` | `Promise<number>`        | Resolves to `id` when the input's metadata is ready. Rejects if the metadata fails to load, or with `AbortError` if the input is removed or the scheduler is disposed first |
 
 ## Methods
 
-| Method | Description |
-| --- | --- |
-| `getTransform()` / `setTransform(matrix)` | Read a copy of the input's placement in `streaming.group`, or set it. The matrix must be finite and invertible |
-| `getLodBehindPenalty()` / `setLodBehindPenalty(value)` | Set a finite value of at least `1`, or pass `undefined` to follow the scheduler again |
-| `getShaderModifiers()` / `setShaderModifiers(modifiers)` | Read a copy of the ordered [shader modifiers](SplatModifiers.md), or replace them. Pass `[]` to clear them |
-| `getEdits()` / `setEdits(edits)` | Read a copy of the [edit groups](SplatEdit.md#streaming-inputs), or replace them. Pass `[]` to clear them |
-| `setParameter(name, value)` | Set a [modifier uniform](SplatModifiers.md#uniforms) for this input |
-| `getParameter(name)` | Read the value set on this input, or `undefined` if none is set |
-| `deleteParameter(name)` | Remove the value set on this input, so its modifiers use their declared defaults |
-| `getBoundingBox()` | Box around the input in `streaming.group` coordinates, including its transform. See [Bounds](#bounds) |
-| `forEachSplat(callback, options?)` | Visit the Splats this input shows. Pass `{ step: 10 }` to visit every tenth Splat. See [Reading Splats](#reading-splats) |
-| `getNumSplats()` | Number of Splats this input shows |
+| Method                                                   | Description                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `getTransform()` / `setTransform(matrix)`                | Read a copy of the input's placement in `streaming.group`, or set it. The matrix must be finite and invertible           |
+| `getLodBehindPenalty()` / `setLodBehindPenalty(value)`   | Set a finite value of at least `1`, or pass `undefined` to follow the scheduler again                                    |
+| `getShaderModifiers()` / `setShaderModifiers(modifiers)` | Read a copy of the ordered [shader modifiers](SplatModifiers.md), or replace them. Pass `[]` to clear them               |
+| `getEdits()` / `setEdits(edits)`                         | Read a copy of the [edit groups](SplatEdit.md#streaming-inputs), or replace them. Pass `[]` to clear them                |
+| `setParameter(name, value)`                              | Set a [modifier uniform](SplatModifiers.md#uniforms) for this input                                                      |
+| `getParameter(name)`                                     | Read the value set on this input, or `undefined` if none is set                                                          |
+| `deleteParameter(name)`                                  | Remove the value set on this input, so its modifiers use their declared defaults                                         |
+| `getBoundingBox()`                                       | Box around the input in `streaming.group` coordinates, including its transform. See [Bounds](#bounds)                    |
+| `forEachSplat(callback, options?)`                       | Visit the Splats this input shows. Pass `{ step: 10 }` to visit every tenth Splat. See [Reading Splats](#reading-splats) |
+| `getNumSplats()`                                         | Number of Splats this input shows                                                                                        |
 
 Your effects and edits stay in place as new detail loads.
 
@@ -50,12 +50,12 @@ The LOD getters return the input's override, or `undefined` when it inherits the
 
 SOG and LCC2 inputs also have:
 
-| Method | Description |
-| --- | --- |
-| `getEnvironment()` / `setEnvironment(enabled)` | Read or change whether this input loads its environment |
-| `getLodBaseDistance()` / `setLodBaseDistance(value)` | Read or change this input's `lodBaseDistance`. Pass `undefined` to follow the scheduler again |
-| `getLodMultiplier()` / `setLodMultiplier(value)` | Set a finite value of at least `1`. Values below `1.2` are raised to `1.2`. Pass `undefined` to inherit |
-| `getSceneExtra()` | SOG only: the application-defined `extras` of the input's `lod-meta.json`; `undefined` while metadata is pending or if it has none |
+| Method                                               | Description                                                                                                                        |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `getEnvironment()` / `setEnvironment(enabled)`       | Read or change whether this input loads its environment                                                                            |
+| `getLodBaseDistance()` / `setLodBaseDistance(value)` | Read or change this input's `lodBaseDistance`. Pass `undefined` to follow the scheduler again                                      |
+| `getLodMultiplier()` / `setLodMultiplier(value)`     | Set a finite value of at least `1`. Values below `1.2` are raised to `1.2`. Pass `undefined` to inherit                            |
+| `getSceneExtra()`                                    | SOG only: the application-defined `extras` of the input's `lod-meta.json`; `undefined` while metadata is pending or if it has none |
 
 ## Bounds
 

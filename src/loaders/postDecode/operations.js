@@ -15,6 +15,7 @@ import {
   SPLAT_POST_DECODE_MISSING_ARGUMENT,
 } from "./protocol.js";
 import { instructionWidth } from "./registers.js";
+
 // Packed log-scales have only 65536 possible inputs. Populate on demand so
 // small pages do not pay for a full table, and reuse it across worker loads.
 let scaleValues;

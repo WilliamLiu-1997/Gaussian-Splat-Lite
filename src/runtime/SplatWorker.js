@@ -1,5 +1,5 @@
-import { WorkerRpc } from "./WorkerRpc.js";
 import { abortable } from "./abort.js";
+import { WorkerRpc } from "./WorkerRpc.js";
 import BundledWorker from "./worker.js?worker&inline";
 export class SplatWorker extends WorkerRpc {
   constructor(onDispose) {

@@ -1,4 +1,5 @@
 import type { LoadingManager } from "three";
+
 type StreamWorker = {
   disposed: boolean;
   peakWasmMemoryBytes: number;

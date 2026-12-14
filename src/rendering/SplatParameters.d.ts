@@ -4,14 +4,7 @@ import type { SplatModifierStack } from "./SplatModifierStack.js";
 export declare function checkUniformName(name: string): void;
 
 export type SplatParameterValue =
-  | number
-  | boolean
-  | Vector2
-  | Vector3
-  | Vector4
-  | Color
-  | Matrix3
-  | Matrix4;
+  number | boolean | Vector2 | Vector3 | Vector4 | Color | Matrix3 | Matrix4;
 
 export declare class SplatParameters {
   readonly values: Record<string, SplatParameterValue>;

@@ -18,9 +18,9 @@ const integerType = (max) =>
 export function parseBlind(values = []) {
   const names = new Set();
   const textures = values.map((value) => {
-    const fields = value.split(/,(?![^\[]*\])/).map((text) => {
+    const fields = value.split(/,(?![^[]*\])/).map((text) => {
       const match =
-        /^([^\s:,\[\]]+)(?::(u8|u16|u24|u32|f16|f32|unorm8|unorm16)(?:\[([^,]+),([^\]]+)\])?)?$/.exec(
+        /^([^\s:,[\]]+)(?::(u8|u16|u24|u32|f16|f32|unorm8|unorm16)(?:\[([^,]+),([^\]]+)\])?)?$/.exec(
           text.trim(),
         );
       if (!match) throw new Error(`Invalid --sog-blind field: ${text}`);

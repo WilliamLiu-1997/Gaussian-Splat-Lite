@@ -23,7 +23,10 @@ const wave = new SplatModifier({
   glsl: body,
   wgsl: body,
   uniforms: {
-    anchor: { type: "worldPosition", value: new THREE.Vector3(6400000.125, 0, 0) },
+    anchor: {
+      type: "worldPosition",
+      value: new THREE.Vector3(6400000.125, 0, 0),
+    },
     time: { type: "float", value: 0 },
   },
 });
@@ -41,20 +44,20 @@ The shader code is the body of a function. It reads and assigns the [Splat field
 
 `new SplatModifier(options)` takes:
 
-| Option | Type | Description |
-| --- | --- | --- |
-| `glsl` | `string` | Shader code for WebGL2 |
-| `wgsl` | `string` | Shader code for WebGPU |
-| `tsl` | `(splat, uniforms) => void` | Callback for `WebGPURenderer`, on WebGPU and WebGL2 alike |
+| Option     | Type                          | Description                                                 |
+| ---------- | ----------------------------- | ----------------------------------------------------------- |
+| `glsl`     | `string`                      | Shader code for WebGL2                                      |
+| `wgsl`     | `string`                      | Shader code for WebGPU                                      |
+| `tsl`      | `(splat, uniforms) => void`   | Callback for `WebGPURenderer`, on WebGPU and WebGL2 alike   |
 | `uniforms` | `{ [name]: { type, value } }` | Uniform types and default values; see [uniforms](#uniforms) |
 
 ### Shader languages
 
 Supply the language of every renderer your app can run on. A missing one throws.
 
-| Renderer | Shader |
-| --- | --- |
-| `WebGLRenderer` | `glsl` |
+| Renderer                   | Shader          |
+| -------------------------- | --------------- |
+| `WebGLRenderer`            | `glsl`          |
 | `WebGPURenderer` on WebGPU | `tsl` or `wgsl` |
 | `WebGPURenderer` on WebGL2 | `tsl` or `glsl` |
 
@@ -71,13 +74,13 @@ const tsl = ({ center }, { anchor, time }) => {
 
 Declare each uniform with a `type` and a default `value`. To change it, [set a parameter](#parameters) of the same name on the mesh or streaming input that uses the modifier.
 
-| Type | Value |
-| --- | --- |
-| `float`, `int`, `uint` | Number |
-| `bool` | Boolean |
+| Type                   | Value                                                              |
+| ---------------------- | ------------------------------------------------------------------ |
+| `float`, `int`, `uint` | Number                                                             |
+| `bool`                 | Boolean                                                            |
 | `vec2`, `vec3`, `vec4` | `THREE.Vector2`, `THREE.Vector3` or `THREE.Color`, `THREE.Vector4` |
-| `mat3`, `mat4` | `THREE.Matrix3`, `THREE.Matrix4` |
-| `worldPosition` | `THREE.Vector3` holding a world position |
+| `mat3`, `mat4`         | `THREE.Matrix3`, `THREE.Matrix4`                                   |
+| `worldPosition`        | `THREE.Vector3` holding a world position                           |
 
 Names use letters, digits, and underscores, and start with a letter. A name cannot repeat a Splat field or start with `gl_` or `gsl`.
 
@@ -91,13 +94,13 @@ A `worldPosition` uniform arrives in the shader as a `vec3` measured from the sa
 
 Parameters hold the uniform values of one mesh or streaming input. Each modifier reads parameters by uniform name. If a parameter is unset, the modifier uses that uniform's default `value`.
 
-| Method | Description |
-| --- | --- |
-| `mesh.setParameter(name, value)` | Set a uniform for this mesh's modifiers |
-| `source.setParameter(name, value)` | Set a uniform for the modifiers of a [streaming input](StreamSource.md) |
-| `getParameter(name)` | Read the value set on that mesh or input, or `undefined` if none is set |
-| `deleteParameter(name)` | Remove that value. A streamed mesh then uses its input's value, if set; otherwise each modifier uses its default |
-| `modifier.invalidate()` | Request a redraw after changing something a `tsl` callback reads that is not one of its uniforms, such as a texture you created yourself |
+| Method                             | Description                                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `mesh.setParameter(name, value)`   | Set a uniform for this mesh's modifiers                                                                                                  |
+| `source.setParameter(name, value)` | Set a uniform for the modifiers of a [streaming input](StreamSource.md)                                                                  |
+| `getParameter(name)`               | Read the value set on that mesh or input, or `undefined` if none is set                                                                  |
+| `deleteParameter(name)`            | Remove that value. A streamed mesh then uses its input's value, if set; otherwise each modifier uses its default                         |
+| `modifier.invalidate()`            | Request a redraw after changing something a `tsl` callback reads that is not one of its uniforms, such as a texture you created yourself |
 
 You can set a parameter before adding the modifier that uses it. After changing a vector, color, or matrix in place, set it again.
 
@@ -112,9 +115,9 @@ const wave = new SplatModifier(waveOptions);
 const tint = new SplatModifier(tintOptions);
 
 mesh.setShaderModifiers([wave, tint]); // Tint runs after the wave.
-mesh.shaderModifiers;                 // [wave, tint]
-mesh.setShaderModifiers([tint]);      // Keep only the tint.
-mesh.setShaderModifiers([]);          // Clear this mesh's modifiers.
+mesh.shaderModifiers; // [wave, tint]
+mesh.setShaderModifiers([tint]); // Keep only the tint.
+mesh.setShaderModifiers([]); // Clear this mesh's modifiers.
 ```
 
 `mesh.shaderModifiers` lists its modifiers in the order they run. The array is a new one on each read, so changing it does not add or remove anything.
@@ -139,24 +142,24 @@ mesh.setShaderModifiers([]);
 splatRenderer.releaseShaderModifiers([wave, tint]);
 ```
 
-| Method | Description |
-| --- | --- |
+| Method                              | Description                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `prepareShaderModifiers(modifiers)` | Returns a promise that resolves when the effects are ready. Skip this step to prepare them on first use |
-| `getCachedShaderModifiers()` | List the modifier combinations available for reuse on this renderer |
-| `releaseShaderModifiers(modifiers)` | Release a saved combination. Effects already in use keep working |
+| `getCachedShaderModifiers()`        | List the modifier combinations available for reuse on this renderer                                     |
+| `releaseShaderModifiers(modifiers)` | Release a saved combination. Effects already in use keep working                                        |
 
 ## Splat fields
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `center` | `vec3` | Position along the world axes, measured from `renderOrigin` |
-| `scale` | `vec3` | Size along each of the Splat's own axes, in world units. An axis of 0 or less is flat |
-| `rotation` | `vec4` | World-space quaternion, in XYZW order. It may have any nonzero length |
-| `color` | `vec4` | RGB and opacity. Opacity is kept within 0–1 |
-| `shapeAmount` | `float` | Kernel shape, independent of `color.a`. Use 0 for a standard Gaussian or increase it toward 1 for a wider, flatter center. The final value is clamped to 0–1 |
-| `renderOrigin` | `vec3` | Read-only. World position that `center` is measured from. In GIS/ECEF scenes prefer `worldPosition` uniforms to adding it yourself, which loses precision |
-| `storageIndex` | `uint` | Read-only. Matches `storageIndex` on the `forEachSplat()` callback object. Use it to look up per-Splat data prepared on the CPU. Streamed meshes can reuse indices as detail changes |
-| `seed` | `uint` | Read-only. A number that differs between Splats, for per-Splat variation. It stays the same from frame to frame, but can change when a streamed scene changes detail |
+| Field          | Type    | Description                                                                                                                                                                          |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `center`       | `vec3`  | Position along the world axes, measured from `renderOrigin`                                                                                                                          |
+| `scale`        | `vec3`  | Size along each of the Splat's own axes, in world units. An axis of 0 or less is flat                                                                                                |
+| `rotation`     | `vec4`  | World-space quaternion, in XYZW order. It may have any nonzero length                                                                                                                |
+| `color`        | `vec4`  | RGB and opacity. Opacity is kept within 0–1                                                                                                                                          |
+| `shapeAmount`  | `float` | Kernel shape, independent of `color.a`. Use 0 for a standard Gaussian or increase it toward 1 for a wider, flatter center. The final value is clamped to 0–1                         |
+| `renderOrigin` | `vec3`  | Read-only. World position that `center` is measured from. In GIS/ECEF scenes prefer `worldPosition` uniforms to adding it yourself, which loses precision                            |
+| `storageIndex` | `uint`  | Read-only. Matches `storageIndex` on the `forEachSplat()` callback object. Use it to look up per-Splat data prepared on the CPU. Streamed meshes can reuse indices as detail changes |
+| `seed`         | `uint`  | Read-only. A number that differs between Splats, for per-Splat variation. It stays the same from frame to frame, but can change when a streamed scene changes detail                 |
 
 A shader modifier receives each Splat after its view-dependent color, [SDF edits](SplatEdit.md), the mesh's `recolor` and `opacity`, and streaming fades.
 

@@ -5,8 +5,8 @@ import {
   raycast_splat_buffers,
 } from "gaussian-splat-rs";
 import * as THREE from "three";
-import { Splats } from "../data/Splats.js";
 import { SplatRaycastQuery } from "../data/raycast.js";
+import { Splats } from "../data/Splats.js";
 import { checkForEachSplatArgs } from "../data/splatData.js";
 import { SplatModifierStack } from "../rendering/SplatModifierStack.js";
 import { SplatParameters } from "../rendering/SplatParameters.js";
@@ -15,6 +15,7 @@ import * as wasm from "../runtime/wasm.js";
 import { SplatEdit, SplatEditSdf, SplatEditTexture } from "./SplatEdit.js";
 import { SplatEditBlind } from "./SplatEditBlind.js";
 import { SplatEditBlindField } from "./SplatEditBlindField.js";
+
 let raycastVisibleIndices = new Uint32Array(0);
 const raycastWorldToMesh = new THREE.Matrix4();
 const raycastDirectionMatrix = new THREE.Matrix3();

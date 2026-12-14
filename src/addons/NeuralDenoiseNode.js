@@ -19,6 +19,7 @@ import { WebGPUDenoisePasses } from "./neuralDenoisePasses.js";
 import { createNeuralDenoiseState } from "./neuralDenoiseState.js";
 import { neuralDenoiseModels } from "./neuralDenoiseWeights.js";
 import { StochasticCoverage } from "./stochasticCoverage.js";
+
 // The renderer's noise has 32 phases, so a still view's frames repeat after 32
 // and their mean stops getting cleaner there. The noise lies over the pixels
 // of the target, so the node draws the scene into a target with a margin, at

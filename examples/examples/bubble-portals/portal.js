@@ -12,8 +12,8 @@ import { syncLodCamera } from "./maps/lodCamera.js";
 import { openMap, previewBudget } from "./maps/openMap.js";
 import { createPortalControls } from "./portalControls.js";
 import { createBubblePortals } from "./portals/bubblePortals.js";
-import { bindWalkInput } from "./walk/walkInput.js";
 import { createWalker } from "./walk/walker.js";
+import { bindWalkInput } from "./walk/walkInput.js";
 
 const shell = mountExampleShell({
   title: "Bubble Portals",

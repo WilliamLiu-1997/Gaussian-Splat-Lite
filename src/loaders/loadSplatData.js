@@ -1,6 +1,6 @@
 import { DefaultLoadingManager } from "three";
-import { workerPool } from "../runtime/SplatWorker.js";
 import { abortable, linkedAbortController } from "../runtime/abort.js";
+import { workerPool } from "../runtime/SplatWorker.js";
 import { getAssetBaseUrl } from "./assetUrl.js";
 import { serializeSplatPostDecode } from "./postDecode/program.js";
 /** Loads packed data without constructing scene objects or GPU textures. */

@@ -37,8 +37,10 @@
   height: 2.35rem;
   flex-direction: row;
   border-radius: 0.65rem;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms
-    ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease;
 }
 
 .three-inspector.viewer-inspector .profiler-toggle:hover {
@@ -57,4 +59,11 @@
 .three-inspector.viewer-inspector .profiler-mini-panel,
 .three-inspector.viewer-inspector .detached-tab-panel {
   position: fixed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .toolbar-actions .three-inspector.viewer-inspector *,
+  body .toolbar-actions .three-inspector.viewer-inspector *::after {
+    transition-duration: 0.01ms;
+  }
 }

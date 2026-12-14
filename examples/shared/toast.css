@@ -36,8 +36,11 @@
   .toast {
     opacity: 0;
     transform: translateY(0.5rem);
-    transition: opacity 180ms ease, transform 180ms ease, display 180ms
-      allow-discrete, overlay 180ms allow-discrete;
+    transition:
+      opacity 180ms ease,
+      transform 180ms ease,
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
   }
 
   .toast:popover-open {

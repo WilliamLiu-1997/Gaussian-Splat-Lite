@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { glslModifiers } from "../SplatModifier.js";
 import { makeWebGLGenerateUniforms } from "../uniforms.js";
-import { getShaders } from "./shaders.js";
 import splatGenerate from "./shaders/splatGenerate.glsl";
+import { getShaders } from "./shaders.js";
 import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
+
 // Default generate programs, keyed by their output attachments.
 const webGLMaterials = [];
 let webGLUniforms = null;

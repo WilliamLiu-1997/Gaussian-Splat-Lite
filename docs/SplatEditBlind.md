@@ -40,13 +40,13 @@ Attach the edit to a mesh to affect that mesh, or use `scene.add(edit)` for all 
 
 ## SplatEditBlind options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `name` | `string` | Generated | Object name |
-| `rgbaBlendMode` | `SplatEditRgbaBlendMode` | `MULTIPLY_RGBA` | [Blend mode](SplatEdit.md#blend-modes) for color and opacity |
-| `softEdge` | `number` | `0` | Soften range boundaries in field-value units; `0` gives a hard edge |
-| `invert` | `boolean` | `false` | Reverse the combined selection |
-| `fields` | `SplatEditBlindField[]` | `null` | Explicit list of selections, instead of using child objects |
+| Option          | Type                     | Default         | Description                                                         |
+| --------------- | ------------------------ | --------------- | ------------------------------------------------------------------- |
+| `name`          | `string`                 | Generated       | Object name                                                         |
+| `rgbaBlendMode` | `SplatEditRgbaBlendMode` | `MULTIPLY_RGBA` | [Blend mode](SplatEdit.md#blend-modes) for color and opacity        |
+| `softEdge`      | `number`                 | `0`             | Soften range boundaries in field-value units; `0` gives a hard edge |
+| `invert`        | `boolean`                | `false`         | Reverse the combined selection                                      |
+| `fields`        | `SplatEditBlindField[]`  | `null`          | Explicit list of selections, instead of using child objects         |
 
 Use `edit.add(selection)` and `edit.remove(selection)` for children. If you set an explicit `fields` list, it is used instead; manage it with `edit.addField(selection)`, which skips duplicates, and `edit.removeField(selection)`.
 
@@ -54,15 +54,15 @@ SDF and Blind edit groups share the same creation order. Change `edit.ordering` 
 
 ## SplatEditBlindField options
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `field` | `string` | Required | Exact field name from SOG metadata |
-| `min` | `number` | Unbounded | Inclusive lower bound; `-Infinity` also means unbounded |
-| `max` | `number` | Unbounded | Inclusive upper bound; `Infinity` also means unbounded |
-| `value` | `number` | Unassigned | Exact finite match; cannot be combined with `min` or `max` |
-| `invert` | `boolean` | `false` | Invert this selection |
-| `color` | `THREE.Color \| { r?: number; g?: number; b?: number }` | Unassigned | Color to apply |
-| `opacity` | `number` | Unassigned | Opacity to apply |
+| Option    | Type                                                    | Default    | Description                                                |
+| --------- | ------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
+| `field`   | `string`                                                | Required   | Exact field name from SOG metadata                         |
+| `min`     | `number`                                                | Unbounded  | Inclusive lower bound; `-Infinity` also means unbounded    |
+| `max`     | `number`                                                | Unbounded  | Inclusive upper bound; `Infinity` also means unbounded     |
+| `value`   | `number`                                                | Unassigned | Exact finite match; cannot be combined with `min` or `max` |
+| `invert`  | `boolean`                                               | `false`    | Invert this selection                                      |
+| `color`   | `THREE.Color \| { r?: number; g?: number; b?: number }` | Unassigned | Color to apply                                             |
+| `opacity` | `number`                                                | Unassigned | Opacity to apply                                           |
 
 Omit `min` or `max` for a one-sided range, or both to select every value of the field. Use `value` for category labels and a range for floating-point fields. For example, to hide one label, add `new SplatEditBlindField({ field: "segment", value: 3, opacity: 0 })` to a Blind edit with `SET_RGBA` and `softEdge: 0`.
 

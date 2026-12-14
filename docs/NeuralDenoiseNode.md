@@ -10,10 +10,10 @@ Neural denoising smooths noise during movement and helps reduce trails behind mo
 
 The third constructor argument, `mode`, selects the balance of image quality and cost. Start with the default, then compare detail, noise and flicker in your scenes.
 
-| Mode | What you get |
-| --- | --- |
+| Mode                  | What you get                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------- |
 | `"quality"` (default) | Prioritizes noise suppression and detail retention, with higher GPU and memory use |
-| `"performance"` | Prioritizes lower GPU and memory use |
+| `"performance"`       | Prioritizes lower GPU and memory use                                               |
 
 ```js
 const denoise = new NeuralDenoiseNode(scene, camera, "performance");
@@ -28,10 +28,10 @@ For existing code, replace `"profile2"` with `"quality"`, `profile` with `mode`,
 
 The fourth constructor argument, `msaa`, enables or disables 4× MSAA in either mode:
 
-| MSAA | What you get |
-| --- | --- |
-| `false` (default) | Lower GPU and memory use |
-| `true` | Less noise during motion, with higher GPU and memory use |
+| MSAA              | What you get                                             |
+| ----------------- | -------------------------------------------------------- |
+| `false` (default) | Lower GPU and memory use                                 |
+| `true`            | Less noise during motion, with higher GPU and memory use |
 
 For example, `new NeuralDenoiseNode(scene, camera, "performance", true)` enables MSAA. `NeuralDenoisePass` accepts the same arguments. To change MSAA, dispose the node or pass and create another.
 
@@ -75,7 +75,10 @@ Chain effects from the node or from `denoise.getTextureNode()`. For Bloom, creat
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 
 const color = denoise.getTextureNode();
-const pipeline = new RenderPipeline(renderer, color.add(bloom(color, 0.6, 0.4, 0.8)));
+const pipeline = new RenderPipeline(
+  renderer,
+  color.add(bloom(color, 0.6, 0.4, 0.8)),
+);
 ```
 
 ## WebGLRenderer: NeuralDenoisePass
@@ -141,27 +144,27 @@ With `NeuralDenoiseNode` in a linear working color space, enabling MSAA can make
 
 ## Properties
 
-| Property | Default | Description |
-| --- | --- | --- |
-| `scene` | Constructor scene | Scene to render; call `reset()` when replacing it |
-| `camera` | Constructor camera | Camera to render with; call `reset()` when replacing it |
-| `mode` | `"quality"` | Read-only. `"performance"` or `"quality"` |
-| `msaa` | `false` | Read-only. Whether 4× MSAA is enabled |
-| `depthTexture` | Read-only | Scene depth of the current frame |
-| `projectionMatrix` | Read-only | Projection that matches `depthTexture` |
-| `stabilize` | `true` | Reduces flicker in both modes; disabling it can make the image less steady |
+| Property           | Default            | Description                                                                |
+| ------------------ | ------------------ | -------------------------------------------------------------------------- |
+| `scene`            | Constructor scene  | Scene to render; call `reset()` when replacing it                          |
+| `camera`           | Constructor camera | Camera to render with; call `reset()` when replacing it                    |
+| `mode`             | `"quality"`        | Read-only. `"performance"` or `"quality"`                                  |
+| `msaa`             | `false`            | Read-only. Whether 4× MSAA is enabled                                      |
+| `depthTexture`     | Read-only          | Scene depth of the current frame                                           |
+| `projectionMatrix` | Read-only          | Projection that matches `depthTexture`                                     |
+| `stabilize`        | `true`             | Reduces flicker in both modes; disabling it can make the image less steady |
 
 Read `depthTexture` when setting up a depth-based effect; it updates each frame after that. Use the matching `projectionMatrix` for depth conversion, rather than `camera.projectionMatrix`. The depth is not smoothed.
 
 ## Methods
 
-| Method | Description |
-| --- | --- |
-| `reset()` | Discard earlier frames and start smoothing again |
-| `dispose()` | Release the resources it holds. The scene is not disposed |
+| Method                   | Description                                                     |
+| ------------------------ | --------------------------------------------------------------- |
+| `reset()`                | Discard earlier frames and start smoothing again                |
+| `dispose()`              | Release the resources it holds. The scene is not disposed       |
 | `setSize(width, height)` | Resize in physical pixels. Called for you; a size change resets |
-| `getTextureNode()` | Node only: the smoothed image, for chaining effects |
-| `getSourceTextureNode()` | Node only: the current frame before denoising |
+| `getTextureNode()`       | Node only: the smoothed image, for chaining effects             |
+| `getSourceTextureNode()` | Node only: the current frame before denoising                   |
 
 ## Background
 

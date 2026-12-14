@@ -16,6 +16,7 @@ import {
   SPLAT_POST_DECODE_MISSING_ARGUMENT,
   TYPE_WIDTHS,
 } from "./protocol.js";
+
 class GenerationRegisterMap {
   constructor(size) {
     this.generation = 1;

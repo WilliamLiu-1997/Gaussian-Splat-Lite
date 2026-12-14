@@ -1,6 +1,6 @@
 import { Progress } from "../progress.js";
-import { IndexArray, PagedArray } from "./PagedArray.js";
 import { bucketOrder, bucketSpan } from "./bucket-order.js";
+import { IndexArray, PagedArray } from "./PagedArray.js";
 import { PAGE_BYTES } from "./spill.js";
 
 // Source row -> target row + 1; zero marks a row that is dropped. Bucket by

@@ -10,10 +10,6 @@
   box-sizing: border-box;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 html,
 body {
   width: 100%;
@@ -173,9 +169,12 @@ button {
   padding: clamp(1.75rem, 5vw, 3rem);
   border: 1px solid rgb(255 255 255 / 11%);
   border-radius: 1.2rem;
-  background: linear-gradient(145deg, rgb(23 27 36 / 78%), rgb(10 12 17 / 68%)),
+  background:
+    linear-gradient(145deg, rgb(23 27 36 / 78%), rgb(10 12 17 / 68%)),
     rgb(12 14 19 / 70%);
-  box-shadow: 0 30px 90px rgb(0 0 0 / 36%), inset 0 1px rgb(255 255 255 / 7%);
+  box-shadow:
+    0 30px 90px rgb(0 0 0 / 36%),
+    inset 0 1px rgb(255 255 255 / 7%);
   text-align: center;
   backdrop-filter: blur(24px);
 }
@@ -216,16 +215,5 @@ button {
 @media (max-width: 640px) {
   .empty-state {
     padding: 1.75rem 1.25rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
   }
 }

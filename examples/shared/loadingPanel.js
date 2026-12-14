@@ -3,6 +3,7 @@ import { formatBytes } from "./fileMeta.js";
 // Approximate overall progress; reserve completion for model initialization.
 // A stream reports its own overall progress, which can fall when the view changes.
 const stages = {
+  archive: [0, 1, "Indexing ZIP"],
   download: [0, 0.7],
   postDecode: [0.7, 0.8, "Post-processing"],
   optimize: [0.8, 0.99, "Optimizing"],
@@ -21,10 +22,11 @@ export function createLoadingProgress(document) {
 
   return {
     setName(text) {
-      name.textContent = text;
+      if (name.textContent !== text) name.textContent = text;
     },
     update(loaded, total, stage) {
-      if (stage === "download" && loaded === 0) overall = 0;
+      if ((stage === "download" || stage === "archive") && loaded === 0)
+        overall = 0;
       if (total > 0 && loaded >= 0) {
         const [start, end, label] = stages[stage] ?? unlisted;
         const ratio = Math.min(loaded / total, 1);

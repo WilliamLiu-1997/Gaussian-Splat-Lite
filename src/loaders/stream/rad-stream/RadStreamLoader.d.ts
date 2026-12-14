@@ -7,12 +7,12 @@ import type {
   RadStreamChunk,
 } from "../../rad/radFormat.js";
 import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
-import type { RadSelectionRequest } from "./RadSelectionState.js";
 import type {
   RadSelectionPreparation,
   prepareRadMerge,
   prepareRadSelection,
 } from "./prepareRadSelection.js";
+import type { RadSelectionRequest } from "./RadSelectionState.js";
 import type { RadStreamSelection } from "./radFade.js";
 import type { RadChunkedCut } from "./radLod.js";
 

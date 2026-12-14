@@ -7,6 +7,7 @@ import {
   readResponse,
   requestOptions,
 } from "../source.js";
+
 function fail(message) {
   throw new Error(`SOG: ${message}`);
 }

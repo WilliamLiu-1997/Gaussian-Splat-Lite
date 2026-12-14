@@ -1,1 +1,1 @@
-export { default, basename, dirname, extname, join } from "node:path";
+export { basename, default, dirname, extname, join } from "node:path";

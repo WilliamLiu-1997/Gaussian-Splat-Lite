@@ -1,10 +1,10 @@
 import type { Box3 } from "three";
-import { IndexedSplats } from "./IndexedSplats.js";
 import type {
   ReorderedSplatResult,
   SplatBlindField,
   SplatExtra,
 } from "./defines.js";
+import { IndexedSplats } from "./IndexedSplats.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
 

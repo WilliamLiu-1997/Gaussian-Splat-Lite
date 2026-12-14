@@ -1,17 +1,15 @@
 import {
   filesFromDrop,
-  modelFromEntries,
   modelFromLocalFiles,
   modelFromUrl,
 } from "./modelSource.js";
-import { activeLoad, cancelLoading, loadFile, ui } from "./viewer.js";
+import { beginSelection, cancelLoading, loadFile, ui } from "./viewer.js";
 
 const fileInput = document.querySelector("#file-input");
 const folderInput = document.querySelector("#folder-input");
 const chooseFolderButton = document.querySelector("#choose-folder");
 const urlForm = document.querySelector("#url-form");
 const modelUrlInput = document.querySelector("#model-url");
-const loadUrlButton = document.querySelector("#load-url");
 
 // iOS Files can disable custom extensions such as .ply when accept is set.
 const isIOS =
@@ -22,12 +20,10 @@ if (isIOS) {
 }
 
 let dragDepth = 0;
-let selection = 0;
 
-function beginSelection() {
-  const request = ++selection;
-  const loadId = activeLoad;
-  return () => request === selection && loadId === activeLoad;
+function clearSelection() {
+  cancelLoading();
+  ui.clearLoading();
 }
 
 function isFileDrag(event) {
@@ -68,20 +64,19 @@ urlForm.addEventListener("submit", (event) => {
   }
 
   modelUrlInput.blur();
-  void loadFile(model, { url: model.url.href, button: loadUrlButton });
+  void loadFile(model, { url: model.url.href });
 });
 
-async function loadLocalFiles(files) {
+async function loadLocalFiles(files, isCurrent = beginSelection()) {
   const archive = files.length === 1 && /\.zip$/i.test(files[0].name);
-  if (archive) cancelLoading();
-  const isCurrent = beginSelection();
+
   // Some drag relays replace directories with empty, path-named files.
   if (
     files.length === 1 &&
     files[0].size === 0 &&
     files[0].name.startsWith("/")
   ) {
-    ui.clearLoading();
+    clearSelection();
     ui.setSourcePanelOpen(true);
     ui.setStatus("Choose the scene folder");
     ui.showToast(
@@ -94,12 +89,20 @@ async function loadLocalFiles(files) {
   try {
     let model;
     if (archive) {
-      const { filesInArchive } = await import("./zipFiles.js");
-      const entries = filesInArchive(files[0], () => {
-        if (!isCurrent())
-          throw new DOMException("Model load cancelled", "AbortError");
-      });
-      model = await modelFromEntries(entries);
+      const file = files[0];
+      const progress = (done, total) =>
+        ui.showLoading(file, done, total, "archive");
+      ui.setStatus(`Indexing ${file.name}`);
+      progress(0, 1);
+      const { modelFromArchive } = await import("./zipFiles.js");
+      model = await modelFromArchive(
+        file,
+        () => {
+          if (!isCurrent())
+            throw new DOMException("Model load cancelled", "AbortError");
+        },
+        progress,
+      );
     } else model = await modelFromLocalFiles(files);
     if (!isCurrent()) {
       model.dispose?.();
@@ -108,7 +111,10 @@ async function loadLocalFiles(files) {
     const { file, ...source } = model;
     void loadFile(file, source);
   } catch (error) {
-    if (isCurrent()) ui.showToast(error.message);
+    if (!isCurrent()) return;
+    clearSelection();
+    ui.setStatus("Could not open selection");
+    ui.showToast(error.message);
   }
 }
 
@@ -147,14 +153,14 @@ window.addEventListener("drop", async (event) => {
   event.preventDefault();
   clearDragState();
 
-  cancelLoading();
   const isCurrent = beginSelection();
   try {
     const files = await filesFromDrop(event.dataTransfer);
     if (!isCurrent()) return;
     if (files.length) {
-      loadLocalFiles(files);
+      loadLocalFiles(files, isCurrent);
     } else {
+      clearSelection();
       ui.showToast(
         "Drop a model or a scene folder containing lod-meta.json or .lcc2 and its chunks.",
       );
@@ -162,6 +168,7 @@ window.addEventListener("drop", async (event) => {
     }
   } catch (error) {
     if (!isCurrent()) return;
+    clearSelection();
     ui.showToast(`Could not read dropped files: ${error.message}`);
     ui.setStatus("Could not read dropped files");
   }

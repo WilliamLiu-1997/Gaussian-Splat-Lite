@@ -124,29 +124,32 @@ See [SOG streaming](SogStreamScheduler.md) for loading and display options.
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--lod-chunk-count <K>` | `256` | Maximum splats per output chunk in K, subject to the memory budget and encoder limits. |
-| `--region-splats <K>` | `8` | Maximum count across all LODs in each region, in K. |
-| `--root-splats <K>` | `256` | Maximum count in the coarsest scene LOD, in K. |
-| `--lod-factor <n>` | `2` | Point-count reduction factor, greater than 1. |
-| `--lod-density <0..1>` | `0.4` | Higher values favor preserving the input’s relative splat density. |
-| `--max-sh <0..4>` | `4` | Highest SH degree to keep, limited by the input. |
-| `--within-dist <x,y,z,radius>` | Disabled | Keep splat centers inside or on a sphere in input coordinates. |
-| `--sh-codebook <K>` | Automatic | Maximum SH entries per chunk, 1–256 K. |
-| `--sh-iterations <n>` | `10` | SH codebook refinement iterations; nonnegative. |
-| `--sog-blind <fields>` | Disabled | Include custom PLY fields as Blind data; repeatable. |
-| `--memory-budget <GiB>` | `4` | Memory target, at least 1 GiB; fractional values accepted. |
-| `--temp-dir <path>` | System temp directory | Directory for temporary working files. |
-| `-o, --output <path>` | `<input-stem>-sog/` | Output directory, for one input only. |
-| `-h, --help` | — | Show command help. |
+| Option                         | Default               | Description                                                                            |
+| ------------------------------ | --------------------- | -------------------------------------------------------------------------------------- |
+| `--lod-chunk-count <K>`        | `256`                 | Maximum splats per output chunk in K, subject to the memory budget and encoder limits. |
+| `--region-splats <K>`          | `8`                   | Maximum count across all LODs in each region, in K.                                    |
+| `--root-splats <K>`            | `256`                 | Maximum count in the coarsest scene LOD, in K.                                         |
+| `--lod-factor <n>`             | `2`                   | Point-count reduction factor, greater than 1.                                          |
+| `--lod-density <0..1>`         | `0.4`                 | Higher values favor preserving the input’s relative splat density.                     |
+| `--max-sh <0..4>`              | `4`                   | Highest SH degree to keep, limited by the input.                                       |
+| `--within-dist <x,y,z,radius>` | Disabled              | Keep splat centers inside or on a sphere in input coordinates.                         |
+| `--sh-codebook <K>`            | Automatic             | Maximum SH entries per chunk, 1–256 K.                                                 |
+| `--sh-iterations <n>`          | `10`                  | SH codebook refinement iterations; nonnegative.                                        |
+| `--sog-blind <fields>`         | Disabled              | Include custom PLY fields as Blind data; repeatable.                                   |
+| `--memory-budget <GiB>`        | `4`                   | Memory target, at least 1 GiB; fractional values accepted.                             |
+| `--temp-dir <path>`            | System temp directory | Directory for temporary working files.                                                 |
+| `-o, --output <path>`          | `<input-stem>-sog/`   | Output directory, for one input only.                                                  |
+| `-h, --help`                   | —                     | Show command help.                                                                     |
 
 ## Browser API
 
 Pass a PLY or SPZ `File`. Use browser storage as shown, or pass a writable folder handle as `workingDirectory`.
 
 ```js
-import { convertFile, ConversionController } from "gaussian-splat-lite/converter";
+import {
+  convertFile,
+  ConversionController,
+} from "gaussian-splat-lite/converter";
 
 const controller = new ConversionController(); // Optional
 const { directory, entryPath } = await convertFile(file, {

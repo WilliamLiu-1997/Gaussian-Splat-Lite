@@ -1,5 +1,5 @@
-import type { RadPagedSplats } from "../../../data/RadPagedSplats.js";
 import type { ReorderedSplatResult } from "../../../data/defines.js";
+import type { RadPagedSplats } from "../../../data/RadPagedSplats.js";
 import type { RadStreamBatch } from "./RadStreamBatch.js";
 import type { RadStreamScheduler } from "./RadStreamScheduler.js";
 
