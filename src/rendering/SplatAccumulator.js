@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SPLAT_TEX_WIDTH } from "../data/defines.js";
 import { PENDING_UPLOADS } from "../data/pendingUploads.js";
 import {
   emptySeedTexture,
@@ -27,7 +28,8 @@ import { withWebGLTarget } from "./webgl/textureUtils.js";
 const viewVector = new THREE.Vector3();
 
 export class SplatAccumulator {
-  constructor(modifierPrograms) {
+  constructor(modifierPrograms, limits) {
+    this.limits = limits;
     // The renderer's shader modifier programs.
     this.modifierPrograms = modifierPrograms;
     this.time = 0;
@@ -114,7 +116,6 @@ export class SplatAccumulator {
     stochasticSeeds,
     sortRadial,
     capacity,
-    limits,
     reused,
   ) {
     if (usesNativeWebGPU(renderer)) {
@@ -131,7 +132,12 @@ export class SplatAccumulator {
       this.disposeStorage();
     if (!this.numSplats) return;
 
-    const { width, height, depth } = getSplatTextureSize(capacity, limits);
+    // Match source rows even when several meshes share the accumulator.
+    const { width, height, depth } = getSplatTextureSize(
+      capacity,
+      this.limits,
+      SPLAT_TEX_WIDTH,
+    );
     if (this.target) this.target.setSize(width, height, depth);
     else
       this.target = createWebGLAccumulatorTarget(
@@ -159,7 +165,7 @@ export class SplatAccumulator {
     if (!source) {
       throw new Error("SplatMesh has no source");
     }
-    source.setTextureUniforms(uniforms);
+    source.setTextureUniforms(uniforms, this.limits.maxTextureDimension2D);
     uniforms.modifierParameters.value =
       mesh.shaderModifierStack?.parameters.values;
     uniforms.renderOrigin.value.copy(this.viewOrigin);

@@ -11,6 +11,7 @@ export type TextureLimits = {
 export declare function getSplatTextureSize(
   count: number,
   limits: TextureLimits,
+  fixedWidth?: number,
 ): {
   width: number;
   height: number;

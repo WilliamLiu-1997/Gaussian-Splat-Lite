@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { NodeMaterial, QuadMesh } from "three/webgpu";
+import { SPLAT_TEX_WIDTH } from "../../data/defines.js";
 import { packAccumulator } from "../tsl/AccumulatorCodec.js";
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
@@ -19,7 +20,6 @@ export class WebGLFallbackAccumulatorGenerator {
     this.quad = new QuadMesh(this.material);
     this.material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
     const targetBase = uniformBinding(this.uniforms, "targetBase", "int");
-    const targetWidth = uniformBinding(this.uniforms, "targetWidth", "int");
     const generate = createGenerateProgram({
       uniforms: this.uniforms,
       modifierProgram,
@@ -33,7 +33,7 @@ export class WebGLFallbackAccumulatorGenerator {
       // TSL texture loads and scissor rectangles use the same top-left origin.
       const pixel = N.ivec2(N.screenCoordinate.xy);
       const index = N.uint(
-        pixel.y.mul(targetWidth).add(pixel.x).sub(targetBase),
+        pixel.y.mul(N.int(SPLAT_TEX_WIDTH)).add(pixel.x).sub(targetBase),
       );
       const accumulatorA = N.uvec4(0).toVar();
       second.assign(N.uvec4(0));

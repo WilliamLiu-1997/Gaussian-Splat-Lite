@@ -58,8 +58,7 @@ export declare class Splats {
   initialized: Promise<this>;
   isInitialized: boolean;
   needsUpdate: boolean;
-  private textures: [THREE.DataArrayTexture, THREE.DataArrayTexture];
-  private shTextures;
+  private readonly textureSets;
   protected blindTexture?: THREE.DataArrayTexture;
   protected blindFieldGroups: SplatBlindField[][];
   private loadController?;
@@ -72,6 +71,7 @@ export declare class Splats {
     load?: (signal: AbortSignal) => Promise<ReorderedSplatResult>,
   ): Promise<this>;
   dispose(): void;
+  private cachedSplatTextures;
   private disposeTextures;
   getNumSplats(): number;
   /** @internal Copy cached local bounds into the target box. */
@@ -129,11 +129,11 @@ export declare class Splats {
     callback: (splat: SplatSample<O>) => void,
     options: O,
   ): void;
-  setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
-  private getSplatTextures(): [THREE.DataArrayTexture, THREE.DataArrayTexture];
-  private disposeMainTextures;
-  private getShTextures;
-  private ensureShTexture;
+  setTextureUniforms(
+    uniforms: Record<string, THREE.IUniform>,
+    maxTextureHeight?: number,
+  ): void;
+  private getSplatTextures;
   static emptyTexture: THREE.DataArrayTexture;
 }
 export {};

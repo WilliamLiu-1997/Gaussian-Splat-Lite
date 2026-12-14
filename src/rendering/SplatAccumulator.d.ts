@@ -48,7 +48,8 @@ export declare class SplatAccumulator {
   private readonly frameContext;
   /** The renderer's shader modifier programs. */
   readonly modifierPrograms: SplatModifierPrograms;
-  constructor(modifierPrograms: SplatModifierPrograms);
+  private readonly limits: TextureLimits;
+  constructor(modifierPrograms: SplatModifierPrograms, limits: TextureLimits);
   dispose(): void;
   private disposeStorage;
   swapStorage(other: SplatAccumulator): void;
@@ -60,7 +61,6 @@ export declare class SplatAccumulator {
     stochasticSeeds: boolean,
     sortRadial: boolean,
     capacity: number,
-    limits: TextureLimits,
     reused: SplatAccumulator | null,
   ): void;
   prepareUniforms(

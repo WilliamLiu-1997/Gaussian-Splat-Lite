@@ -70,7 +70,6 @@ export function renderAccumulatorRange(
   const { width, height } = target;
   const layerSize = width * height;
   const end = base + count;
-  uniforms.targetWidth.value = width;
   uniforms.targetCount.value = count;
 
   const previous = fullScreenQuad.material;

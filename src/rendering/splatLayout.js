@@ -6,23 +6,23 @@ export function getSplatCapacity(required, current, limit, shrink) {
   return Math.min(limit, Math.max(required, 2048, grown));
 }
 
-// Round near-square caches to rows instead of source-data layers. Power-of-two
-// widths keep addressing cheap; balance array layers beyond a single plane.
-export function getSplatTextureSize(count, limits) {
+// Use power-of-two rows for shift addressing and balance them across layers.
+export function getSplatTextureSize(count, limits, fixedWidth) {
   if (!Number.isSafeInteger(count) || count > 0x1_0000_0000) {
     throw new RangeError("Splat entries exceed uint32 addressing");
   }
   const side = limits.maxTextureDimension2D;
-  const maxWidth = 2 ** Math.floor(Math.log2(side));
-  const depth = Math.ceil(count / (maxWidth * side));
-  if (depth > limits.maxTextureArrayLayers) {
+  const width =
+    fixedWidth ??
+    Math.min(
+      2 ** Math.floor(Math.log2(side)),
+      2 ** Math.ceil(Math.log2(count) / 2),
+    );
+  const rows = Math.ceil(count / width);
+  const depth = Math.ceil(rows / side);
+  if (width > side || depth > limits.maxTextureArrayLayers) {
     throw new RangeError("Splat textures exceed the device texture limits");
   }
-  const perLayer = Math.ceil(count / depth);
-  const width = Math.min(
-    maxWidth,
-    2 ** Math.ceil(Math.log2(Math.ceil(Math.sqrt(perLayer)))),
-  );
-  const height = Math.ceil(perLayer / width);
+  const height = Math.ceil(rows / depth);
   return { width, height, depth };
 }

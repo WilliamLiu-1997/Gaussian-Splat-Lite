@@ -18,7 +18,7 @@ export class WebGLSortPipeline {
       maxTextureDimension2D: THREE.MathUtils.floorPowerOfTwo(side),
       maxTextureArrayLayers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS),
     };
-    this.spare = new SplatAccumulator(owner.modifierPrograms);
+    this.spare = new SplatAccumulator(owner.modifierPrograms, this.limits);
     this.sorter = null;
     this.resume = null;
     this.waitingForDraw = false;
@@ -139,14 +139,7 @@ export class WebGLSortPipeline {
       const reuse = canReuseOrder && !throttled ? owner.display : null;
       if (reuse) next.swapStorage(reuse);
       try {
-        next.generateAll(
-          frame,
-          stochastic,
-          sortRadial,
-          capacity,
-          this.limits,
-          reuse,
-        );
+        next.generateAll(frame, stochastic, sortRadial, capacity, reuse);
       } catch (error) {
         if (reuse) next.swapStorage(reuse);
         throw error;

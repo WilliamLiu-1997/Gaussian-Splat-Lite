@@ -78,7 +78,6 @@ export function makeSplatUniforms() {
 export function makeWebGLGenerateUniforms() {
   return {
     ...makeGenerateUniforms(),
-    targetWidth: { value: 1 },
     sortDirection: { value: new THREE.Vector3() },
     sortRadial: { value: false },
   };

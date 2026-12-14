@@ -129,19 +129,25 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     const { timer, ownsTimer } = resolveTimer(options.timer);
     this.timer = timer;
     this.ownsTimer = ownsTimer;
-    this.display = new SplatAccumulator(this.modifierPrograms);
-    this.current = this.display;
+
+    let limits;
     if (backend.kind === "webgpu") {
-      backend.projection.ready.then(() => {
+      const { projection } = backend;
+      limits = projection.limits;
+      projection.ready.then(() => {
         if (!this.disposed) this.setDirty();
       });
       // XR warmup and session end can require a new draw.
-      backend.projection.onViewsChanged = () => {
+      projection.onViewsChanged = () => {
         if (!this.disposed) this.setDirty();
       };
     } else {
       this.webglSort = new WebGLSortPipeline(this);
+      limits = this.webglSort.limits;
     }
+
+    this.display = new SplatAccumulator(this.modifierPrograms, limits);
+    this.current = this.display;
   }
   async prepareShaderModifiers(modifiers) {
     const program = await this.modifierPrograms.prepare(modifiers, (program) =>

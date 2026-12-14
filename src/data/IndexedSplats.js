@@ -149,14 +149,15 @@ export class IndexedSplats extends Splats {
       throw new Error("Streaming SH storage representation mismatch");
     if (getBlindLayoutKey(data.extra.blind) !== this.blindLayout)
       throw new Error("Streaming blind field layout mismatch");
-    const arrays = [
-      ...data.splatArrays,
-      ...(this.indexedSh
-        ? [data.extra.shLabels]
-        : SH_KEYS.slice(0, SH_ARRAY_COUNTS[this.numSh]).map(
-            (key) => data.extra[key],
-          )),
-    ];
+
+    const arrays = [...data.splatArrays];
+    if (this.indexedSh) {
+      arrays.push(data.extra.shLabels);
+    } else {
+      for (let i = 0; i < SH_ARRAY_COUNTS[this.numSh]; i++)
+        arrays.push(data.extra[SH_KEYS[i]]);
+    }
+
     if (
       arrays.length !== getSplatTextureCount(this.numSh, this.indexedSh) ||
       arrays.some(

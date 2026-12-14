@@ -6,7 +6,6 @@ precision highp usampler2DArray;
 #include <splatDefines>
 
 uniform int targetBase;
-uniform int targetWidth;
 uniform int targetCount;
 uniform uint stochasticSeedBase;
 
@@ -580,7 +579,7 @@ void produceSplat(int index) {
 }
 
 void main() {
-    int index = int(gl_FragCoord.y) * targetWidth + int(gl_FragCoord.x) - targetBase;
+    int index = int(gl_FragCoord.y) * int(SPLAT_TEX_WIDTH) + int(gl_FragCoord.x) - targetBase;
     if (index < 0 || index >= targetCount) discard;
 
     target = uvec4(0u);
