@@ -95,7 +95,7 @@ for (const id of streaming.sourceIds) {
 
 ## Indices
 
-Use the `index` from `forEachSplat()`, `forEachCenter()`, or a [raycast hit](SplatMesh.md#raycasting) to read the same Splat with `getSplat(index)`.
+Use the `index` from `forEachSplat()` or `forEachCenter()` with `getSplat(index)` to read the same Splat. [Raycasting](SplatMesh.md#raycasting) returns this index as `hit.splat.index`. For [GPU picking](GaussianSplatRenderer.md#gpu-picking), pass `includeSplat: true` to get it.
 
 The `storageIndex` field of `forEachSplat()` matches the [shader modifier field](SplatModifiers.md#splat-fields). For a non-streamed model it ranges from 0 to `numSplats - 1`, so you can use it to fill a lookup table for that model. Streamed meshes can have gaps, share the same index values, and reuse them as detail changes.
 

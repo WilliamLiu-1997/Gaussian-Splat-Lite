@@ -22,12 +22,11 @@ export const emptyOrdering = new THREE.DataTexture(
 );
 emptyOrdering.needsUpdate = true;
 export const DEFAULT_MIN_ALPHA = 0.5 / 255;
-export function makeSplatUniforms() {
-  const uniforms = {
+export function makeViewUniforms() {
+  return {
     // Size of render viewport in pixels
     renderSize: { value: new THREE.Vector2() },
     viewportOrigin: { value: new THREE.Vector2() },
-    renderOrigin: { value: new THREE.Vector3() },
     // Near and far plane distances
     near: { value: 0.1 },
     far: { value: 1000.0 },
@@ -56,24 +55,35 @@ export function makeSplatUniforms() {
     clipXY: { value: 1.25 },
     // Debug renderSize scale factor
     focalAdjustment: { value: 2.0 },
-    // Resolved from GaussianSplatRenderer.encodeLinear or the active blend space.
-    encodeLinear: { value: false },
+  };
+}
+
+export function makeAccumulatorUniforms() {
+  return {
+    renderOrigin: { value: new THREE.Vector3() },
     // Exact draw count; the final instance may contain unused quads.
     splatCount: { value: 0 },
     // Width, height, layer count and row shift for the WebGL accumulator.
     splatLayout: { value: new THREE.Vector4() },
-    // Sorted splat indices
-    ordering: { type: "t", value: emptyOrdering },
     // Gsplat collection to render
     splats: { type: "t", value: emptySplatTexture },
     splats2: { type: "t", value: emptySplatTexture2 },
     stochasticSeeds: { type: "t", value: emptySeedTexture },
+  };
+}
+
+export function makeSplatUniforms() {
+  return {
+    ...makeViewUniforms(),
+    ...makeAccumulatorUniforms(),
+    // Resolved from GaussianSplatRenderer.encodeLinear or the active blend space.
+    encodeLinear: { value: false },
+    ordering: { type: "t", value: emptyOrdering },
     stochasticNoise: { value: createBlueNoiseTexture() },
     stochasticSample: { value: 0 },
     // Manual stochastic transparency
     stochastic: { value: false },
   };
-  return uniforms;
 }
 export function makeWebGLGenerateUniforms() {
   return {

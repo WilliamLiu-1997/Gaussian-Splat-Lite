@@ -1,6 +1,7 @@
 import { Color } from "three";
 import { decodeBlindFields, getBlindLayoutKey } from "./blindFields.js";
 import { IndexedTextures, makeTexture } from "./IndexedTextures.js";
+import { readRegionIndex } from "./regionIndices.js";
 import { SplatOpacityTable } from "./SplatOpacityTable.js";
 import { Splats } from "./Splats.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
@@ -24,6 +25,7 @@ function findRange(ranges, key, index) {
     else return range;
   }
 }
+
 /** Fixed packed storage with file-indexed reads over the current selection.
  * Fades affect display only: records returned to picking retain their source opacity. */
 export class IndexedSplats extends Splats {
@@ -127,6 +129,12 @@ export class IndexedSplats extends Splats {
         );
       }
     }
+    // A displayed WebGL accumulator or an in-flight read may still use this order.
+    if (this.pickReader?.indices === this.sourceIndices) {
+      this.sourceIndices = new Uint32Array(this.sourceIndices.length);
+      this.indexTexture.image.data = this.sourceIndices;
+    }
+    this.pickReader = undefined;
     if (this.indexTexture !== Splats.emptyTexture)
       this.indexTexture.needsUpdate = true;
     this.needsUpdate = true;
@@ -260,6 +268,13 @@ export class IndexedSplats extends Splats {
     return bytes;
   }
   releaseChunk(start) {
+    const chunk = this.chunks.get(start);
+    if (chunk?.retainBlind) {
+      chunk.savedBlind = this.splatExtra.blind.map(({ fields, data }) => ({
+        fields,
+        data: data.slice(start, start + chunk.count),
+      }));
+    }
     this.chunks.delete(start);
   }
   copySplatRecords(firstTarget, secondTarget, sourceStart, count) {
@@ -296,6 +311,33 @@ export class IndexedSplats extends Splats {
     }
 
     return splat;
+  }
+  createPickReader() {
+    this.ensureIndices();
+    if (this.pickReader) return this.pickReader;
+
+    const { indexMode, sourceIndices: indices, storageRanges: ranges } = this;
+    const { blind } = this.splatExtra;
+    if (blind) for (const range of ranges) range.retainBlind = true;
+    this.pickReader = {
+      indices,
+      read(drawIndex) {
+        const slot =
+          indexMode === 2
+            ? readRegionIndex(indices, drawIndex)
+            : indices[drawIndex];
+        const range = findRange(ranges, "start", slot);
+        const local = slot - range.start;
+        return {
+          index: range.fileStart + range.storageOrder[local],
+          blind: decodeBlindFields(
+            range.savedBlind ?? blind,
+            range.savedBlind ? local : slot,
+          ),
+        };
+      },
+    };
+    return this.pickReader;
   }
   forEachCenter(callback) {
     this.assertLive();
@@ -423,6 +465,7 @@ export class IndexedSplats extends Splats {
     }
     this.uploadQueue = undefined;
     this.packed = undefined;
+    this.pickReader = undefined;
     this.sourceIndices = new Uint32Array(0);
     this.indexTexture = Splats.emptyTexture;
     this.setIndexRanges([]);

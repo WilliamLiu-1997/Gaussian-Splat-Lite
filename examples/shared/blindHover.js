@@ -163,7 +163,7 @@ export function createBlindHover({ viewport, camera, model, view }) {
       return;
     }
 
-    const blind = hit.object.splats?.getSplat(hit.index, false)?.blind;
+    const blind = hit.splat.blind;
     view.hover?.(select ? null : hit.object, blind, pinned);
     if (pinned && !select) return;
     panel.hidden = !view.show(hit.object, blind) && !pinned;

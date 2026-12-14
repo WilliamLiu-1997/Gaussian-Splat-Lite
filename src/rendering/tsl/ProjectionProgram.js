@@ -100,7 +100,11 @@ export const wideEdgeFade = N.Fn(
   ],
 });
 /** Shared projection for vertex and compute paths. Call inside a TSL Fn. */
-export function createProjectionProgram(uniforms, view) {
+export function createProjectionProgram(
+  uniforms,
+  view,
+  { threshold, intersects } = {},
+) {
   const {
     projectionMatrix,
     renderToViewQuat,
@@ -113,6 +117,7 @@ export function createProjectionProgram(uniforms, view) {
   const maxStdDev = uniformBinding(uniforms, "maxStdDev", "float");
   const minPixelRadius = uniformBinding(uniforms, "minPixelRadius", "float");
   const minAlpha = uniformBinding(uniforms, "minAlpha", "float");
+  const minPeakAlpha = threshold ?? minAlpha;
   const preBlurAmount = uniformBinding(uniforms, "preBlurAmount", "float");
   const blurAmount = uniformBinding(uniforms, "blurAmount", "float");
   const depthOfField = uniformBinding(uniforms, "depthOfField", "vec2");
@@ -153,7 +158,7 @@ export function createProjectionProgram(uniforms, view) {
     const alphaShape = source.alphaShape;
     const alpha = alphaShape.x.toVar();
     const sourceVisible = alpha
-      .greaterThanEqual(minAlpha)
+      .greaterThanEqual(minPeakAlpha)
       .and(alpha.greaterThan(0));
     N.If(sourceVisible, () => {
       const {
@@ -163,17 +168,23 @@ export function createProjectionProgram(uniforms, view) {
       } = projectedCenter ?? projectCenter(source.center);
       N.If(centerVisible, () => {
         const scales = source.lnScales.exp().mul(renderToViewScale).toVar();
-        N.If(N.all(scales.equal(N.vec3(0))).not(), () => {
-          const kernelShape = alphaShape.y.min(1).mul(4).add(1);
+        const kernelShape = alphaShape.y.min(1).mul(4).add(1);
+        const maximumSupportRadius = maxStdDev.add(
+          kernelShape.sub(1).max(0).mul(WIDE_SUPPORT_GROWTH),
+        );
+
+        let visible = N.all(scales.equal(N.vec3(0))).not();
+        if (intersects)
+          visible = visible.and(
+            intersects(clipCenter, scales, maximumSupportRadius),
+          );
+        N.If(visible, () => {
           const kernelPower = N.float(0).toVar();
           N.If(kernelShape.greaterThan(1), () => {
             kernelPower.assign(
               kernelShape.mul(kernelShape).sub(1).div(E).exp(),
             );
           });
-          const maximumSupportRadius = maxStdDev.add(
-            kernelShape.sub(1).max(0).mul(WIDE_SUPPORT_GROWTH),
-          );
           const supportRadius = maximumSupportRadius.toVar();
           const viewQuaternion = quatQuat(renderToViewQuat, source.quaternion);
           const rotationScale = scaleQuaternionToMatrix(scales, viewQuaternion);
@@ -240,7 +251,7 @@ export function createProjectionProgram(uniforms, view) {
             });
           });
           const alphaVisible = alpha
-            .greaterThanEqual(minAlpha)
+            .greaterThanEqual(minPeakAlpha)
             .and(alpha.greaterThan(0));
           N.If(alphaVisible, () => {
             N.If(kernelPower.equal(0), () => {

@@ -26,18 +26,19 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 ## Features
 
-| Focus                                                              | What you get                                                                                                    |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **WebGPU / WebGL2**                                                | Use the same Three.js scene API with either renderer                                                            |
-| **Large-scene streaming**                                          | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions                                     |
-| **RAD / SOG conversion**                                           | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
-| **Stochastic rendering**                                           | Optional transparency mode, with an experimental neural denoiser to smooth it                                   |
-| **Depth of field**                                                 | Focus on a subject and blur nearer and farther Splats with a perspective camera                                 |
-| **Offscreen capture**                                              | Render Splats to images, cube maps, and environment maps for reflections                                        |
-| **SDF edits**                                                      | Recolor or hide parts of a model without moving Splats                                                          |
-| **Shader modifiers**                                               | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL                                        |
-| **Procedural models**                                              | Build a model from your own arrays or generate its attributes in a worker                                       |
-| **Data and precision**                                             | Load URLs, files, or bytes; place local models in large GIS/ECEF scenes                                         |
+| Focus                     | What you get                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **WebGPU / WebGL2**       | Use the same Three.js scene API with either renderer                                                            |
+| **Large-scene streaming** | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions                                     |
+| **RAD / SOG conversion**  | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
+| **Stochastic rendering**  | Optional transparency mode, with an experimental neural denoiser to smooth it                                   |
+| **Depth of field**        | Focus on a subject and blur nearer and farther Splats with a perspective camera                                 |
+| **GPU picking**           | Select Splats with a pointer or WebXR controller, or pick several points at once                                |
+| **Offscreen capture**     | Render Splats to images, cube maps, and environment maps for reflections                                        |
+| **SDF edits**             | Recolor or hide parts of a model without moving Splats                                                          |
+| **Shader modifiers**      | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL                                        |
+| **Procedural models**     | Build a model from your own arrays or generate its attributes in a worker                                       |
+| **Data and precision**    | Load URLs, files, or bytes; place local models in large GIS/ECEF scenes                                         |
 
 ## Installation
 
@@ -188,7 +189,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 
 **Rendering**
 
-- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Depth of field, sorting, and on-demand rendering.
+- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Depth of field, sorting, GPU picking, and on-demand rendering.
 - [Splat shader modifiers](docs/SplatModifiers.md) — Move, resize, rotate, or recolor Splats while rendering.
 - [Stochastic rendering](docs/StochasticRendering.md) — The optional transparency mode and how to smooth its noise.
 - [Neural denoising (Experimental)](docs/NeuralDenoiseNode.md) — Neural denoising on WebGPU and WebGL2, including per-eye WebXR rendering with `NeuralDenoiseXR`.
@@ -196,7 +197,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 
 **Models**
 
-- [SplatMesh](docs/SplatMesh.md) — Loading, transforms, animation, and picking.
+- [SplatMesh](docs/SplatMesh.md) — Loading, transforms, animation, and raycasting.
 - [SplatLoader](docs/SplatLoader.md) — Three.js-style loading, progress, cancellation, and split files.
 - [SplatFileType](docs/SplatFileType.md) — PLY, SPZ, SOG, and RAD formats.
 - [postDecode](docs/PostDecode.md) — Change Splats while a model loads.

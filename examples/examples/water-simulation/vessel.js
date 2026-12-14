@@ -238,6 +238,7 @@ export function createGlass(backdrop) {
   });
   const [walls, base] = sets.map((set) => {
     const mesh = new SplatMesh({
+      raycastable: false, // Pick rays use the vessel.
       splats: new ProceduralSplats({
         centers: new Float32Array(set.centers),
         scales: new Float32Array(set.scales),
@@ -245,8 +246,6 @@ export function createGlass(backdrop) {
         colors: new Float32Array(set.colors),
       }),
     });
-    // Pick rays use the vessel.
-    mesh.raycast = () => {};
     mesh.setShaderModifiers([modifier]);
     return mesh;
   });

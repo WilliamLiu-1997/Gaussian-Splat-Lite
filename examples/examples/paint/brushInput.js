@@ -1,25 +1,18 @@
-import { Raycaster, Vector2 } from "three";
+import { Vector2 } from "three";
 import { bindEditPress } from "../shared/editPress.js";
 
-export function bindBrush(canvas, camera, getMesh, stamp) {
-  const pointer = new Vector2();
-  const raycaster = new Raycaster();
+export function bindBrush(canvas, points) {
   const previous = new Vector2();
   let activePointer;
   let paintButton;
   let dragging = false;
 
-  function paint(x, y, rect) {
-    pointer.set(
+  function sample(x, y, rect) {
+    const point = new Vector2(
       ((x - rect.left) / rect.width) * 2 - 1,
       1 - ((y - rect.top) / rect.height) * 2,
     );
-    if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return;
-    const mesh = getMesh();
-    if (!mesh?.isInitialized) return;
-    raycaster.setFromCamera(pointer, camera);
-    const [hit] = raycaster.intersectObject(mesh, false);
-    if (hit) stamp(hit.point);
+    if (Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1) points.push(point);
   }
 
   bindEditPress(canvas, (event) => {
@@ -41,11 +34,15 @@ export function bindBrush(canvas, camera, getMesh, stamp) {
     if (!dragging) {
       if (distance < 3) return;
       dragging = true;
-      paint(previous.x, previous.y, rect);
+      sample(previous.x, previous.y, rect);
     }
     const steps = Math.ceil(distance / 6);
     for (let i = 1; i <= steps; i++) {
-      paint(previous.x + (dx * i) / steps, previous.y + (dy * i) / steps, rect);
+      sample(
+        previous.x + (dx * i) / steps,
+        previous.y + (dy * i) / steps,
+        rect,
+      );
     }
     previous.set(event.clientX, event.clientY);
   });

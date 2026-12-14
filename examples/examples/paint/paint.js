@@ -22,14 +22,21 @@ const camera = new PerspectiveCamera(45);
 const color = document.querySelector("#paint-color");
 const radius = document.querySelector("#radius");
 const strength = document.querySelector("#strength");
-const ink = new Color();
+const samples = [];
+let strokeVersion = 0;
 const selectBackend = bindBackendSelect(setBackend);
 let active;
 let mesh;
 let layer;
 let disposed = false;
 
+function cancelPaint() {
+  samples.length = 0;
+  strokeVersion++;
+}
+
 function clearModel() {
+  cancelPaint();
   mesh?.removeFromParent();
   mesh?.dispose();
   mesh = undefined;
@@ -61,21 +68,25 @@ async function setBackend(backend) {
     },
   });
   if (disposed) return;
-  bindBrush(
-    active.renderer.domElement,
-    camera,
-    () => mesh,
-    (point) => {
-      layer.stamp(
-        point,
-        radius.valueAsNumber,
-        ink.set(color.value),
-        strength.valueAsNumber / 100,
-      );
-    },
-  );
+  bindBrush(active.renderer.domElement, samples);
   await loadModel(Boolean(layer));
   return active.backend;
+}
+
+async function paint() {
+  const version = strokeVersion;
+  const ink = new Color(color.value);
+  const size = radius.valueAsNumber;
+  const amount = strength.valueAsNumber / 100;
+  const hits = await active.splats.pickPoints({
+    camera,
+    points: samples.splice(0),
+    filter: (node) => node === mesh,
+  });
+  if (version !== strokeVersion) return;
+  for (const hit of hits) {
+    if (hit) layer.stamp(hit.point, size, ink, amount);
+  }
 }
 
 async function loadModel(keepView = false) {
@@ -106,6 +117,7 @@ async function loadModel(keepView = false) {
   active.renderer.setAnimationLoop((time) => {
     active.controls.update(time);
     draw(time);
+    if (samples.length) paint().catch(shell.showError);
   });
 }
 
@@ -116,9 +128,10 @@ function showBrushValues() {
 radius.addEventListener("input", showBrushValues);
 strength.addEventListener("input", showBrushValues);
 showBrushValues();
-document
-  .querySelector("#clear-paint")
-  .addEventListener("click", () => layer.clear());
+document.querySelector("#clear-paint").addEventListener("click", () => {
+  cancelPaint();
+  layer.clear();
+});
 shell.resetViewButton.addEventListener("click", resetView);
 shell.controlsReset.addEventListener("click", () => {
   for (const input of [color, radius, strength])

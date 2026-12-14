@@ -61,6 +61,11 @@ export {
   GaussianSplatRenderer,
   type GaussianSplatRendererOptions,
 } from "./rendering/GaussianSplatRenderer.js";
+export type {
+  SplatPickHit,
+  SplatPickOptions,
+  SplatPickPointsOptions,
+} from "./rendering/picking/SplatPicker.js";
 export {
   SplatModifier,
   type SplatModifierOptions,

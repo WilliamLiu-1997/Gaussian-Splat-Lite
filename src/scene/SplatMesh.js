@@ -5,6 +5,7 @@ import {
   raycast_splat_buffers,
 } from "gaussian-splat-rs";
 import * as THREE from "three";
+import { RaycastHit } from "../data/RaycastHit.js";
 import { SplatRaycastQuery } from "../data/raycast.js";
 import { Splats } from "../data/Splats.js";
 import { checkForEachSplatArgs } from "../data/splatData.js";
@@ -382,14 +383,15 @@ export class SplatMesh extends THREE.Object3D {
       const hitIndices = get_raycast_indices();
       for (let index = 0; index < distances.length; index += 1) {
         const distance = distances[index];
-        const splatIndex = raycastVisibleIndices[hitIndices[index]];
-        const hit = {
-          distance,
-          point: ray.at(distance, new THREE.Vector3()),
-          object: this,
-          index: splats.getFileIndex(splatIndex),
-        };
-        intersects.push(hit);
+        const visibleIndex = raycastVisibleIndices[hitIndices[index]];
+        intersects.push(
+          new RaycastHit(
+            this,
+            distance,
+            ray.at(distance, new THREE.Vector3()),
+            visibleIndex,
+          ),
+        );
       }
       count = 0;
     };

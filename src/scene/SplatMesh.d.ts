@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { SplatFileType } from "../data/defines.js";
-import type { Splats } from "../data/Splats.js";
+import type { DecodedSplatWithSh, Splats } from "../data/Splats.js";
 import type {
   SplatFileResolver,
   SplatProgressEvent,
@@ -46,9 +46,12 @@ export type SplatMeshFrameContext = {
   /** Compact edit storage during an explicit renderer shrink. */
   shrinkResources?: boolean;
 };
-export type SplatIntersection = THREE.Intersection<SplatMesh> & {
-  /** Original record index in the hit file or procedural input. */
-  index: number;
+export type SplatIntersection = Omit<THREE.Intersection<SplatMesh>, "index"> & {
+  /** Model-local attributes at the time of the hit, before display edits. */
+  splat: DecodedSplatWithSh & {
+    /** Original record index in the hit file or procedural input. */
+    index: number;
+  };
 };
 /** A scene object backed by a fixed encoded splat source and RGBA edits. */
 export declare class SplatMesh extends THREE.Object3D {

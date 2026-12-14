@@ -52,6 +52,14 @@ export declare const wideEdgeFade: (
 export declare function createProjectionProgram(
   uniforms: Uniforms,
   view: ProjectionView,
+  options?: {
+    threshold?: Node<"float">;
+    intersects?: (
+      clipCenter: Node<"vec4">,
+      scales: Node<"vec3">,
+      supportRadius: Node<"float">,
+    ) => Node<"bool">;
+  },
 ): {
   projectCenter: (center: Node<"vec3">) => ProjectedCenter;
   project: (

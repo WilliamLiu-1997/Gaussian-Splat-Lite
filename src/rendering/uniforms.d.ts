@@ -4,6 +4,8 @@ export declare const ORDERING_TEXTURE_WIDTH = 4096;
 export declare const SPLATS_PER_ORDERING_ROW: number;
 export declare const emptyOrdering: THREE.DataTexture;
 export declare const DEFAULT_MIN_ALPHA: number;
+export declare function makeViewUniforms(): Uniforms;
+export declare function makeAccumulatorUniforms(): Uniforms;
 export declare function makeSplatUniforms(): {
   renderSize: {
     value: THREE.Vector2;

@@ -73,7 +73,6 @@ async function setBackend(backend) {
     activate(state) {
       clip?.dispose();
       active = state;
-      state.splats.depthWrite = true;
       state.mount(shell.viewport);
       shell.bindCameraMode(state.controls);
       clip = createClippingBox(scene, camera, state);

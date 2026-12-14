@@ -3,8 +3,13 @@ import { NodeMaterial } from "three/webgpu";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { registerStochasticSplatMaterial } from "../StochasticSplatMaterial.js";
 import { ORDERING_TEXTURE_WIDTH } from "../uniforms.js";
-import { createProjectionProgram, wideEdgeFade } from "./ProjectionProgram.js";
+import { createProjectionProgram } from "./ProjectionProgram.js";
 import { readAccumulator } from "./readAccumulator.js";
+import {
+  fragmentParameters,
+  splatCorner,
+  splatCoverage,
+} from "./SplatKernel.js";
 import {
   N,
   cacheTexCoord,
@@ -49,27 +54,7 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
     ? N.varyingProperty("uint", "gslStochasticOffset")
     : null;
   const fragmentNode = N.Fn(() => {
-    const z2 = vSplatUv.dot(vSplatUv);
-    z2.greaterThan(N.uintBitsToFloat(vSplat.w)).discard();
-    const blueKernelPower = N.unpackHalf2x16(vSplat.y);
-    const kernelPower = blueKernelPower.y;
-    const kernelAlpha = z2.mul(-0.5).exp().toVar();
-    const peakAlpha = N.uintBitsToFloat(vSplat.z);
-    // A kernel still above minAlpha where its support ends fades to minAlpha
-    // there: it is rescaled about its peak. A Gaussian's fade follows from
-    // its alpha; a wide kernel carries its own in the low half of its squared
-    // radius.
-    const fade = N.float(0).toVar();
-    N.If(kernelPower.notEqual(0), () => {
-      kernelAlpha.assign(
-        N.float(1).sub(N.float(1).sub(kernelAlpha).pow(kernelPower)),
-      );
-      fade.assign(N.unpackHalf2x16(vSplat.w).x);
-    }).Else(() => {
-      fade.assign(peakAlpha.mul(fragmentParams.x).sub(fragmentParams.y).max(0));
-    });
-    const alpha = peakAlpha.add(fade).mul(kernelAlpha).sub(fade).toVar();
-    alpha.lessThan(fragmentParams.z).discard();
+    const { alpha, blue } = splatCoverage(vSplat, vSplatUv, fragmentParams);
     if (stochasticNoise && vStochasticOffset) {
       // Stagger blocks per Splat, then vary their spatial offset quadratically.
       // The offset stays fixed over time, preserving each pixel's STBN sequence.
@@ -98,7 +83,7 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
     // Decode color only after the fragment survives coverage tests.
     return N.vec4(
       N.unpackHalf2x16(vSplat.x),
-      blueKernelPower.x,
+      blue,
       stochasticNoise ? 1 : alpha,
     );
   })();
@@ -164,20 +149,7 @@ export function createSplatNodeMaterial({
   depthWrite,
   stochastic,
 }) {
-  // Pack edge fade and minAlpha into one vec4. ANGLE on Metal turns separate
-  // members of the uniform block, read per fragment, into markedly slower code.
-  const fragmentParamsValue = new THREE.Vector4();
-  const fragmentParams = N.uniform(fragmentParamsValue, "vec4").onObjectUpdate(
-    () => {
-      const edgeFade = uniforms.edgeFade.value;
-      return fragmentParamsValue.set(
-        edgeFade.x,
-        edgeFade.y,
-        uniforms.minAlpha.value,
-        0,
-      );
-    },
-  );
+  const fragmentParams = fragmentParameters(uniforms);
   const encodeLinear = uniformBinding(uniforms, "encodeLinear", "bool");
   const stochasticSample = stochastic
     ? uniformBinding(uniforms, "stochasticSample", "uint")
@@ -281,43 +253,17 @@ export function createSplatNodeMaterial({
       const source = readAccumulator(accumulator, texCoord);
       const projected = project(source);
       N.If(projected.valid, () => {
-        const ndcOffset = projected.axis1
-          .mul(N.positionGeometry.x)
-          .add(projected.axis2.mul(N.positionGeometry.y))
-          .toVar();
-        const radius = projected.supportRadius.toVar();
-        const radiusSquared = radius.mul(radius).toVar();
-        N.If(projected.kernelPower.notEqual(0), () => {
-          // Leave room below the original radius for the half-float fade.
-          const high = N.floatBitsToUint(radiusSquared.mul(0.996))
-            .bitAnd(N.uint(0xffff0000))
-            .toVar();
-          const fade = wideEdgeFade(
-            projected.rgba.a,
-            projected.kernelPower,
-            N.uintBitsToFloat(high),
-            fragmentParams.z,
-          );
-          radiusSquared.assign(
-            N.uintBitsToFloat(high.bitOr(N.packHalf2x16(N.vec2(fade, 0)))),
-          );
-          radius.assign(radiusSquared.sqrt());
-          ndcOffset.mulAssign(
-            N.select(
-              projected.supportRadius.greaterThan(0),
-              radius.div(projected.supportRadius),
-              0,
-            ),
-          );
-        });
-        const ndcCenter = projected.clipCenter.xyz.div(projected.clipCenter.w);
+        const { xy, uv, radiusSquared } = splatCorner(
+          projected,
+          fragmentParams.z,
+        );
         assignVertexData({
           clipPosition: N.vec4(
-            ndcCenter.xy.add(ndcOffset).mul(projected.clipCenter.w),
+            xy.mul(projected.clipCenter.w),
             projected.clipCenter.zw,
           ),
           rgba: projected.rgba,
-          splatUv: N.positionGeometry.xy.mul(radius),
+          splatUv: uv,
           // Fetch stable coverage seeds only after all projection cutoffs.
           stochasticSeed: accumulator.seeds
             ? loadArray(accumulator.seeds, texCoord).r

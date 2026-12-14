@@ -1,5 +1,10 @@
 import * as THREE from "three";
 import type { SplatMaterial } from "./backend.js";
+import type {
+  SplatPickHit,
+  SplatPickOptions,
+  SplatPickPointsOptions,
+} from "./picking/SplatPicker.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
@@ -252,6 +257,19 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
     camera: THREE.Camera,
   ): void;
   private prepareDraw;
+  private updateViewUniforms;
+  private picker?;
+  private getPicker;
+  /** Nearest matching hit on the current display, or null. */
+  pick(
+    options: SplatPickOptions & { includeSplat: true },
+  ): Promise<Required<SplatPickHit> | null>;
+  pick(options: SplatPickOptions): Promise<SplatPickHit | null>;
+  /** One hit or null per point, in input order. */
+  pickPoints(
+    options: SplatPickPointsOptions & { includeSplat: true },
+  ): Promise<(Required<SplatPickHit> | null)[]>;
+  pickPoints(options: SplatPickPointsOptions): Promise<(SplatPickHit | null)[]>;
   clearSplats(): void;
   update({
     scene,

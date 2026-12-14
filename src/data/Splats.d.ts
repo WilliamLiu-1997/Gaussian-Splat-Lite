@@ -23,8 +23,11 @@ type DecodedSplat = ReturnType<typeof decodeSplat> & {
   /** Decoded SOG v3 fields by name; undefined when no Blind data is loaded. */
   blind?: Record<string, number>;
 };
-type DecodedSplatWithSh = DecodedSplat & {
+export type DecodedSplatWithSh = DecodedSplat & {
   sh: THREE.Color[];
+};
+export type SplatPickReader = {
+  read(drawIndex: number): { index: number; blind?: Record<string, number> };
 };
 export type SplatsOptions = {
   url?: string;
@@ -121,6 +124,8 @@ export declare class Splats {
   ): void;
   /** @internal Convert a draw index to the original file index. */
   protected getFileIndex(drawIndex: number): number;
+  /** @internal Retain source attributes until GPU picking completes. */
+  protected createPickReader(): SplatPickReader;
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;

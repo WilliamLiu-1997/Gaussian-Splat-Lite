@@ -35,7 +35,7 @@ To display a streamed scene, follow these steps.
 3. Add each input with `streaming.addSource(options)`.
 4. Call `streaming.update()` before every render. In XR, follow one of the [WebXR update examples](#webxr).
 
-Streamed data is read-only. You can [pick Splats](SplatMesh.md#raycasting) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input.
+Streamed data is read-only. You can [pick Splats](GaussianSplatRenderer.md#gpu-picking) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input.
 
 ## Multiple inputs
 
@@ -192,15 +192,11 @@ New data reaches the screen only when you render, so keep rendering while waitin
 
 ### Picking
 
-`hit.index` is the Splat's [index](Splats.md#indices) in the whole RAD model, and stays the same when the detail changes. You can keep a hit and read its Splat later, for as long as that Splat is shown. `getSplat()` returns `undefined` once it is no longer shown or its input has been removed, so check the result:
+After [raycasting](SplatMesh.md#raycasting), `hit.splat.index` identifies the Splat across the whole RAD model. You can still read `hit.splat` when the level of detail changes.
 
 ```js
-const hits = raycaster.intersectObject(streaming.group, true);
-if (hits.length && hits[0].index !== undefined) {
-  const hit = hits[0];
-  const splat = hit.object.splats.getSplat(hit.index);
-  if (splat) console.log(splat, hit.point);
-}
+const [hit] = raycaster.intersectObject(streaming.group, true);
+if (hit) console.log(hit.splat, hit.point);
 ```
 
 ## Error recovery

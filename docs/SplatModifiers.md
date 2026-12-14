@@ -168,7 +168,7 @@ The Splat's opacity at this point determines the initial `shapeAmount`. For opac
 ## Limits
 
 - **Blending.** On WebGPU and WebGL2, overlapping Splats blend according to their new positions. With automatic updates on WebGL2, the blending order can lag a few frames behind the animation.
-- **Picking and bounds.** Raycasting, bounding boxes, and streaming detail use the original positions.
+- **Picking and bounds.** [GPU picking](GaussianSplatRenderer.md#gpu-picking) follows Splats as they move. Raycasting, bounding boxes, and streaming detail use the original positions.
 - **Streamed scenes.** The modifiers in an input's `shaderModifiers` list apply to its current and future chunks.
 - **Performance.** Remove modifiers when their effects end.
 

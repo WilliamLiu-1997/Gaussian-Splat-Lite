@@ -340,6 +340,19 @@ export class Splats {
     const index = this.storageOrder[storageIndex];
     return this.fileIndices ? this.fileIndices[index] : index;
   }
+  createPickReader() {
+    const { storageOrder, fileIndices } = this;
+    const { blind } = this.splatExtra;
+    return {
+      read(slot) {
+        const index = storageOrder[slot];
+        return {
+          index: fileIndices ? fileIndices[index] : index,
+          blind: decodeBlindFields(blind, slot),
+        };
+      },
+    };
+  }
   forEachCenter(callback) {
     const centers = packedCenters(this.splatArrays[0]);
     for (let index = 0; index < this.numSplats; index += 1) {

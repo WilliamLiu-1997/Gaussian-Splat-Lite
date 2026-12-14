@@ -1,6 +1,7 @@
 import { BufferGeometry, Mesh, OrthographicCamera, Scene } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { isWebGPURenderer } from "./rendererUtils.js";
+import { makeGenerateUniforms } from "./uniforms.js";
 import {
   createWebGLAccumulatorTarget,
   getWebGLGenerateMaterial,
@@ -50,6 +51,18 @@ async function waitForDraws(gl) {
 async function compileGenerateMaterials(renderer, program) {
   const fallback = isWebGPURenderer(renderer);
   const gl = renderer.getContext();
+  const defaults = makeGenerateUniforms();
+
+  // Three binds textures even for a zero-count draw. The last mesh may be disposed.
+  function prepareWarmup(uniforms) {
+    for (const name in defaults) {
+      const { value } = defaults[name];
+      if (value?.isTexture) uniforms[name].value = value;
+    }
+    uniforms.targetCount.value = 0;
+    uniforms.modifierParameters.value = null;
+  }
+
   for (const seeds of [false, true]) {
     const target = createWebGLAccumulatorTarget(1, 1, 1, seeds);
     try {
@@ -59,6 +72,7 @@ async function compileGenerateMaterials(renderer, program) {
       const material =
         generator?.material ?? getWebGLGenerateMaterial(seeds, program);
       if (generator) {
+        prepareWarmup(generator.uniforms);
         await compileFallbackMaterial(renderer, generator.quad, target);
       } else {
         await withWebGLTarget(renderer, () => {
@@ -71,22 +85,12 @@ async function compileGenerateMaterials(renderer, program) {
         });
       }
 
-      // The driver can defer its pipeline until a real draw. A zero count skips source reads.
-      const { targetCount, modifierParameters } =
-        generator?.uniforms ?? material.uniforms;
+      // A regular draw can change the bindings while compilation is pending.
       withWebGLTarget(renderer, () => {
         renderer.setRenderTarget(target);
-        const count = targetCount.value;
-        const parameters = modifierParameters.value;
-        try {
-          targetCount.value = 0;
-          modifierParameters.value = null;
-          if (generator) renderer.render(generator.quad, generator.quad.camera);
-          else new FullScreenQuad(material).render(renderer);
-        } finally {
-          modifierParameters.value = parameters;
-          targetCount.value = count;
-        }
+        prepareWarmup(generator?.uniforms ?? material.uniforms);
+        if (generator) renderer.render(generator.quad, generator.quad.camera);
+        else new FullScreenQuad(material).render(renderer);
       });
     } finally {
       target.dispose();

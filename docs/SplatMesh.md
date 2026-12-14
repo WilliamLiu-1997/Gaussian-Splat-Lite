@@ -47,8 +47,8 @@ For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [Sog
 | `onLoad`            | `(mesh) => void \| Promise<void>`     | `undefined`                | Called when loading completes                                                                                                             |
 | `onFrame`           | `({ mesh, time, deltaTime }) => void` | `undefined`                | Called before each update of the model; use it for animation                                                                              |
 | `editable`          | `boolean`                             | `true`                     | Allow [SDF edits](SplatEdit.md) to affect this model                                                                                      |
-| `raycastable`       | `boolean`                             | `true`                     | Include this model in Three.js raycasting                                                                                                 |
-| `minRaycastOpacity` | `number`                              | `0.1`                      | Ignore more transparent areas when picking; higher values narrow the area that can be hit                                                 |
+| `raycastable`       | `boolean`                             | `true`                     | Include this model in Three.js raycasting and GPU picking                                                                                 |
+| `minRaycastOpacity` | `number`                              | `0.1`                      | Minimum opacity for raycasting and [GPU picking](GaussianSplatRenderer.md#gpu-picking)                                                    |
 
 Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them throws.
 
@@ -120,23 +120,25 @@ mesh.dispose();
 
 ## Raycasting
 
-Use the standard Three.js raycaster:
+Use the Three.js raycaster for all hits on the original Splats. For the nearest hit after edits and [shader modifiers](SplatModifiers.md), use [GPU picking](GaussianSplatRenderer.md#gpu-picking).
 
 ```js
 const raycaster = new THREE.Raycaster();
 raycaster.setFromCamera(pointer, camera);
 
-const intersections = raycaster.intersectObject(splat);
-if (intersections.length > 0) {
-  console.log(intersections[0].point, intersections[0].distance);
+const [hit] = raycaster.intersectObject(splat);
+if (hit) {
+  console.log(hit.point, hit.distance, hit.splat.index, hit.splat.center);
 }
 ```
 
-- The model needs `raycastable: true`, the default. Picking may return nothing while the model is still being set up.
-- Each hit contains `distance`, `point`, `object`, and `index` (`SplatIntersection` in TypeScript). `index` is the Splat's [index](Splats.md#indices) in its file. Read the hit Splat with `hit.object.splats.getSplat(hit.index)`. To read its decoded Blind fields without SH, use `hit.object.splats.getSplat(hit.index, false, true)?.blind`.
-- Values of `minRaycastOpacity` below `0.01` have limited effect: areas that transparent may not be pickable.
-- Streamed models can be picked. Hits ignore their display fades. A hit keeps the same `index` when the detail changes, but `getSplat()` returns `undefined` once that Splat is no longer shown, so check the result.
-- Hits use the Splats' original positions, also when a [shader modifier](SplatModifiers.md) moves them.
+Each hit (`SplatIntersection` in TypeScript) gives you the model (`object`), the `distance` from the ray origin, and the hit `point` in world space.
+
+Read the original [index](Splats.md#indices) from `hit.splat.index`. The other attributes in `hit.splat` match `getSplat()` in model space, including `sh` and any loaded `blind` fields. They stay available even when streaming detail changes.
+
+- Raycasting ignores display fades, edits, and shader modifiers.
+- Leave `raycastable` enabled and wait for `mesh.initialized` before raycasting.
+- Lowering `minRaycastOpacity` below `0.01` has little effect on very transparent areas.
 
 ## Scene integration
 

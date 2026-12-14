@@ -68,7 +68,9 @@ Omit `min` or `max` for a one-sided range, or both to select every value of the 
 
 A `min` above `max` selects nothing. Invalid options throw from the constructor; if a later change makes them invalid, the selection has no effect until they are valid again.
 
-Only assigned color and opacity channels change. The parent edit controls `MULTIPLY_RGBA`, `SET_RGBA`, or `ADD_RGBA`, just as for SDF shapes. Edits change only how the model is drawn: [picking](SplatMesh.md#raycasting) and `getSplat()` still see the original values, including Gaussians an edit hides.
+Only assigned color and opacity channels change. The parent edit controls `MULTIPLY_RGBA`, `SET_RGBA`, or `ADD_RGBA`, just as for SDF shapes.
+
+[GPU picking](GaussianSplatRenderer.md#gpu-picking) skips Splats hidden by an edit. [Raycasting](SplatMesh.md#raycasting) and `getSplat()` still include them with their original values.
 
 ## Edges and inversion
 

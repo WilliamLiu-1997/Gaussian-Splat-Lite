@@ -13,6 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Replace `getSourceSettings()` and `setSourceSettings()` with the methods on [`streaming.getSource(id)`](docs/StreamSource.md). Use `source.getSceneExtra()` for SOG metadata and `source.getBoundingBox()` for one input. For the whole scene, [combine the input bounds](docs/StreamSource.md#bounds).
 - Remove `lodDistanceShrink` from SOG and LCC2 settings. Both now behave as if it were set to `0`.
 - `forEachSplat()` now passes one object. Change `(index, center) => …` to `({ index, center }) => …`.
+- For [Three.js raycasting](docs/SplatMesh.md#raycasting), replace `hit.index` with `hit.splat.index`. Read attributes directly from `hit.splat`, even after the level of detail changes.
 - Reading and picking Splats now use [file indices](docs/Splats.md#indices). RAD indices can have gaps. Check for `undefined` from `getSplat(index)` if the index is invalid or the Splat is no longer displayed.
 - Create a new streaming scheduler when switching to a different Three.js renderer.
 - Removed `utils.uploadU32DataTextureRows()`.
@@ -28,6 +29,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - [Animate Splats](docs/SplatModifiers.md) on individual models or streaming inputs. You can [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for a smoother start.
 - [Build models from your own data](docs/ProceduralSplats.md) with `ProceduralSplats`.
 - Use [depth of field](docs/GaussianSplatRenderer.md#depth-of-field) to keep a subject in focus and blur the foreground and background. The same settings apply to captures.
+- [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and shader modifiers. Use `pick()` with a ray from a pointer or WebXR controller. Try `pickPoints()` for several points at once, as in [Paint](https://gaussian-splat-lite.vercel.app/examples/#paint).
 - [Move, edit, and inspect streaming inputs](docs/StreamSource.md) without reloading. Adjust detail behind the camera per input with `lodBehindPenalty`.
 - [Sample Splats](docs/Splats.md#sampling-splats) at regular intervals and choose which attributes to read. Use `getTextureByteLength()` to estimate texture memory use.
 - [Compare the image before and after denoising](docs/NeuralDenoiseNode.md) with `getSourceTextureNode()`.
@@ -43,6 +45,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The [RAD](docs/BuildRad.md) and [SOG](docs/BuildSog.md) converters now limit `--memory-budget` to 90% of the process memory limit when available.
 - Errors in `onChange` and `onError` callbacks are now reported without stopping streaming.
 - The viewer and examples add fly controls and save the selected renderer in the URL. Examples also remember the camera mode and whether controls are open.
+- Dragging and zooming in the viewer and examples now target Splats at their displayed positions.
 
 ### Deprecated
 

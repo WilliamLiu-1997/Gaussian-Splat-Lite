@@ -8,7 +8,7 @@ import type {
 import type { IndexedTextures } from "./IndexedTextures.js";
 import type { PendingUploads } from "./pendingUploads.js";
 import type { SplatOpacityTable } from "./SplatOpacityTable.js";
-import { Splats, type SplatsOptions } from "./Splats.js";
+import { type SplatPickReader, Splats, type SplatsOptions } from "./Splats.js";
 import type { ShPalette } from "./shPalette.js";
 import type {
   ForEachSplatOptions,
@@ -68,6 +68,7 @@ export declare abstract class IndexedSplats extends Splats {
   /** Owner's pending-upload queue; written layers wait there for the renderer. */
   uploadQueue?: PendingUploads;
   protected readonly chunks: Map<number, IndexRange>;
+  private pickReader?;
   private fileRanges;
   protected storageRanges: IndexRange[];
   private lastRange?;
@@ -102,6 +103,7 @@ export declare abstract class IndexedSplats extends Splats {
   getTextureByteLength(): number;
   getByteLength(): number;
   protected releaseChunk(start: number): void;
+  protected createPickReader(): SplatPickReader;
   protected copySplatRecords(
     firstTarget: Uint32Array,
     secondTarget: Uint32Array,

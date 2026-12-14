@@ -8,6 +8,7 @@ import { resolveTimer } from "../utils/three.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
 import { compileModifierMaterials } from "./compileModifierMaterials.js";
 import { MaterialState } from "./MaterialState.js";
+import { SplatPicker } from "./picking/SplatPicker.js";
 import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
@@ -194,6 +195,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.updateTimeoutId = -1;
     super.dispose();
     this.webglSort?.dispose();
+    this.picker?.dispose();
 
     this.maxSplats = 0;
     this.activeSplats = 0;
@@ -352,44 +354,11 @@ export class GaussianSplatRenderer extends THREE.Mesh {
         }, 0);
       }
     }
-    const typedCamera = camera;
-    this.uniforms.near.value = typedCamera.near;
-    this.uniforms.far.value = typedCamera.far;
-    const display = this.display;
-    this.uniforms.renderOrigin.value.copy(display.viewOrigin);
-    const geometry = this.geometry;
+    const { display, geometry } = this;
     geometry.setSplatCount(this.activeSplats);
     this.uniforms.splatCount.value = this.activeSplats;
-    // Keep rig scale: Camera.matrixWorldInverse can strip it in Three.js.
-    renderToViewMatrixTmp
-      .copy(camera.matrixWorld)
-      .invert()
-      .multiply(renderTranslationTmp.makeTranslation(display.viewOrigin))
-      .decompose(
-        this.uniforms.renderToViewPos.value,
-        this.uniforms.renderToViewQuat.value,
-        renderToViewScaleTmp,
-      );
-    this.uniforms.renderToViewScale.value =
-      (renderToViewScaleTmp.x +
-        renderToViewScaleTmp.y +
-        renderToViewScaleTmp.z) /
-      3;
-    this.uniforms.maxStdDev.value = this.maxStdDev;
-    this.uniforms.minPixelRadius.value = this.minPixelRadius;
-    // Negative thresholds hide nothing, like zero.
-    const minAlpha = Math.max(0, this.minAlpha);
-    this.uniforms.minAlpha.value = minAlpha;
-    // A Gaussian's kernel where maxStdDev ends it. One still flat there cannot
-    // fade; bound the slope instead.
-    const edgeKernel = Math.exp(-0.5 * Math.fround(this.maxStdDev) ** 2);
-    const edgeScale = 1 / Math.max(1 - edgeKernel, 0.001);
-    this.uniforms.edgeFade.value.set(
-      edgeKernel * edgeScale,
-      minAlpha * edgeScale,
-    );
-    this.uniforms.preBlurAmount.value = this.preBlurAmount;
-    this.uniforms.blurAmount.value = this.blurAmount;
+    this.updateViewUniforms(camera, this.uniforms);
+    // Only the drawn view has a lens; picking stays sharp.
     const lens = this.uniforms.depthOfField.value;
     if (this.apertureRadius > 0 && this.focusDistance > 0) {
       // A uniform aperture disk has a standard deviation of half its radius.
@@ -400,8 +369,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     } else {
       lens.set(0, 0);
     }
-    this.uniforms.clipXY.value = this.clipXY;
-    this.uniforms.focalAdjustment.value = this.focalAdjustment;
     this.uniforms.stochastic.value = this.stochasticFrame;
     this.uniforms.stochasticSample.value = this.stochasticSample >>> 0;
     configureSplatOutput(
@@ -428,6 +395,58 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     // A manual update can request the next batch before this draw clears dirty.
     if (!this.autoUpdate && this.webglSort?.waitingForDraw) this.setDirty();
   }
+  updateViewUniforms(camera, uniforms) {
+    uniforms.near.value = camera.near;
+    uniforms.far.value = camera.far;
+    uniforms.renderOrigin.value.copy(this.display.viewOrigin);
+    // Keep rig scale: Camera.matrixWorldInverse can strip it in Three.js.
+    renderToViewMatrixTmp
+      .copy(camera.matrixWorld)
+      .invert()
+      .multiply(renderTranslationTmp.makeTranslation(this.display.viewOrigin))
+      .decompose(
+        uniforms.renderToViewPos.value,
+        uniforms.renderToViewQuat.value,
+        renderToViewScaleTmp,
+      );
+    uniforms.renderToViewScale.value =
+      (renderToViewScaleTmp.x +
+        renderToViewScaleTmp.y +
+        renderToViewScaleTmp.z) /
+      3;
+    uniforms.maxStdDev.value = this.maxStdDev;
+    uniforms.minPixelRadius.value = this.minPixelRadius;
+    // Negative thresholds hide nothing, like zero.
+    const minAlpha = Math.max(0, this.minAlpha);
+    uniforms.minAlpha.value = minAlpha;
+    // A Gaussian's kernel where maxStdDev ends it. One still flat there cannot
+    // fade; bound the slope instead.
+    const edgeKernel = Math.exp(-0.5 * Math.fround(this.maxStdDev) ** 2);
+    const edgeScale = 1 / Math.max(1 - edgeKernel, 0.001);
+    uniforms.edgeFade.value.set(edgeKernel * edgeScale, minAlpha * edgeScale);
+    uniforms.preBlurAmount.value = this.preBlurAmount;
+    uniforms.blurAmount.value = this.blurAmount;
+    uniforms.clipXY.value = this.clipXY;
+    uniforms.focalAdjustment.value = this.focalAdjustment;
+  }
+
+  getPicker() {
+    if (this.disposed) throw new Error("Splat renderer is disposed");
+    this.picker ??= new SplatPicker(
+      this.renderer,
+      this.updateViewUniforms.bind(this),
+    );
+    return this.picker;
+  }
+
+  async pick(options) {
+    return this.getPicker().pick(this.display, options);
+  }
+
+  async pickPoints(options) {
+    return this.getPicker().pickPoints(this.display, options);
+  }
+
   clearSplats() {
     this.activeSplats = 0;
     this.display.numSplats = 0;
@@ -456,6 +475,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   async shrinkResources({ scene, camera }) {
     if (this.disposed) return;
     assertSupportedCamera(camera, this.renderer);
+    this.picker?.shrinkResources();
     this.reportedRenderError = "";
     await this.updateInternal({
       scene,

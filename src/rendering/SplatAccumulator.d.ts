@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { SplatPickReader } from "../data/Splats.js";
 import type { SplatMesh } from "../scene/SplatMesh.js";
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
@@ -17,6 +18,7 @@ export type SplatFrame = {
 export type SplatMapping = {
   node: SplatMesh;
   matrixWorld?: THREE.Matrix4;
+  pickReader?: SplatPickReader;
   source: NonNullable<SplatMesh["splats"]>;
   version: number;
   renderedVersion: number;
@@ -48,7 +50,7 @@ export declare class SplatAccumulator {
   private readonly frameContext;
   /** The renderer's shader modifier programs. */
   readonly modifierPrograms: SplatModifierPrograms;
-  private readonly limits: TextureLimits;
+  readonly limits: TextureLimits;
   constructor(modifierPrograms: SplatModifierPrograms, limits: TextureLimits);
   dispose(): void;
   private disposeStorage;

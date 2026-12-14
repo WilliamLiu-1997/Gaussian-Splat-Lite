@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { SPLAT_TEX_WIDTH } from "../data/defines.js";
+import { IndexedSplats } from "../data/IndexedSplats.js";
 import { PENDING_UPLOADS } from "../data/pendingUploads.js";
 import {
   emptySeedTexture,
@@ -154,8 +155,10 @@ export class SplatAccumulator {
     withWebGLTarget(renderer, () => {
       for (let i = 0; i < this.mapping.length; i++) {
         const entry = this.mapping[i];
-        if (sameView && entry.version === reused.mapping[i].renderedVersion)
+        if (sameView && entry.version === reused.mapping[i].renderedVersion) {
+          entry.pickReader = reused.mapping[i].pickReader;
           continue;
+        }
         this.generate(entry, renderer);
       }
     });
@@ -241,6 +244,11 @@ export class SplatAccumulator {
 
     const { uniforms } = generator;
     this.prepareUniforms(mesh, uniforms);
+    // Streaming selection can change before the next WebGL order is ready.
+    entry.pickReader =
+      entry.source instanceof IndexedSplats
+        ? entry.source.createPickReader()
+        : undefined;
     uniforms.sortDirection.value.copy(this.viewDirection);
     uniforms.sortRadial.value = this.sortRadial;
     renderAccumulatorRange(renderer, this.target, entry, generator);

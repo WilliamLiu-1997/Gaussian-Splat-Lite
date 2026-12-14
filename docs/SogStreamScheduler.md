@@ -35,7 +35,9 @@ To display a streamed scene:
 3. Add each input with `streaming.addSource(options)`.
 4. Call `streaming.update()` before every render. In XR, see [WebXR](#webxr) for where to call it.
 
-Streamed data is read-only. You can [pick Splats](SplatMesh.md#raycasting) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input. Read a hit with `hit.object.splats.getSplat(hit.index)`. The [index](Splats.md#indices) is the Splat's position in the chunk file that `hit.object` shows, and stays the same when the detail changes. `getSplat()` returns `undefined` once that Splat is no longer shown.
+Streamed data is read-only. You can [pick Splats](GaussianSplatRenderer.md#gpu-picking) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input.
+
+After [raycasting](SplatMesh.md#raycasting), `hit.splat.index` identifies the Splat within its chunk file. You can still read `hit.splat` when the level of detail changes.
 
 Use a scene-level [SplatEditBlind](SplatEditBlind.md) edit to select SOG v3 Blind fields throughout the streamed scene. Set `blindData: false` if you do not need them, to reduce memory use.
 
