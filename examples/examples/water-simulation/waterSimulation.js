@@ -188,7 +188,7 @@ async function buildWater() {
     count: countSlider.valueAsNumber,
   });
   vessel.add(water.object);
-  const meshes = [...water.meshes, glass.walls, glass.base, duckMesh];
+  const meshes = [water.object, glass.walls, glass.base, duckMesh];
   await Promise.all(meshes.map((mesh) => mesh.initialized));
   if (disposed) return;
   water.update();
@@ -204,7 +204,7 @@ async function buildWater() {
   // Warm the final composite before dismissing the loading screen.
   active.draw(refraction);
 
-  const waterCount = water.meshes[0].numSplats;
+  const waterCount = water.object.numSplats;
   const tankCount = glass.walls.numSplats + glass.base.numSplats;
   const duckCount = duckMesh.numSplats;
   shell.showReady(

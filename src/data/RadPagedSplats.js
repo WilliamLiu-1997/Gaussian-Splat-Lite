@@ -1,6 +1,5 @@
 import { IndexedSplats } from "./IndexedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "./defines.js";
-import { createSortData, sortDataBytes } from "./sortBlock.js";
 import { lowerBound } from "./splatData.js";
 /** Eight shared 65,536-record RAD slots, one page per texture array layer. */
 export class RadPagedSplats extends IndexedSplats {
@@ -148,12 +147,6 @@ export class RadPageView extends IndexedSplats {
     this.resolveView = resolveView;
     this.finalCut = undefined;
   }
-  *sortRegions() {
-    for (const range of this.storageRanges) yield [range, range.selectedCount];
-  }
-  rebuildSortIndices() {
-    return this.sourceIndices.slice(0, this.numSplats);
-  }
   forEachRaycastRange(query, callback) {
     this.assertLive();
     const indices = this.sourceIndices.subarray(0, this.numSplats);
@@ -200,7 +193,7 @@ export class RadPageView extends IndexedSplats {
         this.storageRanges.find(
           (range) =>
             range.start === start &&
-            range.sortBlock === chunk.sortBlock &&
+            range.bounds === chunk.bounds &&
             range.selectedCount === selectedCount,
         );
       ranges.push(previous || { ...chunk, selectedCount });
@@ -217,11 +210,6 @@ export class RadPageView extends IndexedSplats {
       ).set(cut.indices);
       this.setIndexRanges(ranges);
     }
-    // The sort worker takes the cut's selected storage indices.
-    if (this.sortCenterOwner.keepSortCenters === false)
-      this.sortIndices = undefined;
-    else if (changed || !this.sortIndices)
-      this.sortIndices = createSortData(cut.indices);
     this.centerOnlyBounds = cut.centerOnlyBoundingBox;
     this.bounds = cut.boundingBox;
     return changed;
@@ -243,7 +231,6 @@ export class RadPageView extends IndexedSplats {
   getByteLength() {
     return (
       super.getByteLength() +
-      sortDataBytes(this.sortIndices) +
       (this.finalCut?.indices.byteLength ?? 0) +
       (this.finalCut?.centerOnlyBoundingBox.byteLength ?? 0) +
       (this.finalCut?.boundingBox.byteLength ?? 0)
@@ -251,7 +238,6 @@ export class RadPageView extends IndexedSplats {
   }
   dispose() {
     super.dispose();
-    this.sortIndices = undefined;
     this.finalCut = undefined;
   }
 }

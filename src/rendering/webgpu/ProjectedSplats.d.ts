@@ -6,6 +6,7 @@ import type {
 import type { SplatAccumulator } from "../SplatAccumulator.js";
 import type { SplatGeometry } from "../SplatGeometry.js";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
+import type { TextureLimits } from "../splatLayout.js";
 import type { ProjectedVertexData } from "../tsl/SplatMaterial.js";
 import type { Uniforms } from "../uniforms.js";
 import type { StereoProjection } from "./StereoProjection.js";
@@ -25,7 +26,7 @@ export declare class ProjectedSplats {
   readonly stereo: StereoProjection;
   /** Requests a redraw after XR warmup or when eye storage can shrink. */
   onViewsChanged?: () => void;
-  private readonly limits;
+  readonly limits: TextureLimits;
   private readonly cache;
   private readonly visibleCount;
   private readonly keys;
@@ -58,6 +59,8 @@ export declare class ProjectedSplats {
   private ensureEyeUniforms;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
+  capacityFor(count: number, shrink: boolean): number;
+  private resizeSeeds;
   private resize;
   render(
     accumulator: SplatAccumulator,

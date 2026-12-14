@@ -138,31 +138,6 @@ export function layoutSplats(fluid, count) {
   };
 }
 
-// For an eye in the water: where it sees the surface, a splat of the lattice
-// above covers many pixels close by and a small part of one far away. These
-// splats stand around the eye instead, as many in every part of its view:
-// each marks a line of sight, which the modifier follows to the surface. They
-// reach from straight overhead down to lowest, the sine of the angle over
-// level, and rest on the level plane 1 over the eye: scaled by the height of
-// the surface over the eye, that is where they would meet it if it were
-// level. spacing is the angle between neighbours.
-export function layoutAround(count, lowest = 0.04) {
-  const centers = new Float32Array(count * 3);
-  const turn = Math.PI * (3 - Math.sqrt(5));
-  for (let k = 0; k < count; k++) {
-    const y = 1 - ((k + 0.5) / count) * (1 - lowest);
-    const flat = Math.sqrt(1 - y * y) / y;
-    centers.set(
-      [flat * Math.cos(k * turn), 1, flat * Math.sin(k * turn)],
-      k * 3,
-    );
-  }
-  return {
-    centers,
-    spacing: Math.sqrt((2 * Math.PI * (1 - lowest)) / count),
-  };
-}
-
 // How far every place is from the nearest wall, negative inside one: a net
 // like those of the fluid, for the modifier to read.
 export function wallNet(fluid, size = 16) {

@@ -27,16 +27,15 @@ export declare function createSplatTextureArrays(
   numSh: number,
   indexedSh?: boolean,
 ): Uint32Array<ArrayBuffer>[];
-/** Packed texture storage; capacity includes padding, but excludes sort centers. */
+/** Packed texture storage; capacity includes padding. */
 export declare function getSplatTextureBytes(
   capacity: number,
   numSh: number,
   indexedSh?: boolean,
 ): number;
-/** Retained CPU arrays, including sort centers and extra attribute buffers. */
+/** Retained CPU arrays, including extra attribute buffers. */
 export declare function getSplatByteLength(data: {
   splatArrays: readonly Uint32Array[];
-  sortCenters?: Float32Array;
   fileIndices?: Uint32Array;
   storageOrder?: Uint32Array;
   inputToStorage?: Uint32Array;

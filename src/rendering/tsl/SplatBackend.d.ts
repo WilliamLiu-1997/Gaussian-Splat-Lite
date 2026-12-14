@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import type { TextureNode, WebGPURenderer } from "three/webgpu";
+import type { WebGPURenderer } from "three/webgpu";
 import type { SplatMaterialOptions } from "../backend.js";
 import type { Uniforms } from "../uniforms.js";
 import type {
@@ -15,7 +15,6 @@ export declare class NodeSplatBackend {
     renderer: WebGPURenderer,
     uniforms: Uniforms,
     options: SplatMaterialOptions,
-    orderingNode?: TextureNode<"uvec4">,
     vertexData?: (
       camera: THREE.Camera,
       stochastic: boolean,

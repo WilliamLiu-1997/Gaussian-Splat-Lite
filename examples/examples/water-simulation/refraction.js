@@ -241,9 +241,7 @@ export function createWaterRefraction(
   // The eye is under the water.
   let below = false;
 
-  // Draw the captured color and depth before the water. Background splats
-  // then appear exactly once, including when WebGL sorts the animated water
-  // at its original positions.
+  // Draw the captured color and depth once, before the water.
   const copy = new NodeMaterial();
   const pixel = ivec2(screenCoordinate.xy);
   copy.vertexNode = vec4(positionGeometry.xy, 0, 1);

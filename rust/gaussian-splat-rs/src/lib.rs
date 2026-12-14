@@ -26,8 +26,6 @@ mod raycast;
 #[cfg(not(feature = "cli"))]
 mod sog;
 #[cfg(not(feature = "cli"))]
-mod sort;
-#[cfg(not(feature = "cli"))]
 mod splats;
 #[cfg(all(target_arch = "wasm32", not(feature = "cli")))]
 mod webp;

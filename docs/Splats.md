@@ -110,7 +110,7 @@ An index keeps pointing at the same Splat for as long as the data exists, but no
 - **Reads return copies.** `getSplat()` returns new `center`, `scales`, `quaternion`, `opacity`, `color`, `sh`, and `blind` values on each call; changing them does not change the model. `sh` holds 0, 3, 8, 15, or 24 RGB coefficients, depending on the model's degree (SH0–SH4).
 - **`forEachSplat()` reuses its objects.** The same objects are passed for every Splat, so clone anything you want to keep after the callback returns.
 - **Streamed data is read-only.** Data from [RadStreamScheduler](RadStreamScheduler.md), [SogStreamScheduler](SogStreamScheduler.md), or [Lcc2StreamScheduler](Lcc2StreamScheduler.md) cannot be reinitialized.
-- **Switching renderers.** Reload the data when switching between native WebGPU and WebGL2. For streamed scenes, create a new scheduler for the new backend.
+- **Switching renderers.** You can reuse loaded models across WebGPU and WebGL2. For streamed scenes, create a new scheduler for each Three.js renderer.
 - **Bounds live on the mesh.** Use [`mesh.getBoundingBox()`](SplatMesh.md#bounding-box).
 
 To change a model, use [postDecode](PostDecode.md) while loading, [SplatMesh properties](SplatMesh.md#properties) and [SDF edits](SplatEdit.md) for display color and opacity, or [shader modifiers](SplatModifiers.md) to move and recolor Splats as they are drawn.

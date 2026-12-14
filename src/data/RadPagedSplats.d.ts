@@ -2,7 +2,6 @@ import { IndexedSplats } from "./IndexedSplats.js";
 import type { ReorderedSplatResult } from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
-import type { SortData } from "./sortBlock.js";
 
 type PageTextureRange = { first: number; end: number; complete: boolean };
 export type RadPagedSplatsOptions = {
@@ -32,7 +31,7 @@ type RadPreparedCut = {
   pages: [slot: number, selectedCount: number][];
   /** Pool slots whose selected records differ from the preceding displayed cut. */
   changedPages: number;
-  /** Selected storage indices, ascending. The view copies them, then its sort worker takes them. */
+  /** Selected storage indices, ascending. */
   indices: Uint32Array;
   centerOnlyBoundingBox: Float32Array;
   boundingBox: Float32Array;
@@ -97,10 +96,6 @@ export declare class RadPagedSplats extends IndexedSplats {
  */
 export declare class RadPageView extends IndexedSplats {
   private finalCut?;
-  /** @internal The cut's selected storage indices, which the sort worker takes. */
-  sortIndices?: SortData<Uint32Array>;
-  /** @internal */
-  rebuildSortIndices(): Uint32Array;
   private readonly resolveView;
   private readSplat;
   constructor(

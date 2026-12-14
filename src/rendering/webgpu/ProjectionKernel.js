@@ -90,7 +90,7 @@ export function createProjectionKernel({
         return { projection, ndc, visible: projection.valid.and(onscreen) };
       });
       N.If(visibleInAnyEye(projected), () => {
-        const rgb = splat.finishColor?.().toVar();
+        const rgb = splat.finishColor?.().max(0).toVar();
 
         // Compact survivors and their stable seeds into the same slots.
         const slot = N.atomicAdd(counter.element(0), N.uint(1)).toVar();
@@ -119,8 +119,6 @@ export function createProjectionKernel({
         N.If(front, () => {
           seeds.element(slot).assign(splat.stochasticSeed);
         });
-        // Sorted blending orders back to front by depth or distance;
-        // stochastic ordering uses front-to-back depth.
         const center = source.center.add(sortOffset);
         const metric = N.float().toVar();
         N.If(radial, () => {

@@ -10,6 +10,8 @@ export type UniformType =
   | "vec2"
   | "vec3"
   | "vec4"
+  | "uvec2"
+  | "uvec4"
   | "mat3"
   | "mat4";
 export declare const E: number;
@@ -35,6 +37,10 @@ export declare function loadArray<T extends TextureNode<unknown>>(
   binding: T,
   coord: Node<"ivec3">,
 ): T;
+export declare const cacheTexCoord: TSL.FnNode<
+  [Node<"uint">, Node<"uvec4">],
+  Node<"ivec3">
+>;
 export declare const splatTexCoord: TSL.FnNode<[Node<"uint">], Node<"ivec3">>;
 export declare const quatVec: TSL.FnNode<
   [Node<"vec4"> | THREE.Vector4, THREE.Vector3 | Node<"vec3">],

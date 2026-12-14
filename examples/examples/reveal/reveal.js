@@ -105,8 +105,6 @@ async function createReveal() {
   reveal = current;
   current.trails.layers = model.layers;
   model.add(current.trails);
-  applyRevealParameters();
-  model.setShaderModifiers(current.modifiers);
   try {
     await current.initialized;
   } catch (error) {
@@ -115,6 +113,12 @@ async function createReveal() {
     throw error;
   }
   if (disposed || current !== reveal) return;
+
+  // Include the trails in the first sort so playback doesn't resize the buffers.
+  current.update(0);
+  applyRevealParameters();
+  model.setShaderModifiers(current.modifiers);
+
   playbackDuration =
     Math.ceil(current.getDurationForBounds(bounds) * 100) / 100;
   previousTime = performance.now();

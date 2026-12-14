@@ -4,7 +4,7 @@ import { ProjectedSplats } from "./ProjectedSplats.js";
 export class WebGPUSplatBackend extends NodeSplatBackend {
   constructor(renderer, uniforms, options) {
     const projection = new ProjectedSplats(renderer, uniforms);
-    super(renderer, uniforms, options, undefined, (camera, stochastic) =>
+    super(renderer, uniforms, options, (camera, stochastic) =>
       projection.vertexData(camera, stochastic),
     );
     this.kind = "webgpu";

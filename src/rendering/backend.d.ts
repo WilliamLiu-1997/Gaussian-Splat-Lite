@@ -20,12 +20,6 @@ export declare function configureSplatOutput(
   uniforms: Uniforms,
   encodeLinear?: boolean,
 ): void;
-export type CPUOrderingUpdate = {
-  ordering: Uint32Array;
-  activeSplats: number;
-  requiredCapacity: number;
-  shrink: boolean;
-};
 export type SplatMaterial = THREE.ShaderMaterial | SplatNodeMaterial;
 export type SplatMaterialOptions = {
   premultipliedAlpha: boolean;

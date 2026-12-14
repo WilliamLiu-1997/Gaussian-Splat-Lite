@@ -61,8 +61,6 @@ export type SplatResult = {
 };
 /** Spatially reordered records with cached local bounds. */
 export type ReorderedSplatResult = SplatResult & {
-  /** Morton-ordered XYZ for the sort worker, NaN for removed records. */
-  sortCenters?: Float32Array;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;
   centerOnlyBoundingBox: Float32Array;

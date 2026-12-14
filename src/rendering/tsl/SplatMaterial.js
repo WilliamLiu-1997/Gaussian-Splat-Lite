@@ -7,9 +7,9 @@ import { createProjectionProgram, wideEdgeFade } from "./ProjectionProgram.js";
 import { readAccumulator } from "./readAccumulator.js";
 import {
   N,
+  cacheTexCoord,
   load2D,
   loadArray,
-  splatTexCoord,
   textureBinding,
   uniformBinding,
 } from "./shaderUtils.js";
@@ -156,7 +156,6 @@ const packSplatVarying = N.Fn(([rgba, supportRadiusSquared, kernelPower]) => {
  */
 export function createSplatNodeMaterial({
   uniforms,
-  orderingNode,
   vertexData,
   premultipliedAlpha,
   transparent,
@@ -186,6 +185,7 @@ export function createSplatNodeMaterial({
   const accumulator = vertexData
     ? null
     : {
+        ordering: textureBinding(uniforms, "ordering", true),
         splats: textureBinding(uniforms, "splats"),
         splats2: textureBinding(uniforms, "splats2"),
         seeds: stochastic ? textureBinding(uniforms, "stochasticSeeds") : null,
@@ -270,10 +270,13 @@ export function createSplatNodeMaterial({
         texel.mod(ORDERING_TEXTURE_WIDTH),
         texel.div(N.uint(ORDERING_TEXTURE_WIDTH)),
       );
-      splatIndex.assign(load2D(orderingNode, coord).element(index.bitAnd(3)));
+      splatIndex.assign(
+        load2D(accumulator.ordering, coord).element(index.bitAnd(3)),
+      );
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
-      const texCoord = splatTexCoord(splatIndex);
+      const layout = uniformBinding(uniforms, "splatLayout", "uvec4");
+      const texCoord = cacheTexCoord(splatIndex, layout).toVar();
       const source = readAccumulator(accumulator, texCoord);
       const projected = project(source);
       N.If(projected.valid, () => {

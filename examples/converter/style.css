@@ -2,6 +2,7 @@
 @import "../shared/siteHeader.css";
 
 :root {
+  background: #111419;
   font-size: 15px;
   line-height: 1.5;
 }
@@ -399,6 +400,7 @@ progress::-moz-progress-bar {
   width: 100%;
   height: clamp(300px, 60vh, 600px);
   max-height: 100dvh;
+  background: #000;
   border: 1px solid var(--viewer-border);
   border-radius: 6px;
 }

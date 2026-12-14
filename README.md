@@ -102,7 +102,7 @@ For the classic WebGL renderer, replace the WebGPU renderer creation and initial
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 ```
 
-Keep the rest of the example unchanged. If you switch between native WebGPU and WebGL2 at runtime, reload your models and recreate any streaming schedulers.
+Keep the rest of the example unchanged. When switching renderers, you can reuse loaded models. For streamed scenes, create a new scheduler for the new renderer.
 
 ## Stochastic rendering
 

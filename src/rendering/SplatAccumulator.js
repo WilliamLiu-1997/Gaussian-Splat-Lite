@@ -5,7 +5,6 @@ import {
   emptySeedTexture,
   emptySplatTexture,
   emptySplatTexture2,
-  getTextureSize,
 } from "../data/textureLayout.js";
 import { SplatEdit, SplatEditTexture } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
@@ -14,17 +13,23 @@ import { getViews } from "../utils/cameraViews.js";
 import { threeRevision } from "../utils/three.js";
 import { decomposeSplatTransform } from "../utils/transforms.js";
 import { isWebGPURenderer, usesNativeWebGPU } from "./rendererUtils.js";
+import { getSplatTextureSize } from "./splatLayout.js";
 import {
   WebGLFallbackAccumulatorGenerator,
   getFallbackModifierGenerator,
 } from "./webgl-fallback/AccumulatorGenerator.js";
 import {
   createWebGLAccumulatorTarget,
-  generateWebGLAccumulator,
   getWebGLGenerateMaterial,
+  renderAccumulatorRange,
 } from "./webgl/AccumulatorGenerator.js";
+import { withWebGLTarget } from "./webgl/textureUtils.js";
+
+const viewVector = new THREE.Vector3();
+
 export class SplatAccumulator {
-  constructor(modifierPrograms) {
+  constructor(modifierPrograms, limits) {
+    this.limits = limits;
     // The renderer's shader modifier programs.
     this.modifierPrograms = modifierPrograms;
     this.time = 0;
@@ -32,12 +37,11 @@ export class SplatAccumulator {
     this.viewOrigin = new THREE.Vector3();
     this.previousOrigin = new THREE.Vector3();
     this.viewDirection = new THREE.Vector3();
-    this.maxSplats = 0;
     this.numSplats = 0;
     this.target = null;
+    this.sortRadial = false;
     this.mapping = [];
     this.version = -1;
-    this.mappingVersion = -1;
     this.transformScale = new THREE.Vector3();
     this.transformQuaternion = new THREE.Quaternion();
     this.fallbackGenerator = null;
@@ -73,78 +77,95 @@ export class SplatAccumulator {
     nodes.excludedObjects = undefined;
     this.numSplats = 0;
     this.version = -1;
-    this.mappingVersion = -1;
   }
   disposeStorage() {
     this.target?.dispose();
     this.target = null;
     this.fallbackGenerator?.dispose();
     this.fallbackGenerator = null;
-    this.maxSplats = 0;
   }
-  getTextures() {
-    const textures = this.target?.textures;
-    return textures
-      ? [textures[0], textures[1]]
-      : SplatAccumulator.emptyTextures;
+  get maxSplats() {
+    const target = this.target;
+    return target ? target.width * target.height * target.depth : 0;
   }
-  getStochasticSeeds() {
-    return this.target?.textures[2] ?? emptySeedTexture;
+  get sortDepth() {
+    return this.target?.textures[2] ?? null;
   }
   get hasStochasticSeeds() {
-    return !!this.target?.textures[2];
+    return !!this.target?.textures[3];
   }
-  ensureGenerate({
-    maxSplats,
-    renderer,
-    shrinkResources = false,
-    stochasticSeeds = false,
-  }) {
-    if (renderer && usesNativeWebGPU(renderer)) {
+  swapStorage(other) {
+    const { target, fallbackGenerator } = this;
+    this.target = other.target;
+    this.fallbackGenerator = other.fallbackGenerator;
+    other.target = target;
+    other.fallbackGenerator = fallbackGenerator;
+  }
+  bindTextures(uniforms) {
+    const textures = this.target?.textures;
+    if (this.target) {
+      const { width, height, depth } = this.target;
+      uniforms.splatLayout.value.set(width, height, depth, Math.log2(width));
+    }
+    uniforms.splats.value = textures?.[0] ?? emptySplatTexture;
+    uniforms.splats2.value = textures?.[1] ?? emptySplatTexture2;
+    uniforms.stochasticSeeds.value = textures?.[3] ?? emptySeedTexture;
+  }
+  generateAll(
+    { renderer, shrinkResources },
+    stochasticSeeds,
+    sortRadial,
+    capacity,
+    reused,
+  ) {
+    if (usesNativeWebGPU(renderer)) {
       throw new Error(
         "Accumulator texture generation requires a WebGL backend",
       );
     }
-    const {
-      width,
-      height,
-      depth,
-      maxSplats: capacity,
-    } = getTextureSize(Math.max(1, maxSplats), 1);
-    const reusable = shrinkResources
-      ? capacity === this.maxSplats
-      : capacity <= this.maxSplats;
-    const fallback = renderer !== undefined && isWebGPURenderer(renderer);
+
+    this.sortRadial = sortRadial;
     if (
-      this.target &&
-      reusable &&
-      fallback === (this.fallbackGenerator !== null) &&
-      stochasticSeeds === !!this.target.textures[2]
-    ) {
-      return false;
-    }
-    // Keep the prepared mapping and versions while replacing only its GPU
-    // storage. Full dispose() also severs references to source meshes.
-    this.disposeStorage();
-    this.maxSplats = capacity;
-    this.target = createWebGLAccumulatorTarget(
-      width,
-      height,
-      depth,
-      stochasticSeeds,
+      stochasticSeeds !== this.hasStochasticSeeds ||
+      (shrinkResources && !this.numSplats)
+    )
+      this.disposeStorage();
+    if (!this.numSplats) return;
+
+    // Match source rows even when several meshes share the accumulator.
+    const { width, height, depth } = getSplatTextureSize(
+      capacity,
+      this.limits,
+      SPLAT_TEX_WIDTH,
     );
-    if (fallback)
-      this.fallbackGenerator = new WebGLFallbackAccumulatorGenerator(
+    if (this.target) this.target.setSize(width, height, depth);
+    else
+      this.target = createWebGLAccumulatorTarget(
+        width,
+        height,
+        depth,
         stochasticSeeds,
       );
-    return true;
+
+    const sameView =
+      reused &&
+      this.viewOrigin.equals(reused.viewOrigin) &&
+      (this.sortRadial || this.viewDirection.equals(reused.viewDirection));
+    withWebGLTarget(renderer, () => {
+      for (let i = 0; i < this.mapping.length; i++) {
+        const entry = this.mapping[i];
+        if (sameView && entry.version === reused.mapping[i].renderedVersion)
+          continue;
+        this.generate(entry, renderer);
+      }
+    });
   }
   prepareUniforms(mesh, uniforms, matrixWorld = mesh.matrixWorld) {
     const source = mesh.splats;
     if (!source) {
       throw new Error("SplatMesh has no source");
     }
-    source.setTextureUniforms(uniforms);
+    source.setTextureUniforms(uniforms, this.limits.maxTextureDimension2D);
     uniforms.modifierParameters.value =
       mesh.shaderModifierStack?.parameters.values;
     uniforms.renderOrigin.value.copy(this.viewOrigin);
@@ -191,55 +212,76 @@ export class SplatAccumulator {
     uniforms.editTexture.value =
       editTexture?.texture ?? SplatEditTexture.emptyTexture;
   }
-  generate({ mesh, base, count, renderer }) {
-    if (usesNativeWebGPU(renderer)) {
-      throw new Error(
-        "Accumulator texture generation requires a WebGL backend",
-      );
-    }
+  generate(entry, renderer) {
+    const { node: mesh, base, count } = entry;
+    if (!this.target) throw new Error("Accumulator target is not initialized");
     if (base + count > this.maxSplats) {
       throw new Error("Splat generation range exceeds accumulator capacity");
     }
-    if (!this.target) throw new Error("Accumulator target is not initialized");
-    const needsSeeds = !!this.target.textures[2];
+
+    const needsSeeds = this.hasStochasticSeeds;
     const stack = mesh.shaderModifierStack;
-    if (isWebGPURenderer(renderer)) {
-      if (!this.fallbackGenerator)
-        throw new Error("WebGL fallback accumulator is not initialized");
-      const generator = stack
-        ? this.modifierPrograms.acquire(stack, (program) =>
-            getFallbackModifierGenerator(needsSeeds, program),
-          )
-        : this.fallbackGenerator;
-      this.prepareUniforms(mesh, generator.uniforms);
-      generator.generate({ renderer, target: this.target, base, count });
-      return;
+    const fallback = isWebGPURenderer(renderer);
+    let generator;
+    if (stack) {
+      const getGenerator = fallback
+        ? getFallbackModifierGenerator
+        : getWebGLGenerateMaterial;
+      generator = this.modifierPrograms.acquire(stack, (program) =>
+        getGenerator(needsSeeds, program),
+      );
+    } else if (fallback) {
+      this.fallbackGenerator ??= new WebGLFallbackAccumulatorGenerator(
+        needsSeeds,
+      );
+      generator = this.fallbackGenerator;
+    } else {
+      generator = getWebGLGenerateMaterial(needsSeeds);
     }
-    const material = stack
-      ? this.modifierPrograms.acquire(stack, (program) =>
-          getWebGLGenerateMaterial(needsSeeds, program),
-        )
-      : getWebGLGenerateMaterial(needsSeeds);
-    this.prepareUniforms(mesh, material.uniforms);
-    generateWebGLAccumulator(
-      { renderer, target: this.target, base, count },
-      material,
+
+    const { uniforms } = generator;
+    this.prepareUniforms(mesh, uniforms);
+    uniforms.sortDirection.value.copy(this.viewDirection);
+    uniforms.sortRadial.value = this.sortRadial;
+    renderAccumulatorRange(renderer, this.target, entry, generator);
+  }
+  matchesView(camera, radial = false) {
+    const { matrixWorld } = camera;
+    return (
+      this.viewOrigin.equals(viewVector.setFromMatrixPosition(matrixWorld)) &&
+      (radial ||
+        this.viewDirection.equals(
+          viewVector.setFromMatrixColumn(matrixWorld, 2).normalize().negate(),
+        ))
     );
   }
-  refreshMeshChanges(renderer) {
+  matchesSort(camera, shownMeshes) {
+    return (
+      this.matchesView(camera, this.sortRadial) &&
+      matchesMapping(this.mapping, shownMeshes, true)
+    );
+  }
+  refreshMeshChanges(renderer, shownMeshes) {
     let changed = false;
+    let canFade;
     for (const entry of this.mapping) {
-      const { node, base, count } = entry;
+      const { node } = entry;
       if (
-        entry.version === node.version ||
+        entry.renderedVersion === node.version ||
         !(node.opacity > 0) ||
-        entry.mappingVersion !== node.mappingVersion ||
-        !canReuseMeshOrder(entry, node)
+        !canReuseMeshOrder(entry)
       )
         continue;
-      this.generate({ mesh: node, base, count, renderer });
-      // Keep the pose and sortVersion paired with the in-flight worker request.
-      entry.version = node.version;
+      // A fade can span batches. Never fade out one side before the other is drawable.
+      if (entry.fadeVersion !== node.fadeVersion) {
+        canFade ??= !!shownMeshes && matchesMapping(this.mapping, shownMeshes);
+        if (!canFade) continue;
+      }
+
+      withWebGLTarget(renderer, () => this.generate(entry, renderer));
+      // Keep the sort snapshot intact so a modifier change schedules another sort.
+      entry.renderedVersion = node.version;
+      entry.fadeVersion = node.fadeVersion;
       changed = true;
     }
     if (changed) this.version++;
@@ -262,18 +304,13 @@ export class SplatAccumulator {
     for (const view of getViews(layerCamera)) layerMask |= view.layers.mask;
     // One walk finds models and edits; capture exclusions apply only to models.
     const nodes = this.sceneNodes;
-    const native = usesNativeWebGPU(renderer);
-    nodes.keepSortCenters = !native;
     nodes.layerMask = layerMask;
     nodes.excludedObjects = excludedObjects;
     nodes.meshCount = nodes.shownCount = nodes.editCount = 0;
     nodes.uploads.length = 0;
     collectSceneNodes(scene, true, false, false, nodes);
     // Streaming storage uploads as written, before its batch joins the scene.
-    for (const queue of nodes.uploads) {
-      for (const source of queue) source.uploadPending(renderer);
-      queue.clear();
-    }
+    for (const queue of nodes.uploads) queue.upload(renderer);
     nodes.uploads.length = 0;
     const { meshes, shownMeshes, edits } = nodes;
     const meshCount = nodes.meshCount;
@@ -294,19 +331,17 @@ export class SplatAccumulator {
         sceneMayChange = true;
       mesh.frameUpdate(frameContext, frameCallbacks);
     }
-    return sceneMayChange;
+
+    // A frame callback or custom frame update may have changed visibility or membership.
+    if (sceneMayChange) {
+      nodes.shownCount = 0;
+      collectShownMeshes(scene, nodes);
+      shownMeshes.length = nodes.shownCount;
+    }
+    return shownMeshes;
   }
-  prepareGenerate({
-    renderer,
-    scene,
-    timer,
-    camera,
-    layerCamera = camera,
-    previous,
-    frameCallbacks = true,
-    shrinkResources = false,
-    excludedObjects,
-  }) {
+  prepareGenerate(frame) {
+    const { camera, previous } = frame;
     // Preserve the previous metadata before replacing this accumulator's
     // mapping. Native WebGPU prepares this metadata in place, so reading these
     // values later would compare the new mapping with itself and suppress
@@ -314,35 +349,17 @@ export class SplatAccumulator {
     const previousMapping = previous.mapping;
     const previousCount = previousMapping.length;
     const previousVersion = previous.version;
-    const previousMappingVersion = previous.mappingVersion;
     const previousOrigin = this.previousOrigin.copy(previous.viewOrigin);
     this.viewOrigin.setFromMatrixPosition(camera.matrixWorld);
     this.viewDirection
       .setFromMatrixColumn(camera.matrixWorld, 2)
       .normalize()
       .negate();
-    const sceneMayChange = this.updateMeshes({
-      renderer,
-      scene,
-      timer,
-      layerCamera,
-      frameCallbacks,
-      shrinkResources,
-      excludedObjects,
-    });
-    const nodes = this.sceneNodes;
-    const shownMeshes = nodes.shownMeshes;
-    // A frame callback or custom frame update may have changed visibility or membership.
-    if (sceneMayChange) {
-      nodes.shownCount = 0;
-      collectShownMeshes(scene, nodes);
-      shownMeshes.length = nodes.shownCount;
-    }
-    const native = usesNativeWebGPU(renderer);
+    const shownMeshes = this.updateMeshes(frame);
+    const native = usesNativeWebGPU(frame.renderer);
     // Native WebGPU prepares in place: `previous` is this accumulator, so read
     // each previous entry before writing the new one over it.
     const mapping = this.mapping;
-    let maxSplats = 0;
     let mapped = 0;
     let splatsUpdated = false;
     let mappingUpdated = false;
@@ -351,35 +368,33 @@ export class SplatAccumulator {
     this.numSplats = 0;
     for (let index = 0; index < shownMeshes.length; index++) {
       const node = shownMeshes[index];
-      if (!node.splats || !(node.opacity > 0)) continue;
+      if (!isMappedMesh(node)) continue;
       const count = node.numSplats;
-      // Meshes without data reserve no range: native sorting reads every
-      // index below numSplats.
-      if (count <= 0) continue;
-      setKeepSortCenters(node.splats.sortCenterOwner, !native);
-      const base = maxSplats;
-      maxSplats += native
-        ? count
-        : Math.ceil(count / SPLAT_TEX_WIDTH) * SPLAT_TEX_WIDTH;
+      const base = this.numSplats;
       const last = previousMapping[mapped];
       mappingUpdated ||=
         last?.node !== node ||
-        last.base !== base ||
         last.count !== count ||
         last.mappingVersion !== node.mappingVersion;
       if (!mappingUpdated) {
-        splatsUpdated ||= last.version !== node.version;
-        sortUpdated ||= last.sortVersion !== node.sortVersion;
-        canReuseOrder &&= canReuseMeshOrder(last, node);
+        const changed = last.version !== node.version;
+        splatsUpdated ||= changed;
+        // A modifier can use edited RGBA to move a Splat. Removing it also
+        // restores the original center.
+        sortUpdated ||=
+          last.sortVersion !== node.sortVersion ||
+          (changed && (last.hasModifier || !!node.shaderModifierStack));
+        canReuseOrder &&= sameCenters(last);
       }
-      // Reuse pose snapshots when native WebGPU rebuilds this mapping in place.
-      mapping[mapped] ??= { matrixWorld: new THREE.Matrix4() };
+      mapping[mapped] ??= native ? { matrixWorld: new THREE.Matrix4() } : {};
       const entry = mapping[mapped];
       entry.node = node;
-      entry.matrixWorld.copy(node.matrixWorld);
+      entry.matrixWorld?.copy(node.matrixWorld);
       entry.source = node.splats;
       entry.version = node.version;
+      entry.renderedVersion = node.version;
       entry.fadeVersion = node.fadeVersion;
+      entry.hasModifier = !!node.shaderModifierStack;
       entry.sortVersion = node.sortVersion;
       entry.centerVersion = node.centerVersion;
       entry.mappingVersion = node.mappingVersion;
@@ -390,45 +405,13 @@ export class SplatAccumulator {
     }
     mapping.length = mapped;
     if (mapped !== previousCount) mappingUpdated = true;
-    sortUpdated ||= mappingUpdated;
     splatsUpdated ||= mappingUpdated;
     const shViewChanged =
       !this.viewOrigin.equals(previousOrigin) && hasViewDependentColor(mapping);
     this.version = previousVersion + (splatsUpdated || shViewChanged ? 1 : 0);
-    this.mappingVersion = previousMappingVersion + (mappingUpdated ? 1 : 0);
-    return {
-      version: this.version,
-      sortUpdated,
-      compatibleMeshChanges: splatsUpdated && !mappingUpdated && canReuseOrder,
-      requiredMaxSplats: getTextureSize(
-        Math.max(1, maxSplats),
-        native ? 256 : 1,
-      ).maxSplats,
-      generate: (shrinkResources = false, stochasticSeeds = false) => {
-        this.ensureGenerate({
-          maxSplats,
-          renderer,
-          shrinkResources,
-          stochasticSeeds,
-        });
-        for (const { node, base, count } of this.mapping) {
-          this.generate({ mesh: node, base, count, renderer });
-        }
-      },
-    };
+
+    return { sortUpdated, canReuseOrder: !mappingUpdated && canReuseOrder };
   }
-  static emptyTexture = emptySplatTexture;
-  static emptyTextures = [SplatAccumulator.emptyTexture, emptySplatTexture2];
-}
-// Each load belongs to one backend; WebGL display and capture share its snapshots.
-function setKeepSortCenters(owner, keep) {
-  if (owner.keepSortCenters === keep) return;
-  if (owner.keepSortCenters !== undefined)
-    throw new Error(
-      "Reload the splat source when switching between native WebGPU and WebGL.",
-    );
-  owner.keepSortCenters = keep;
-  if (!keep) owner.discardSortCenters();
 }
 /**
  * Collects, in scene order: Splat meshes on the layers, those of them whose
@@ -447,10 +430,7 @@ function collectSceneNodes(
   const excluded = parentExcluded || nodes.excludedObjects?.has(node) === true;
   const isMesh = node instanceof SplatMesh;
   const uploads = node[PENDING_UPLOADS];
-  if (uploads) {
-    setKeepSortCenters(uploads, nodes.keepSortCenters);
-    if (uploads.size) nodes.uploads.push(uploads);
-  }
+  if (uploads) nodes.uploads.push(uploads);
   if (isMesh) {
     if (!excluded && (nodes.layerMask & node.layers.mask) !== 0) {
       nodes.meshes[nodes.meshCount++] = node;
@@ -484,11 +464,33 @@ function collectShownMeshes(node, nodes) {
     collectShownMeshes(children[index], nodes);
   }
 }
-function canReuseMeshOrder(entry, node) {
+function isMappedMesh(node) {
+  return node.splats && node.opacity > 0 && node.numSplats > 0;
+}
+function matchesMapping(mapping, shownMeshes, checkVersion = false) {
+  let index = 0;
+  for (const node of shownMeshes) {
+    if (!isMappedMesh(node)) continue;
+    const entry = mapping[index++];
+    if (
+      entry?.node !== node ||
+      entry.count !== node.numSplats ||
+      (checkVersion && entry.version !== node.version) ||
+      !canReuseMeshOrder(entry)
+    )
+      return false;
+  }
+  return index === mapping.length;
+}
+function canReuseMeshOrder(entry) {
   return (
-    entry.source === node.splats &&
-    entry.centerVersion === node.centerVersion &&
-    entry.fadeVersion === node.fadeVersion
+    entry.mappingVersion === entry.node.mappingVersion && sameCenters(entry)
+  );
+}
+function sameCenters(entry) {
+  const { node } = entry;
+  return (
+    entry.source === node.splats && entry.centerVersion === node.centerVersion
   );
 }
 function hasViewDependentColor(mapping) {

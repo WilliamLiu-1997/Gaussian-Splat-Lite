@@ -10,14 +10,15 @@ import type {
 } from "./defines.js";
 import type { PendingUploads } from "./pendingUploads.js";
 import type { ShPalette } from "./shPalette.js";
-import type { SortRange } from "./sortBlock.js";
 import type {
   ForEachSplatOptions,
   SplatSample,
   decodeSplat,
 } from "./unpack.js";
 
-export type IndexRange = SortRange & {
+export type IndexRange = {
+  start: number;
+  count: number;
   fileStart: number;
   storageOrder: Uint32Array;
   inputToStorage: Uint32Array;

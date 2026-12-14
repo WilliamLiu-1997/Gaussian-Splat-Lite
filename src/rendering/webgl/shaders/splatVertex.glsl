@@ -38,6 +38,7 @@ uniform float clipXY;
 uniform float focalAdjustment;
 uniform bool encodeLinear;
 uniform uint splatCount;
+uniform uvec4 splatLayout;
 
 uniform usampler2D ordering;
 uniform usampler2DArray splats;
@@ -100,8 +101,11 @@ void main() {
 
     ivec2 orderingCoord = ivec2(int((index >> 2u) & 4095u), int(index >> 14u));
     uint splatIndex = texelFetch(ordering, orderingCoord, 0)[index & 3u];
+    if (splatIndex == 0xffffffffu) return;
 
-    ivec3 texCoord = splatTexCoord(int(splatIndex));
+    uint row = splatIndex >> splatLayout.w;
+    uint layer = splatLayout.z > 1u ? row / splatLayout.y : 0u;
+    ivec3 texCoord = ivec3(splatIndex & (splatLayout.x - 1u), row - layer * splatLayout.y, layer);
     uvec4 splat1 = texelFetch(splats, texCoord, 0);
     vec2 alphaShapeAmount = decodeAccumulatorAlphaShape(splat1);
     float alpha = alphaShapeAmount.x;

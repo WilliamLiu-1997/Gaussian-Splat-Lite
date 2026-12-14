@@ -75,7 +75,7 @@ export declare class SplatMesh extends THREE.Object3D {
   onFrame?: SplatMeshOptions["onFrame"];
   version: number;
   sortVersion: number;
-  /** @internal Streaming opacity baked into WebGL render data. */
+  /** @internal Mesh and streaming opacity baked into WebGL render data. */
   fadeVersion: number;
   centerVersion: number;
   mappingVersion: number;

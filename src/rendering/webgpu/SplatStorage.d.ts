@@ -1,17 +1,6 @@
 import type * as THREE from "three";
 import type { Node, StorageArrayTexture } from "three/webgpu";
-type TextureLimits = {
-  maxTextureDimension2D: number;
-  maxTextureArrayLayers: number;
-};
-export declare function getSplatTextureSize(
-  count: number,
-  limits: TextureLimits,
-): {
-  width: number;
-  height: number;
-  depth: number;
-};
+import type { getSplatTextureSize } from "../splatLayout.js";
 export declare function makeStorageTexture(
   format?: THREE.PixelFormat,
 ): StorageArrayTexture;

@@ -13,7 +13,6 @@ import type {
 } from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
-import type { SortRange } from "./sortBlock.js";
 import type {
   ForEachSplatOptions,
   SplatSample,
@@ -48,7 +47,6 @@ export declare class Splats {
   maxSplats: number;
   numSplats: number;
   private splatArrays: [Uint32Array, Uint32Array];
-  private sortRange;
   private fileIndices?;
   private storageOrder?: Uint32Array;
   private inputToStorage?: Uint32Array;
@@ -60,8 +58,7 @@ export declare class Splats {
   initialized: Promise<this>;
   isInitialized: boolean;
   needsUpdate: boolean;
-  private textures: [THREE.DataArrayTexture, THREE.DataArrayTexture];
-  private shTextures;
+  private readonly textureSets;
   protected blindTexture?: THREE.DataArrayTexture;
   protected blindFieldGroups: SplatBlindField[][];
   private loadController?;
@@ -74,6 +71,7 @@ export declare class Splats {
     load?: (signal: AbortSignal) => Promise<ReorderedSplatResult>,
   ): Promise<this>;
   dispose(): void;
+  private cachedSplatTextures;
   private disposeTextures;
   getNumSplats(): number;
   /** @internal Copy cached local bounds into the target box. */
@@ -89,7 +87,7 @@ export declare class Splats {
   getBlindTexture(): THREE.DataArrayTexture | undefined;
   /** Estimated GPU storage for this source's cached textures. */
   getTextureByteLength(): number;
-  /** Estimated CPU storage, including XYZ held by the sort worker. */
+  /** Estimated CPU storage. */
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */
   takeData(): SplatResult;
@@ -121,16 +119,6 @@ export declare class Splats {
     sourceStart: number,
     count: number,
   ): void;
-  /** @internal */
-  get sortCenterOwner(): {
-    keepSortCenters?: boolean;
-    discardSortCenters(): void;
-  };
-  /** @internal */
-  discardSortCenters(): void;
-  /** @internal XYZ of a range's packed records, after a sort worker lost its copy. */
-  rebuildSortCenters(range: SortRange): Float32Array;
-  protected sortRegions(): Iterable<[SortRange, number]>;
   /** @internal Convert a draw index to the original file index. */
   protected getFileIndex(drawIndex: number): number;
   forEachCenter(
@@ -141,11 +129,11 @@ export declare class Splats {
     callback: (splat: SplatSample<O>) => void,
     options: O,
   ): void;
-  setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
-  private getSplatTextures(): [THREE.DataArrayTexture, THREE.DataArrayTexture];
-  private disposeMainTextures;
-  private getShTextures;
-  private ensureShTexture;
+  setTextureUniforms(
+    uniforms: Record<string, THREE.IUniform>,
+    maxTextureHeight?: number,
+  ): void;
+  private getSplatTextures;
   static emptyTexture: THREE.DataArrayTexture;
 }
 export {};

@@ -60,6 +60,8 @@ export function makeSplatUniforms() {
     encodeLinear: { value: false },
     // Exact draw count; the final instance may contain unused quads.
     splatCount: { value: 0 },
+    // Width, height, layer count and row shift for the WebGL accumulator.
+    splatLayout: { value: new THREE.Vector4() },
     // Sorted splat indices
     ordering: { type: "t", value: emptyOrdering },
     // Gsplat collection to render
@@ -73,11 +75,17 @@ export function makeSplatUniforms() {
   };
   return uniforms;
 }
+export function makeWebGLGenerateUniforms() {
+  return {
+    ...makeGenerateUniforms(),
+    sortDirection: { value: new THREE.Vector3() },
+    sortRadial: { value: false },
+  };
+}
 export function makeGenerateUniforms() {
   return {
     modifierParameters: { value: null },
     renderOrigin: { value: new THREE.Vector3() },
-    targetLayer: { value: 0 },
     targetBase: { value: 0 },
     targetCount: { value: 0 },
     // Stable mesh identity, independent of accumulator layout and visibility.
