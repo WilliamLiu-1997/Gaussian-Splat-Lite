@@ -18,7 +18,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 <p align="center">
   <a href="https://gaussian-splat-lite.vercel.app/">
-    <img src="./.github/assets/default-demo.gif" alt="Gaussian Splat Lite — default example with a seamless 90-degree camera orbit" width="800">
+    <img src="./.github/assets/default-demo.webp" alt="The Junk Shop dissolves into stardust and reappears as the camera gently swings from side to side" width="800">
   </a>
 </p>
 
