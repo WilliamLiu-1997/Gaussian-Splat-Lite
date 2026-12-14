@@ -12,7 +12,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 <div align="center">
 
-**[Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [Large Scenes Converter](https://gaussian-splat-lite.vercel.app/converter/)**
+**[Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [Large Scenes Converter](https://gaussian-splat-lite.vercel.app/converter/) · [Docs](https://gaussian-splat-lite.vercel.app/docs/)**
 
 </div>
 
@@ -120,13 +120,19 @@ This mode produces visible noise. Smooth it with the [experimental neural denois
 
 ## Streaming large scenes
 
-Use `RadStreamScheduler` for RAD scenes with levels of detail (LOD), `SogStreamScheduler` for SOG `lod-meta.json` scenes, or `Lcc2StreamScheduler` for `.lcc2` scenes. All three load detail as the camera moves and work on WebGPU and WebGL2.
+Choose a scheduler for your scene format. All three load detail as the camera moves and work on WebGPU and WebGL2.
+
+- **RAD** with levels of detail (LOD) — [`RadStreamScheduler`](docs/RadStreamScheduler.md)
+- **SOG** with `lod-meta.json` — [`SogStreamScheduler`](docs/SogStreamScheduler.md)
+- **LCC2** with a `.lcc2` index — [`Lcc2StreamScheduler`](docs/Lcc2StreamScheduler.md)
 
 Each `addSource()` call returns a stable ID immediately. Use [`streaming.getSource(id)`](docs/StreamSource.md) to change that input or await its `initialized` promise for metadata. To wait for visible data, start the render loop and await `streaming.firstRenderable`.
 
 The default budget is 1.5 million Splats on mobile and 2.5 million on desktop. Set `splatBudget` to override it. For WebXR, [update streaming after the eye cameras](docs/RadStreamScheduler.md#webxr).
 
-For RAD, replace the `SplatMesh` loading and animation loop in the quick start with:
+Replace the `SplatMesh` loading code and animation loop in the quick start with the example for your format.
+
+**RAD** — Use a `.rad` file as the source and update the resolution after resizing.
 
 ```js
 import { RadStreamScheduler } from "gaussian-splat-lite";
@@ -150,7 +156,7 @@ await streaming.firstRenderable;
 // streaming.group.removeFromParent();
 ```
 
-For streamed SOG, create an empty scheduler and add each input with `addSource()`. Register the camera and update before rendering each frame; SOG detail follows distance, so it needs no resolution:
+**SOG** — Use `lod-meta.json` as the source. No resolution setting is needed.
 
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
@@ -172,7 +178,7 @@ await streaming.firstRenderable;
 // streaming.removeSource(sourceId);
 ```
 
-For LCC2, use `Lcc2StreamScheduler` and a `.lcc2` index URL with the same camera and update loop as SOG:
+**LCC2** — Use the `.lcc2` index as the source and reuse the SOG animation loop.
 
 ```js
 import { Lcc2StreamScheduler } from "gaussian-splat-lite";
@@ -182,8 +188,6 @@ scene.add(streaming.group);
 streaming.setCamera(camera);
 const sourceId = streaming.addSource({ url: "/assets/scene/meta.lcc2" });
 ```
-
-Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2StreamScheduler.md) for options, multiple inputs, and supported scene data.
 
 ## Documentation
 

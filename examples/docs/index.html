@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{title}} · Docs · Gaussian Splat Lite</title>
+    <link rel="icon" href="/examples/favicon.svg" />
+    <link rel="stylesheet" href="/examples/docs/docs.css" />
+  </head>
+  <body class="site-page">
+    <header class="site-header">
+      <a class="site-brand" href="../" aria-label="Gaussian Splat Lite">
+        <span>Gaussian Splat <span class="site-brand-accent">Lite</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="../docs/" aria-current="page">Docs</a>
+        <a href="../converter/">Converter</a>
+        <a href="../">Viewer</a>
+        <a href="../examples/">Examples</a>
+      </nav>
+      <a class="site-github" href="https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite" target="_blank" rel="noopener" title="Star on GitHub">
+        <img src="/examples/shared/github.svg" width="32" height="32" alt="Star on GitHub" />
+      </a>
+    </header>
+
+    <div class="docs-layout">
+      <button id="menu" type="button" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 5h18M3 12h18M3 19h18" />
+        </svg>
+        Documentation
+      </button>
+      <aside id="sidebar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" />
+          </svg>
+          <input type="search" placeholder="Search docs…" aria-label="Search docs" />
+        </label>
+        <nav id="pages" aria-label="Documentation">{{pages}}</nav>
+        <p id="empty" role="status" hidden>No matching pages.</p>
+      </aside>
+      <main>
+        <article>{{article}}</article>
+        <nav id="outline" aria-label="On this page">{{outline}}</nav>
+      </main>
+    </div>
+    <script type="module" src="/examples/docs/docs.js"></script>
+  </body>
+</html>

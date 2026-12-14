@@ -91,6 +91,8 @@
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "gaussian-splat-rs": "file:rust/gaussian-splat-rs/pkg",
+    "highlight.js": "11.11.1",
+    "marked": "18.0.12",
     "publint": "0.3.25",
     "three": "0.187.0",
     "typescript": "7.0.2",

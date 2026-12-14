@@ -95,8 +95,22 @@
   outline-offset: -2px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .site-brand span {
     display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .site-nav {
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .site-brand::before,
+  .site-github,
+  .site-github img {
+    width: 28px;
+    height: 28px;
   }
 }
