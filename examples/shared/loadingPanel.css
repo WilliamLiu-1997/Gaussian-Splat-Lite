@@ -85,7 +85,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, #7896ff, #cfff58);
+  background: linear-gradient(90deg, #7896ff, var(--viewer-accent));
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -95,7 +95,7 @@
     90deg,
     rgb(255 255 255 / 7%) 0%,
     rgb(120 150 255 / 18%) 35%,
-    rgb(207 255 88 / 24%) 50%,
+    color-mix(in srgb, var(--viewer-accent) 24%, transparent) 50%,
     rgb(120 150 255 / 18%) 65%,
     rgb(255 255 255 / 7%) 100%
   );

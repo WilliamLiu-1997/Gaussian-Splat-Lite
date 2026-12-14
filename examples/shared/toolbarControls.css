@@ -65,7 +65,7 @@
   padding: 0.35rem 0.55rem;
   border: 1px solid #4a4a5a54;
   border-radius: 0.65rem;
-  background: rgb(30 30 36 / 85%);
+  background: var(--viewer-toolbar);
   box-shadow: 0 4px 15px rgb(0 0 0 / 20%);
   color: #c4c9d2;
   font-size: 0.65rem;
@@ -86,7 +86,7 @@
   padding: 0.62rem 0.9rem;
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 0.65rem;
-  background: rgb(20 23 30 / 82%);
+  background: color-mix(in srgb, var(--viewer-input) 82%, transparent);
   box-shadow:
     0 10px 30px rgb(0 0 0 / 20%),
     inset 0 1px rgb(255 255 255 / 7%);
@@ -104,7 +104,7 @@
 
 .button:hover {
   border-color: rgb(255 255 255 / 25%);
-  background: rgb(31 35 45 / 92%);
+  background: color-mix(in srgb, var(--viewer-surface) 92%, transparent);
   transform: translateY(-1px);
 }
 
@@ -145,7 +145,7 @@
 .toolbar-actions > .performance-stats,
 .toolbar-actions .viewer-inspector .profiler-toggle {
   border: 1px solid #4a4a5a54;
-  background: rgb(30 30 36 / 85%);
+  background: var(--viewer-toolbar);
   box-shadow: 0 4px 15px rgb(0 0 0 / 30%);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);

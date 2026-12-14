@@ -68,7 +68,10 @@
   z-index: -1;
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 0.65rem;
-  background: linear-gradient(rgb(30 34 42 / 30%), rgb(13 16 22 / 25%));
+  background: linear-gradient(
+    color-mix(in srgb, var(--viewer-surface) 30%, transparent),
+    color-mix(in srgb, var(--viewer-background) 25%, transparent)
+  );
   backdrop-filter: blur(14px) saturate(115%);
   -webkit-backdrop-filter: blur(14px) saturate(115%);
   pointer-events: none;

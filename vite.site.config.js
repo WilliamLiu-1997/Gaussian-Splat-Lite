@@ -7,11 +7,13 @@ import { examples } from "./examples/catalog.js";
 import { converterPages } from "./examples/converter/vite.js";
 import { converterAliases } from "./scripts/converter-aliases.js";
 import { blobAssets } from "./scripts/vite-blob.js";
+import { themeIcon } from "./scripts/vite-theme-icon.js";
 
 export default defineConfig({
   appType: "mpa",
   plugins: [
     converterPages(),
+    themeIcon(),
     blobAssets(),
     arraybuffer(),
     glsl({

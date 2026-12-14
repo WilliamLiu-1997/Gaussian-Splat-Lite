@@ -2,7 +2,7 @@
 @import "../shared/siteHeader.css";
 
 :root {
-  background: #111419;
+  background: var(--viewer-background);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -142,7 +142,7 @@ label {
   margin: 12px 0 0;
   padding: 14px 12px;
   min-height: 170px;
-  border: 1px dashed #63705f;
+  border: 1px dashed color-mix(in srgb, var(--viewer-accent) 16%, #535560);
   border-radius: 7px;
   background: var(--viewer-input);
   cursor: pointer;
@@ -347,13 +347,13 @@ progress {
   height: 6px;
   appearance: none;
   border: none;
-  background: #343c42;
+  background: var(--viewer-hover);
   border-radius: 5px;
   overflow: hidden;
   accent-color: var(--viewer-accent);
 }
 progress::-webkit-progress-bar {
-  background: #343c42;
+  background: var(--viewer-hover);
 }
 progress::-webkit-progress-value {
   background: var(--viewer-accent);
@@ -365,7 +365,7 @@ progress::-moz-progress-bar {
   height: 4px;
 }
 #stage-progress::-webkit-progress-value {
-  background: #a1b774;
+  background: color-mix(in srgb, var(--viewer-accent) 65%, var(--viewer-hover));
 }
 .log-head {
   margin: 24px 0 10px;
@@ -415,7 +415,7 @@ progress::-moz-progress-bar {
   width: 40px;
   height: 40px;
   padding: 0;
-  background: #161a20cc;
+  background: color-mix(in srgb, var(--viewer-input) 80%, transparent);
   color: white;
 }
 #preview-area:not(:fullscreen) .collapse,

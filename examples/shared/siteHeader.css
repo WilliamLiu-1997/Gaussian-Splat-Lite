@@ -53,7 +53,7 @@
 .site-brand::before {
   width: 40px;
   height: 40px;
-  background: url("../favicon.svg") center / contain no-repeat;
+  background: var(--viewer-logo) center / contain no-repeat;
   content: "";
 }
 

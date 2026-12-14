@@ -34,7 +34,7 @@
 
 .options-header .eyebrow {
   margin-bottom: 0.35rem;
-  color: #cfff58;
+  color: var(--viewer-accent);
   font-size: 0.6rem;
 }
 
@@ -106,7 +106,7 @@
   gap: 1rem;
   padding: 0.82rem 1.15rem;
   border-top: 1px solid rgb(255 255 255 / 8%);
-  background: rgb(7 9 13 / 32%);
+  background: color-mix(in srgb, var(--viewer-background) 32%, transparent);
   color: var(--viewer-muted);
   font-size: 0.62rem;
 }
@@ -121,7 +121,7 @@
 }
 
 .text-button:hover {
-  color: #cfff58;
+  color: var(--viewer-accent);
 }
 
 .option-row {
@@ -230,12 +230,12 @@
 }
 
 .toggle-input:checked {
-  border-color: rgb(207 255 88 / 34%);
-  background: rgb(207 255 88 / 13%);
+  border-color: color-mix(in srgb, var(--viewer-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--viewer-accent) 13%, transparent);
 }
 
 .toggle-input:checked::after {
-  background: #cfff58;
+  background: var(--viewer-accent);
   transform: translateX(0.92rem);
 }
 

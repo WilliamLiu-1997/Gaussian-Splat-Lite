@@ -5,7 +5,7 @@
 .blind-panel button {
   border: 1px solid var(--viewer-border);
   border-radius: 0.375rem;
-  background: #23262c;
+  background: var(--viewer-raised);
   color: inherit;
   font: inherit;
   cursor: pointer;

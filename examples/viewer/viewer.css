@@ -171,19 +171,20 @@ button {
 }
 
 .button-primary {
-  border-color: #cfff58;
-  background: #cfff58;
+  border-color: var(--viewer-accent);
+  background: var(--viewer-accent);
   color: #10130c;
-  box-shadow: 0 10px 30px rgb(207 255 88 / 12%);
+  box-shadow: 0 10px 30px
+    color-mix(in srgb, var(--viewer-accent) 12%, transparent);
 }
 
 .button-primary:hover {
-  border-color: #ddff8a;
-  background: #ddff8a;
+  border-color: color-mix(in srgb, var(--viewer-accent) 70%, white);
+  background: color-mix(in srgb, var(--viewer-accent) 70%, white);
 }
 
 .toolbar-actions > .button-primary {
-  color: #cfff58;
+  color: var(--viewer-accent);
 }
 
 .reference-toggle {
@@ -199,7 +200,7 @@ button {
 }
 
 .reference-toggle[aria-pressed="true"] {
-  color: #cfff58;
+  color: var(--viewer-accent);
 }
 
 .open-file-icon {
@@ -289,10 +290,10 @@ button {
   height: 4rem;
   margin: 0 auto 1.35rem;
   place-items: center;
-  border: 1px solid rgb(207 255 88 / 24%);
+  border: 1px solid color-mix(in srgb, var(--viewer-accent) 24%, transparent);
   border-radius: 1.1rem;
-  background: rgb(207 255 88 / 7%);
-  color: #cfff58;
+  background: color-mix(in srgb, var(--viewer-accent) 7%, transparent);
+  color: var(--viewer-accent);
 }
 
 .file-glyph svg {
@@ -414,9 +415,9 @@ button {
 }
 
 .url-input:focus {
-  border-color: rgb(207 255 88 / 58%);
+  border-color: color-mix(in srgb, var(--viewer-accent) 58%, transparent);
   background: var(--viewer-input);
-  box-shadow: 0 0 0 3px rgb(207 255 88 / 9%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--viewer-accent) 9%, transparent);
 }
 
 .url-hint {
@@ -490,8 +491,9 @@ button {
 }
 
 .source-up-axis-choices input:checked {
-  border-color: #b7d777;
-  background-color: #b7d777;
+  color: color-mix(in srgb, var(--viewer-accent) 80%, var(--viewer-muted));
+  border-color: currentColor;
+  background-color: currentColor;
 }
 
 .source-up-axis-choices input:focus-visible {
@@ -512,7 +514,7 @@ button {
   margin: 0.6rem;
   display: grid;
   place-items: center;
-  border: 1px dashed rgb(207 255 88 / 68%);
+  border: 1px dashed color-mix(in srgb, var(--viewer-accent) 68%, transparent);
   border-radius: 1.2rem;
   background: rgb(0 0 0 / 78%);
   pointer-events: none;
@@ -543,10 +545,10 @@ button {
   height: 3.5rem;
   margin-bottom: 0.9rem;
   place-items: center;
-  border: 1px solid rgb(207 255 88 / 34%);
+  border: 1px solid color-mix(in srgb, var(--viewer-accent) 34%, transparent);
   border-radius: 50%;
-  background: rgb(207 255 88 / 9%);
-  color: #cfff58;
+  background: color-mix(in srgb, var(--viewer-accent) 9%, transparent);
+  color: var(--viewer-accent);
   font-size: 1.8rem;
   font-weight: 300;
 }

@@ -33,7 +33,7 @@
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--viewer-border);
   border-radius: 0.75rem;
-  background: rgb(30 30 36 / 82%);
+  background: color-mix(in srgb, var(--viewer-surface) 82%, transparent);
   color: #c4c9d2;
   font-size: 0.78rem;
   line-height: 1.5;

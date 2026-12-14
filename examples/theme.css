@@ -1,13 +1,17 @@
 :root {
-  --viewer-input: #161a20;
   --viewer-surface: #1a1e24;
-  --viewer-raised: #252c32;
-  --viewer-muted: #b0b7bc;
+  --viewer-accent: #cfff55;
+
+  --viewer-background: color-mix(in srgb, var(--viewer-surface) 68%, black);
+  --viewer-input: color-mix(in srgb, var(--viewer-surface) 87%, black);
+  --viewer-raised: color-mix(in srgb, var(--viewer-surface) 94%, white);
+  --viewer-border: color-mix(in srgb, var(--viewer-surface) 86%, white);
+  --viewer-hover: color-mix(in srgb, var(--viewer-surface) 85%, white);
   --viewer-panel: color-mix(in srgb, var(--viewer-surface) 91%, transparent);
-  --viewer-border: #383e47;
-  --viewer-hover: #363e48;
-  --viewer-accent: #cfff58;
-  --viewer-selected: rgb(207 255 88 / 10%);
+  --viewer-toolbar: color-mix(in srgb, var(--viewer-surface) 85%, transparent);
+  --viewer-muted: #b0b7bc;
+  --viewer-selected: color-mix(in srgb, var(--viewer-accent) 10%, transparent);
+
   color-scheme: dark;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,

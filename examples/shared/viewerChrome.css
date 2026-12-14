@@ -14,7 +14,7 @@
   flex: 0 0 auto;
   border-radius: 0.65rem;
   /* Crop the SVG margin so the tile matches the toolbar buttons. */
-  background: url("../favicon.svg") center / 112.3% no-repeat;
+  background: var(--viewer-logo) center / 112.3% no-repeat;
   box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
 }
 

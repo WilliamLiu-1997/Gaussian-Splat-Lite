@@ -1,6 +1,6 @@
 .range-value {
   min-height: 1rem;
-  color: #cfff58;
+  color: var(--viewer-accent);
   font-size: 0.65rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -26,10 +26,11 @@
   height: 0.78rem;
   margin-top: -0.29rem;
   appearance: none;
-  border: 2px solid #171b21;
+  border: 2px solid var(--viewer-input);
   border-radius: 50%;
-  background: #cfff58;
-  box-shadow: 0 0 0 1px rgb(207 255 88 / 45%);
+  background: var(--viewer-accent);
+  box-shadow: 0 0 0 1px
+    color-mix(in srgb, var(--viewer-accent) 45%, transparent);
 }
 
 .range-input::-moz-range-track {
@@ -42,8 +43,9 @@
 .range-input::-moz-range-thumb {
   width: 0.78rem;
   height: 0.78rem;
-  border: 2px solid #171b21;
+  border: 2px solid var(--viewer-input);
   border-radius: 50%;
-  background: #cfff58;
-  box-shadow: 0 0 0 1px rgb(207 255 88 / 45%);
+  background: var(--viewer-accent);
+  box-shadow: 0 0 0 1px
+    color-mix(in srgb, var(--viewer-accent) 45%, transparent);
 }
