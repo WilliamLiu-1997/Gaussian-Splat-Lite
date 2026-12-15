@@ -7,14 +7,22 @@ function branchPath(a, b, root, width, startGap, endGap) {
 
   if (a === root) {
     const end = (down ? b.y : b.bottom) - direction * endGap;
-    // Keep the curve out of the arrowhead, even on long, shallow links.
-    const stem = direction * Math.min(8, Math.abs(end - y) / 2);
-    const from = startGap ? y + stem : y;
-    const to = endGap ? end - stem : end;
-    const mid = (from + to) / 2;
     const x = (b.x + b.right) / 2;
     const start = a.x + (a.right - a.x) * (x / width);
-    return `M${start} ${y} V${from} C${start} ${mid} ${x} ${mid} ${x} ${to} V${end}`;
+    if (Math.abs(x - start) < 1) return `M${x} ${y} V${end}`;
+
+    // Leave a straight segment under the arrowhead.
+    const from = startGap ? y + direction * arrowLength : y;
+    const to = endGap ? end - direction * arrowLength : end;
+    const mid = (from + to) / 2;
+    const radius = Math.min(
+      5,
+      Math.abs(to - from) / 2,
+      Math.abs(x - start) / 2,
+    );
+    const dx = Math.sign(x - start) * radius;
+    const dy = direction * radius;
+    return `M${start} ${y} V${mid - dy} q0 ${dy} ${dx} ${dy} H${x - dx} q${dx} 0 ${dx} ${dy} V${end}`;
   }
 
   const x = a.x + (b.x - a.x) / 3;
