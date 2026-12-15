@@ -27,21 +27,22 @@ export function getSplatShDegree(extra) {
   if (!extra.shBlock2 || !extra.shBlock3) return 2;
   return !extra.shBlock4 || !extra.shBlock5 ? 3 : 4;
 }
-/** Two base textures plus per-splat SH blocks or one shared-palette label texture. */
-export function getSplatTextureCount(numSh, indexedSh = false) {
+/** Logical records per splat, including SH blocks or a single palette label. */
+export function getSplatRecordCount(numSh, indexedSh = false) {
   return indexedSh ? 3 : 2 + SH_ARRAY_COUNTS[numSh];
 }
 /** Zeroed packed arrays for capacity records, one per texture. */
 export function createSplatTextureArrays(capacity, numSh, indexedSh = false) {
+  const count = Math.min(4, getSplatRecordCount(numSh, indexedSh));
+  const shWords = indexedSh ? 1 : 4 * Math.max(1, numSh - 1);
   return Array.from(
-    { length: getSplatTextureCount(numSh, indexedSh) },
-    (_, index) =>
-      new Uint32Array(capacity * (indexedSh && index === 2 ? 1 : 4)),
+    { length: count },
+    (_, index) => new Uint32Array(capacity * (index < 2 ? 4 : shWords)),
   );
 }
 /** Packed texture storage; capacity includes padding. */
 export function getSplatTextureBytes(capacity, numSh, indexedSh = false) {
-  return capacity * (indexedSh ? 36 : getSplatTextureCount(numSh) * 16);
+  return capacity * (indexedSh ? 36 : getSplatRecordCount(numSh) * 16);
 }
 /** Retained CPU arrays, including extra attribute buffers. */
 export function getSplatByteLength(data) {

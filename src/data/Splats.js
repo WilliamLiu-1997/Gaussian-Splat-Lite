@@ -22,7 +22,6 @@ import {
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
 
-const SH_TEXTURE_KEYS = [...SH_KEYS, "shLabels"];
 function packedCenters(words) {
   return new Float32Array(words.buffer, words.byteOffset, words.length);
 }
@@ -379,7 +378,7 @@ export class Splats {
   }
   setTextureUniforms(uniforms, maxTextureHeight = SPLAT_TEX_HEIGHT) {
     const textures = this.getSplatTextures(maxTextureHeight);
-    const height = textures.splats.image.height;
+    const { height, depth } = textures.splats.image;
     const layerBits = SPLAT_TEX_WIDTH_BITS + Math.ceil(Math.log2(height));
     uniforms.sourceLayerBits.value = layerBits;
     uniforms.sourceLayerMask.value = 2 ** layerBits - 1;
@@ -393,10 +392,7 @@ export class Splats {
     uniforms.sourceSplats2.value = textures.splats2;
     uniforms.shBlock0Texture.value = textures.shBlock0 ?? Splats.emptyTexture;
     uniforms.shBlock1Texture.value = textures.shBlock1 ?? Splats.emptyTexture;
-    uniforms.shBlock2Texture.value = textures.shBlock2 ?? Splats.emptyTexture;
-    uniforms.shBlock3Texture.value = textures.shBlock3 ?? Splats.emptyTexture;
-    uniforms.shBlock4Texture.value = textures.shBlock4 ?? Splats.emptyTexture;
-    uniforms.shBlock5Texture.value = textures.shBlock5 ?? Splats.emptyTexture;
+    uniforms.shLayout.value.set(0, depth, 0, 2 * depth);
     uniforms.shPaletteStride.value = 0;
     this.palette?.bind(uniforms, textures.shLabels);
     this.needsUpdate = false;
@@ -407,7 +403,7 @@ export class Splats {
 
     // A source may be shared by renderers with different texture limits.
     const rows = Math.ceil(this.numSplats / SPLAT_TEX_WIDTH);
-    const singleLayer = rows <= maxTextureHeight;
+    const singleLayer = this.maxSplats <= maxTextureHeight * SPLAT_TEX_WIDTH;
     if (this.needsUpdate) {
       for (const texture of this.cachedSplatTextures())
         texture.needsUpdate = true;
@@ -416,10 +412,11 @@ export class Splats {
     const cached = this.textureSets.get(singleLayer);
     if (cached) return cached;
 
+    const planes = this.palette ? 1 : Math.max(1, this.getNumSh() - 1);
     // Only multi-layer addressing needs power-of-two layer heights.
     const { height, depth } = singleLayer
       ? { height: rows, depth: 1 }
-      : getTextureSize(this.numSplats);
+      : getTextureSize(this.numSplats, Math.floor(256 / planes));
     const count = SPLAT_TEX_WIDTH * height * depth;
     const create = (data, stride) =>
       newUintArrayTexture(
@@ -433,17 +430,19 @@ export class Splats {
       splats: create(this.splatArrays[0], 4),
       splats2: create(this.splatArrays[1], 4),
     };
-    for (const key of SH_TEXTURE_KEYS) {
-      const data = this.splatExtra[key];
-      if (!data) continue;
-      const stride = key === "shLabels" ? 1 : 4;
-      if (data.length < this.maxSplats * stride) {
-        const padded = new Uint32Array(this.maxSplats * stride);
-        padded.set(data);
-        this.splatExtra[key] = padded;
-      }
-      textures[key] = create(this.splatExtra[key], stride);
-    }
+    const { shLabels, shBlock0, shBlock1 } = this.splatExtra;
+    if (shLabels) textures.shLabels = create(shLabels, 1);
+    // Only stacked SH planes need to retain the padded stride of the buffer.
+    const shCount = planes > 1 ? this.maxSplats : count;
+    const shTexture = (block) =>
+      newUintArrayTexture(
+        new Uint32Array(block.buffer, block.byteOffset, shCount * 4 * planes),
+        SPLAT_TEX_WIDTH,
+        shCount / (SPLAT_TEX_WIDTH * depth),
+        depth * planes,
+      );
+    if (shBlock0) textures.shBlock0 = shTexture(shBlock0);
+    if (shBlock1) textures.shBlock1 = shTexture(shBlock1);
     this.textureSets.set(singleLayer, textures);
     return textures;
   }

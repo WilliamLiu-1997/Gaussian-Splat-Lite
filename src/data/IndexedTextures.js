@@ -5,7 +5,7 @@ import {
   getBlindUploadBytes,
 } from "./blindData.js";
 import { SPLAT_TEX_WIDTH } from "./defines.js";
-import { createSplatTextureArrays } from "./splatData.js";
+import { createSplatTextureArrays, getSplatRecordCount } from "./splatData.js";
 import { disposeDataTexture } from "./textureLayout.js";
 
 export function makeTexture(
@@ -24,6 +24,15 @@ export function makeTexture(
   return texture;
 }
 
+function copyWords(target, offset, source, first, count, allocation) {
+  if (count)
+    target.set(
+      count === source.length ? source : source.subarray(first, first + count),
+      offset,
+    );
+  if (allocation > count) target.fill(0, offset + count, offset + allocation);
+}
+
 /** Packed texture layers shared by all views of one streaming allocation. */
 export class IndexedTextures {
   constructor(
@@ -37,6 +46,11 @@ export class IndexedTextures {
     this.capacity = capacity;
     this.layerSize = layerSize;
     this.indexedSh = indexedSh;
+    this.recordCount = getSplatRecordCount(numSh, indexedSh);
+    // Keep all SH rows of a page in one layer per texture for partial uploads.
+    this.shRows = indexedSh ? 1 : Math.max(1, numSh - 1);
+    const y = this.shRows > 1 ? layerSize / SPLAT_TEX_WIDTH : 0;
+    this.shLayout = new THREE.Vector4(y, 0, 2 * y, 0);
     this.arrays = [];
     this.textures = [];
     if (!deferAllocation)
@@ -66,10 +80,11 @@ export class IndexedTextures {
 
   /** Create one packed texture from its array, which may come from a worker. */
   allocateTexture(array) {
+    const sh = this.arrays.length >= 2;
     const texture = makeTexture(
       array,
       SPLAT_TEX_WIDTH,
-      this.layerSize / SPLAT_TEX_WIDTH,
+      (this.layerSize / SPLAT_TEX_WIDTH) * (sh ? this.shRows : 1),
       this.capacity / this.layerSize,
       this.indexedSh && this.arrays.length === 2
         ? THREE.RedIntegerFormat
@@ -86,21 +101,62 @@ export class IndexedTextures {
     return texture;
   }
 
+  shOffset(slot, block) {
+    const layer = Math.floor(slot / this.layerSize);
+    const offset = (layer * (this.shRows - 1) + (block >> 1)) * this.layerSize;
+    return (slot + offset) * 4;
+  }
+
+  shWord(slot, coefficient) {
+    const block = coefficient >> 2;
+    return this.arrays[2 + (block & 1)][
+      this.shOffset(slot, block) + (coefficient & 3)
+    ];
+  }
+
   write(start, count, allocation, arrays, textures) {
-    const firstLayer = Math.floor(start / this.layerSize);
-    const lastLayer = Math.ceil((start + allocation) / this.layerSize);
-    const end = textures?.end ?? this.arrays.length;
+    const { layerSize } = this;
+    const firstLayer = Math.floor(start / layerSize);
+    const lastLayer = Math.ceil((start + allocation) / layerSize);
+    const end = textures?.end ?? this.textures.length;
     for (let index = textures?.first ?? 0; index < end; index++) {
-      const target = this.arrays[index];
-      const source = arrays[index];
-      const stride = target.length / this.capacity;
-      if (count) target.set(source.subarray(0, count * stride), start * stride);
-      target.fill(0, (start + count) * stride, (start + allocation) * stride);
-      for (let layer = firstLayer; layer < lastLayer; layer++)
-        this.textures[index].addLayerUpdate(layer);
-      this.textures[index].needsUpdate = true;
+      const texture = this.textures[index];
+      const target = texture.image.data;
+      if (index >= 2 && this.shRows > 1) {
+        for (let layer = firstLayer; layer < lastLayer; layer++) {
+          const first = Math.max(start, layer * layerSize);
+          const last = Math.min(start + allocation, (layer + 1) * layerSize);
+          const used = Math.max(0, Math.min(last, start + count) - first);
+          let base = (first + layer * (this.shRows - 1) * layerSize) * 4;
+          for (let i = index; i < this.recordCount; i += 2) {
+            copyWords(
+              target,
+              base,
+              arrays[i],
+              (first - start) * 4,
+              used * 4,
+              (last - first) * 4,
+            );
+            base += layerSize * 4;
+          }
+          texture.addLayerUpdate(layer);
+        }
+      } else {
+        const stride = this.indexedSh && index === 2 ? 1 : 4;
+        copyWords(
+          target,
+          start * stride,
+          arrays[index],
+          0,
+          count * stride,
+          allocation * stride,
+        );
+        for (let layer = firstLayer; layer < lastLayer; layer++)
+          texture.addLayerUpdate(layer);
+      }
+      texture.needsUpdate = true;
     }
-    return end === this.arrays.length;
+    return end === this.textures.length;
   }
 
   writeBlind(start, count, allocation, blind) {

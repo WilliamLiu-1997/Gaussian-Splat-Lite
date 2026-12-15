@@ -16,8 +16,8 @@ export declare function unionSplatBounds(
 ): void;
 export declare function resetSplatBounds(bounds: Float32Array): void;
 export declare function getSplatShDegree(extra: SplatExtra): 0 | 1 | 2 | 3 | 4;
-/** Two base textures plus per-splat SH blocks or one shared-palette label texture. */
-export declare function getSplatTextureCount(
+/** Logical records per splat, including SH blocks or a single palette label. */
+export declare function getSplatRecordCount(
   numSh: number,
   indexedSh?: boolean,
 ): number;

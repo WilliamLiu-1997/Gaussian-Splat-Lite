@@ -299,13 +299,9 @@ export function createGenerateProgram({
   const sourceIndices = bindTexture("sourceIndices");
   const numSh = bindUniform("numSh", "int");
   const shPaletteStride = bindUniform("shPaletteStride", "uint");
-  const shPaletteLayout = bindUniform("shPaletteLayout", "uvec4");
+  const shLayout = bindUniform("shLayout", "uvec4");
   const shBlock0Texture = bindTexture("shBlock0Texture");
   const shBlock1Texture = bindTexture("shBlock1Texture");
-  const shBlock2Texture = bindTexture("shBlock2Texture");
-  const shBlock3Texture = bindTexture("shBlock3Texture");
-  const shBlock4Texture = bindTexture("shBlock4Texture");
-  const shBlock5Texture = bindTexture("shBlock5Texture");
   const objectBasis = bindUniform("objectBasis", "mat3");
   const objectOffset = bindUniform("objectOffset", "vec3");
   const objectLnScale = bindUniform("objectLnScale", "vec3");
@@ -506,7 +502,13 @@ export function createGenerateProgram({
         ),
       );
     }).Else(() => {
-      value.assign(loadArray(texture, coord));
+      const plane = block >> 1;
+      const at = plane
+        ? coord.add(
+            N.ivec3(0, N.ivec2(plane === 1 ? shLayout.xy : shLayout.zw)),
+          )
+        : coord;
+      value.assign(loadArray(texture, at));
     });
     return value;
   };
@@ -522,10 +524,10 @@ export function createGenerateProgram({
         ),
       );
       N.If(numSh.greaterThanEqual(N.int(3)), () => {
-        const shBlock3 = loadShBlock(shBlock3Texture, coord, 3).toVar();
+        const shBlock3 = loadShBlock(shBlock1Texture, coord, 3).toVar();
         result.addAssign(
           evaluateSH3(
-            loadShBlock(shBlock2Texture, coord, 2),
+            loadShBlock(shBlock0Texture, coord, 2),
             shBlock3,
             direction,
           ),
@@ -534,8 +536,8 @@ export function createGenerateProgram({
           result.addAssign(
             evaluateSH4(
               shBlock3.w,
-              loadShBlock(shBlock4Texture, coord, 4),
-              loadShBlock(shBlock5Texture, coord, 5),
+              loadShBlock(shBlock0Texture, coord, 4),
+              loadShBlock(shBlock1Texture, coord, 5),
               direction,
             ),
           );
@@ -569,14 +571,14 @@ export function createGenerateProgram({
         const label = loadArray(shBlock1Texture, coord).x.toVar();
         shCoord.assign(
           N.ivec3(
-            N.int(label.bitAnd(shPaletteLayout.x).shiftLeft(2)),
+            N.int(label.bitAnd(shLayout.x).shiftLeft(2)),
             N.int(
               label
-                .bitAnd(shPaletteLayout.z)
-                .shiftRight(shPaletteLayout.y)
+                .bitAnd(shLayout.z)
+                .shiftRight(shLayout.y)
                 .mul(shPaletteStride),
             ),
-            N.int(label.shiftRight(shPaletteLayout.w)),
+            N.int(label.shiftRight(shLayout.w)),
           ),
         );
       });

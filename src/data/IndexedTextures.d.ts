@@ -13,6 +13,10 @@ export declare class IndexedTextures {
   readonly capacity: number;
   readonly layerSize: number;
   readonly indexedSh: boolean;
+  readonly shLayout: THREE.Vector4;
+  readonly recordCount: number;
+  shOffset(slot: number, block: number): number;
+  shWord(slot: number, coefficient: number): number;
   readonly arrays: Uint32Array[];
   readonly textures: THREE.DataArrayTexture[];
   readonly centers?: Float32Array;

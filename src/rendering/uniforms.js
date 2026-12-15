@@ -117,14 +117,10 @@ export function makeGenerateUniforms() {
     sourceIndices: { value: emptySplatTexture },
     numSh: { value: 0 },
     shPaletteStride: { value: 0 },
-    // Entry column mask/bits and layer mask/bits; tiles are four texels wide.
-    shPaletteLayout: { value: new THREE.Vector4() },
+    // Direct SH uses Y/Z offsets for planes 1 and 2. Palettes use masks and bit counts.
+    shLayout: { value: new THREE.Vector4() },
     shBlock0Texture: { value: emptySplatTexture },
     shBlock1Texture: { value: emptySplatTexture },
-    shBlock2Texture: { value: emptySplatTexture },
-    shBlock3Texture: { value: emptySplatTexture },
-    shBlock4Texture: { value: emptySplatTexture },
-    shBlock5Texture: { value: emptySplatTexture },
     objectBasis: { value: new THREE.Matrix3() },
     objectOffset: { value: new THREE.Vector3() },
     objectLnScale: { value: new THREE.Vector3() },

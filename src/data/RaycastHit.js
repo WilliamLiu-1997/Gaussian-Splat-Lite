@@ -38,8 +38,9 @@ export class RaycastHit {
     } else {
       for (let i = 0; i < count; i++) {
         const block = i >> 2;
-        const data = arrays ? arrays[2 + block] : splatExtra[SH_KEYS[block]];
-        words[8 + i] = data[start + (i & 3)];
+        words[8 + i] = arrays
+          ? source.packed.shWord(slot, i)
+          : splatExtra[SH_KEYS[block]][start + (i & 3)];
       }
     }
     for (let i = 0; i < this.#fields.length; i++)

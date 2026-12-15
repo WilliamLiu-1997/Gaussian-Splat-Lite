@@ -60,6 +60,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Fixed Water Simulation failing to start on WebGPU devices limited to 16 sampled textures per shader stage.
 - Await `splatRenderer.dispose()` and `capture.dispose()` before disposing the Three.js renderer to avoid errors while shaders are compiling.
 - On WebGL2, `prepareShaderModifiers()` now rejects when a shader fails to compile and leaves the failed combination out of the cache.
 - Corrected misplaced Splats in WebXR when only one eye is ready or updated.

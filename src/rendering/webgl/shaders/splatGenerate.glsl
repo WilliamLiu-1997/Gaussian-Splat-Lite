@@ -22,13 +22,9 @@ uniform usampler2DArray sourceIndices;
 
 uniform int numSh;
 uniform uint shPaletteStride;
-uniform uvec4 shPaletteLayout;
+uniform uvec4 shLayout;
 uniform usampler2DArray shBlock0Texture;
 uniform usampler2DArray shBlock1Texture;
-uniform usampler2DArray shBlock2Texture;
-uniform usampler2DArray shBlock3Texture;
-uniform usampler2DArray shBlock4Texture;
-uniform usampler2DArray shBlock5Texture;
 
 uniform mat3 objectBasis;
 uniform vec3 objectOffset;
@@ -142,6 +138,7 @@ uvec4 loadShBlock(usampler2DArray source, ivec3 coord, int block) {
             texelFetch(shBlock0Texture, coord + ivec3(3, 0, 0), 0).x
         );
     }
+    if (block >= 2) coord.yz += ivec2(block < 4 ? shLayout.xy : shLayout.zw);
     return texelFetch(source, coord, 0);
 }
 
@@ -155,17 +152,17 @@ vec3 evaluateSH(ivec3 coord, vec3 direction) {
             direction
         );
         if (numSh >= 3) {
-            uvec4 shBlock3 = loadShBlock(shBlock3Texture, coord, 3);
+            uvec4 shBlock3 = loadShBlock(shBlock1Texture, coord, 3);
             result += evaluateSH3(
-                loadShBlock(shBlock2Texture, coord, 2),
+                loadShBlock(shBlock0Texture, coord, 2),
                 shBlock3,
                 direction
             );
             if (numSh >= 4) {
                 result += evaluateSH4(
                     shBlock3.w,
-                    loadShBlock(shBlock4Texture, coord, 4),
-                    loadShBlock(shBlock5Texture, coord, 5),
+                    loadShBlock(shBlock0Texture, coord, 4),
+                    loadShBlock(shBlock1Texture, coord, 5),
                     direction
                 );
             }
@@ -185,9 +182,9 @@ vec3 shadeRgb(ivec3 coord, vec3 worldViewDirection, vec3 rgb) {
         // Palette models bind labels to block 1, which they do not use.
         uint label = texelFetch(shBlock1Texture, coord, 0).r;
         coord = ivec3(
-            (label & shPaletteLayout.x) << 2u,
-            ((label & shPaletteLayout.z) >> shPaletteLayout.y) * shPaletteStride,
-            label >> shPaletteLayout.w);
+            (label & shLayout.x) << 2u,
+            ((label & shLayout.z) >> shLayout.y) * shPaletteStride,
+            label >> shLayout.w);
     }
     return rgb + evaluateSH(coord, sourceViewDirection);
 }

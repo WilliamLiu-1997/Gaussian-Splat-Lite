@@ -106,8 +106,16 @@ export function createChunkStreamHandlers(decodeSplats) {
     // Custom loaders may return Blind data this scheduler skips.
     if (!blindData) data.extra.blind = undefined;
     // Custom loaders may return higher SH than this scheduler retains.
-    for (const key of SH_KEYS.slice(SH_ARRAY_COUNTS[maxSh]))
-      delete data.extra[key];
+    const retained = SH_ARRAY_COUNTS[maxSh];
+    if (data.extra[SH_KEYS[retained]]) {
+      // A view into a larger buffer would pin the discarded SH planes.
+      for (const key of SH_KEYS.slice(0, retained)) {
+        const block = data.extra[key];
+        if (block.buffer.byteLength > block.byteLength)
+          data.extra[key] = block.slice();
+      }
+      for (const key of SH_KEYS.slice(retained)) delete data.extra[key];
+    }
     if (data.extra.shDegree && data.extra.shDegree > maxSh) {
       if (maxSh) {
         data.extra.shPalette = truncateShPalette(

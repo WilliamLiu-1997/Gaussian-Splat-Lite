@@ -9,7 +9,6 @@ import {
   SH_ARRAY_COUNTS,
   SH_KEYS,
   checkForEachSplatArgs,
-  getSplatTextureCount,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
 import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
@@ -168,7 +167,7 @@ export class IndexedSplats extends Splats {
     }
 
     if (
-      arrays.length !== getSplatTextureCount(this.numSh, this.indexedSh) ||
+      arrays.length !== this.packed.recordCount ||
       arrays.some(
         (array, index) =>
           count > 0 &&
@@ -301,9 +300,7 @@ export class IndexedSplats extends Splats {
         (_, coefficient) => {
           const word = this.palette
             ? this.palette.word(this.packed.arrays[2][source], coefficient)
-            : this.packed.arrays[2 + (coefficient >> 2)][
-                source * 4 + (coefficient & 3)
-              ];
+            : this.packed.shWord(source, coefficient);
           decodeShRgbToArray(word, rgb);
           return new Color(rgb[0], rgb[1], rgb[2]);
         },
@@ -380,29 +377,34 @@ export class IndexedSplats extends Splats {
     this.assertLive();
     this.ensureIndices();
     const count = this.numSplats;
-    const gather = (source) => {
-      const stride = source.length / this.maxSplats;
+    const gather = (source, block = -1) => {
+      const stride = block < 0 ? source.length / this.maxSplats : 4;
       const target = new Uint32Array(count * stride);
       for (let index = 0; index < count; index++) {
-        const offset = this.getSourceIndex(index) * stride;
+        const slot = this.getSourceIndex(index);
+        const offset =
+          block < 0 ? slot * stride : this.packed.shOffset(slot, block);
         for (let word = 0; word < stride; word++)
           target[index * stride + word] = source[offset + word];
       }
       return target;
     };
-    const arrays = this.packed.arrays.map(gather);
+    const { arrays } = this.packed;
     const data = {
       numSplats: count,
-      splatArrays: [arrays[0], arrays[1]],
+      splatArrays: [gather(arrays[0]), gather(arrays[1])],
       extra: this.indexedSh
         ? {
-            shLabels: arrays[2],
+            shLabels: gather(arrays[2]),
             shDegree: this.numSh,
             // Another view or a cached chunk may still bind this palette.
             shPalette: this.palette?.data.slice(),
           }
         : Object.fromEntries(
-            arrays.slice(2).map((array, index) => [SH_KEYS[index], array]),
+            SH_KEYS.slice(0, SH_ARRAY_COUNTS[this.numSh]).map((key, block) => [
+              key,
+              gather(arrays[2 + (block & 1)], block),
+            ]),
           ),
     };
     data.extra.extra = this.extra;
@@ -423,14 +425,7 @@ export class IndexedSplats extends Splats {
       this.packed.textures[2] ?? Splats.emptyTexture;
     uniforms.shBlock1Texture.value =
       this.packed.textures[3] ?? Splats.emptyTexture;
-    uniforms.shBlock2Texture.value =
-      this.packed.textures[4] ?? Splats.emptyTexture;
-    uniforms.shBlock3Texture.value =
-      this.packed.textures[5] ?? Splats.emptyTexture;
-    uniforms.shBlock4Texture.value =
-      this.packed.textures[6] ?? Splats.emptyTexture;
-    uniforms.shBlock5Texture.value =
-      this.packed.textures[7] ?? Splats.emptyTexture;
+    uniforms.shLayout.value.copy(this.packed.shLayout);
     uniforms.shPaletteStride.value = 0;
     this.palette?.bind(uniforms, this.packed.textures[2]);
     uniforms.sourceLayerBits.value = Math.log2(this.layerSize);

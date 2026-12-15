@@ -38,7 +38,15 @@ pub const SPLAT_TEX_MIN_HEIGHT: usize = 1;
 pub const SPLAT_TEX_LAYER_SIZE: usize = SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT;
 
 pub fn get_splat_tex_size(num_splats: usize) -> (usize, usize, usize, usize) {
-    let (width, height, depth, max_splats) = get_splat_tex_size_u64(num_splats as u64);
+    get_splat_tex_size_with_layers(num_splats, 256)
+}
+
+pub fn get_splat_tex_size_with_layers(
+    num_splats: usize,
+    max_layers: usize,
+) -> (usize, usize, usize, usize) {
+    let (width, height, depth, max_splats) =
+        get_splat_tex_size_u64(num_splats as u64, max_layers as u64);
     (
         width as usize,
         height as usize,
@@ -47,13 +55,13 @@ pub fn get_splat_tex_size(num_splats: usize) -> (usize, usize, usize, usize) {
     )
 }
 
-pub(crate) fn get_splat_tex_size_u64(num_splats: u64) -> (u64, u64, u64, u64) {
+pub(crate) fn get_splat_tex_size_u64(num_splats: u64, max_layers: u64) -> (u64, u64, u64, u64) {
     let width = SPLAT_TEX_WIDTH as u64;
     let rows = num_splats.max(1).div_ceil(width);
     let height = if rows <= SPLAT_TEX_HEIGHT as u64 {
         rows.max(SPLAT_TEX_MIN_HEIGHT as u64)
     } else {
-        rows.div_ceil(256)
+        rows.div_ceil(max_layers)
             .next_power_of_two()
             .min(SPLAT_TEX_HEIGHT as u64)
     };

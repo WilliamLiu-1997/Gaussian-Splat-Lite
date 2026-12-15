@@ -5,7 +5,7 @@ use gaussian_splat_lib::{
     splat_encode::{
         decode_quat_sog, decode_quat_spz_legacy, encode_splat_center, encode_splat_ln_scale,
         encode_splat_opacity, encode_splat_quat, encode_splat_rgb, encode_splat_rgb_ln_scale,
-        encode_splat_scale, encode_splat_sh_rgb, get_splat_tex_size, repack_quat_spz,
+        encode_splat_scale, encode_splat_sh_rgb, get_splat_tex_size_with_layers, repack_quat_spz,
     },
 };
 use js_sys::{Array, Object, Reflect, Uint32Array};
@@ -305,13 +305,17 @@ impl SplatReceiver for SplatsData {
             init.num_splats as u64 <= u64::from(u32::MAX) / 4,
             "packed output exceeds the typed-array length range"
         );
-        let (_, _, _, max_splats) = get_splat_tex_size(init.num_splats);
+        let degree = init.max_sh_degree.min(self.max_sh);
+        let direct = if init.indexed_sh { 0 } else { degree };
+        // Even and odd SH blocks form two arrays of complete texture planes.
+        let planes = direct.saturating_sub(1).max(1);
+        let (_, _, _, max_splats) = get_splat_tex_size_with_layers(init.num_splats, 256 / planes);
         anyhow::ensure!(
-            max_splats as u64 * 4 <= u32::MAX as u64,
+            max_splats as u64 * 4 * planes as u64 <= u32::MAX as u64,
             "packed output exceeds the typed-array length range"
         );
         self.num_splats = init.num_splats;
-        self.max_sh_degree = init.max_sh_degree.min(self.max_sh);
+        self.max_sh_degree = degree;
         self.sh_labels = init
             .indexed_sh
             .then(|| Uint32Array::new_with_length(max_splats as u32));
@@ -319,16 +323,22 @@ impl SplatReceiver for SplatsData {
         self.splat_arrays[0] = Uint32Array::new_with_length((max_splats * 4) as u32);
         self.splat_arrays[1] = Uint32Array::new_with_length((max_splats * 4) as u32);
 
-        let sh_block = |degree| {
-            (!init.indexed_sh && self.max_sh_degree >= degree)
-                .then(|| Uint32Array::new_with_length((max_splats * 4) as u32))
+        let words = (max_splats * 4) as u32;
+        let allocate = || Uint32Array::new_with_length(words * planes as u32);
+        let even = (direct >= 1).then(allocate);
+        let odd = (direct >= 2).then(allocate);
+        let block = |array: &Option<Uint32Array>, plane: u32| {
+            array
+                .as_ref()
+                .filter(|_| plane < planes as u32)
+                .map(|data| data.subarray(plane * words, (plane + 1) * words))
         };
-        self.sh_block0 = sh_block(1);
-        self.sh_block1 = sh_block(2);
-        self.sh_block2 = sh_block(3);
-        self.sh_block3 = sh_block(3);
-        self.sh_block4 = sh_block(4);
-        self.sh_block5 = sh_block(4);
+        self.sh_block0 = block(&even, 0);
+        self.sh_block1 = block(&odd, 0);
+        self.sh_block2 = block(&even, 1);
+        self.sh_block3 = block(&odd, 1);
+        self.sh_block4 = block(&even, 2);
+        self.sh_block5 = block(&odd, 2);
 
         self.buffer_base = 0;
         self.buffer_count = 0;
