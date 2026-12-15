@@ -25,7 +25,6 @@ export declare class ProjectionSlots {
   private readonly modifiers;
   private create;
   private modifierSlots;
-  private prepareModifierSlots;
   prepareModifierProgram(
     renderer: WebGPURenderer,
     program: SplatModifierProgram,

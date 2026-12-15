@@ -543,6 +543,13 @@ export function createGenerateProgram({
       });
     });
     return result;
+  }).setLayout({
+    name: "gslEvaluateSH",
+    type: "vec3",
+    inputs: [
+      { name: "coord", type: "ivec3" },
+      { name: "direction", type: "vec3" },
+    ],
   });
   const addShColor = (rgb, coord, center) => {
     N.If(numSh.greaterThan(N.int(0)), () => {

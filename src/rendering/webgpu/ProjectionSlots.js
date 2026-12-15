@@ -58,21 +58,10 @@ export class ProjectionSlots {
 
   async prepareModifierProgram(renderer, program) {
     const slots = this.modifierSlots(program);
-    // A draw can create a slot on demand while the first one compiles.
-    await this.prepareModifierSlots(renderer, program, slots, 1);
-    if (!program.disposed)
-      await this.prepareModifierSlots(
-        renderer,
-        program,
-        slots,
-        SLOTS_PER_PROGRAM,
-      );
-  }
-
-  async prepareModifierSlots(renderer, program, slots, target) {
     const extra = takeUnsubmittedSlots(slots, renderer._pipelines);
-    while (slots.length + extra.length < target)
+    while (slots.length + extra.length < SLOTS_PER_PROGRAM)
       extra.push(this.create(program));
+
     try {
       if (extra.length)
         await renderer.compileComputeAsync(extra.map(({ node }) => node));
@@ -86,10 +75,12 @@ export class ProjectionSlots {
       for (const { node } of extra) node.dispose();
       throw error;
     }
-    if (program.disposed) {
-      for (const { node } of extra) node.dispose();
-    } else {
-      slots.push(...extra);
+
+    // An on-demand draw can fill a slot while the batch compiles.
+    for (const slot of extra) {
+      if (program.disposed || slots.length === SLOTS_PER_PROGRAM)
+        slot.node.dispose();
+      else slots.push(slot);
     }
   }
 
