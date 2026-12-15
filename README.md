@@ -12,12 +12,12 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 <div align="center">
 
-**[Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [Large Scenes Converter](https://gaussian-splat-lite.vercel.app/converter/) · [Docs](https://gaussian-splat-lite.vercel.app/docs/)**
+**[Docs](https://gaussian-splat-lite.vercel.app/docs/) · [Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [SOG/RAD Converter](https://gaussian-splat-lite.vercel.app/converter/)**
 
 </div>
 
 <p align="center">
-  <a href="https://gaussian-splat-lite.vercel.app/">
+  <a href="https://gaussian-splat-lite.vercel.app/viewer/">
     <img src="./.github/assets/default-demo.webp" alt="The Junk Shop dissolves into stardust and reappears as the camera gently swings from side to side" width="800">
   </a>
 </p>

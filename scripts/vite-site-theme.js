@@ -6,14 +6,17 @@ export function siteTheme() {
     name: "site-theme",
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, { path }) {
+        if (path === "/index.html") return html;
+
         const theme = readFileSync("examples/shared/siteTheme.js", "utf8");
         const header = html.match(/<!-- site-header: (\w+) -->/);
         if (header) {
           const [slot, page] = header;
-          const markup = readFileSync("examples/shared/siteHeader.html", "utf8")
-            .replaceAll("{{base}}", page === "Viewer" ? "./" : "../")
-            .replace(`>${page}</a>`, ` aria-current="page">${page}</a>`);
+          const markup = readFileSync(
+            "examples/shared/siteHeader.html",
+            "utf8",
+          ).replace(`>${page}</a>`, ` aria-current="page">${page}</a>`);
           html = html.replace(slot, markup);
         }
 

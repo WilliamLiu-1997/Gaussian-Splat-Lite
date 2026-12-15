@@ -35,6 +35,7 @@ export default defineConfig({
     rolldownOptions: {
       input: [
         "index.html",
+        "viewer/index.html",
         "converter/index.html",
         "examples/index.html",
         ...examples.map(({ id }) => `examples/examples/${id}/index.html`),
