@@ -1,9 +1,18 @@
-import type { StorageBufferAttribute, WebGPUBackend } from "three/webgpu";
+import type {
+  StorageBufferAttribute,
+  StorageBufferNode,
+  WebGPUBackend,
+} from "three/webgpu";
 
-export declare function makeBufferRef(
+export declare function makeUintBuffer(
   name: string,
   count?: number,
-): { value: StorageBufferAttribute };
+): StorageBufferAttribute;
+
+export declare function bindBuffer(
+  attribute: StorageBufferAttribute,
+  name?: string,
+): StorageBufferNode<"uint">;
 
 export declare function resizeGpuUintBuffer(
   backend: WebGPUBackend,

@@ -1,6 +1,10 @@
 import * as N from "three/tsl";
 import { IndirectStorageBufferAttribute } from "three/webgpu";
-import { makeBufferRef, resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
+import {
+  bindBuffer,
+  makeUintBuffer,
+  resizeGpuUintBuffer,
+} from "./resizeGpuUintBuffer.js";
 /** Values of the GPU mode uniform. */
 export const RADIX_SORT_MODE_IDS = {
   full: 0,
@@ -28,11 +32,6 @@ const ELEMENTS_PER_THREAD = 8;
 const ELEMENTS_PER_WORKGROUP = WORKGROUP_SIZE * ELEMENTS_PER_THREAD;
 const PREFIX_ITEMS_PER_WORKGROUP = WORKGROUP_SIZE * 2;
 const PREFIX_LEVELS = 3;
-function storage(buffer, name) {
-  return N.storage(buffer.value, "uint")
-    .setName(name)
-    .onObjectUpdate(() => buffer.value);
-}
 function workgroupIndex() {
   return N.workgroupId.y.mul(N.numWorkgroups.x).add(N.workgroupId.x);
 }
@@ -43,8 +42,8 @@ function makeHistogramTask({
   bitOffset,
   workgroupCount,
 }) {
-  const inputKeys = storage(input, "gslRadixInputKeys").toReadOnly();
-  const sums = storage(blockSums, "gslRadixBlockSums");
+  const inputKeys = bindBuffer(input, "gslRadixInputKeys").toReadOnly();
+  const sums = bindBuffer(blockSums, "gslRadixBlockSums");
   const bit = N.uint(bitOffset);
   const histogram = N.workgroupArray("uint", RADIX_BUCKETS)
     .toAtomic()
@@ -88,8 +87,8 @@ function makeHistogramTask({
     .setName("Splat radix histogram");
 }
 function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = storage(itemsBuffer, "gslPrefixItems");
-  const blockSums = storage(blockSumsBuffer, "gslPrefixBlockSums");
+  const items = bindBuffer(itemsBuffer, "gslPrefixItems");
+  const blockSums = bindBuffer(blockSumsBuffer, "gslPrefixBlockSums");
   const temp = N.workgroupArray("uint", WORKGROUP_SIZE).setName(
     "gslPrefixTemp",
   );
@@ -148,8 +147,11 @@ function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
     .setName("Splat radix prefix scan");
 }
 function makePrefixAddTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = storage(itemsBuffer, "gslPrefixItems");
-  const blockSums = storage(blockSumsBuffer, "gslPrefixBlockSums").toReadOnly();
+  const items = bindBuffer(itemsBuffer, "gslPrefixItems");
+  const blockSums = bindBuffer(
+    blockSumsBuffer,
+    "gslPrefixBlockSums",
+  ).toReadOnly();
   return N.Fn(() => {
     const workgroup = workgroupIndex();
     const first = workgroup
@@ -178,17 +180,20 @@ function makeReorderTask({
   lastPass,
   workgroupCount,
 }) {
-  const inputKeys = storage(
+  const inputKeys = bindBuffer(
     inputKeysAttribute,
     "gslRadixInputKeys",
   ).toReadOnly();
-  const outputKeys = storage(outputKeysAttribute, "gslRadixOutputKeys");
-  const inputValues = storage(
+  const outputKeys = bindBuffer(outputKeysAttribute, "gslRadixOutputKeys");
+  const inputValues = bindBuffer(
     inputValuesAttribute,
     "gslRadixInputValues",
   ).toReadOnly();
-  const outputValues = storage(outputValuesAttribute, "gslRadixOutputValues");
-  const prefix = storage(prefixAttribute, "gslRadixPrefix").toReadOnly();
+  const outputValues = bindBuffer(
+    outputValuesAttribute,
+    "gslRadixOutputValues",
+  );
+  const prefix = bindBuffer(prefixAttribute, "gslRadixPrefix").toReadOnly();
   const bitOffsetNode = N.uint(bitOffset);
   const digitMasks = N.workgroupArray("uint", RADIX_BUCKETS * 8)
     .toAtomic()
@@ -306,7 +311,7 @@ export class WebGPURadixSort {
     this.backend = options.backend;
     this.elementCount = N.uniform(0, "uint");
     // Count, padded histogram workgroups, and item count for each prefix level.
-    this.counts = makeBufferRef("SplatRadix.counts", PREFIX_LEVELS + 2);
+    this.counts = makeUintBuffer("SplatRadix.counts", PREFIX_LEVELS + 2);
     this.sortDispatch = new IndirectStorageBufferAttribute(
       new Uint32Array(3),
       1,
@@ -324,16 +329,16 @@ export class WebGPURadixSort {
     this.capacity = safeCapacity;
     // Projection fills the borrowed buffer before each sort. Reuse it for
     // ping-pong instead of allocating and copying another full set of keys.
-    this.keys = [inputKeys, makeBufferRef("SplatRadix.keys", safeCapacity)];
+    this.keys = [inputKeys, makeUintBuffer("SplatRadix.keys", safeCapacity)];
     this.values = [
-      makeBufferRef("SplatRadix.valuesA", safeCapacity),
-      makeBufferRef("SplatRadix.valuesB", safeCapacity),
+      makeUintBuffer("SplatRadix.valuesA", safeCapacity),
+      makeUintBuffer("SplatRadix.valuesB", safeCapacity),
     ];
     const histogramCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(safeCapacity, ELEMENTS_PER_WORKGROUP);
-    this.blockSums = makeBufferRef("SplatRadix.blockSums", histogramCount);
-    const counts = storage(this.counts, "gslRadixCounts").toReadOnly();
+    this.blockSums = makeUintBuffer("SplatRadix.blockSums", histogramCount);
+    const counts = bindBuffer(this.counts, "gslRadixCounts").toReadOnly();
     this.createPrefixLevels(histogramCount, counts);
     // The first pass reads every input record; later passes read only the
     // valid records it compacted.
@@ -405,11 +410,11 @@ export class WebGPURadixSort {
   }
   /** Values the caller writes for valid input records; sorting overwrites them. */
   get inputValues() {
-    return this.values[0].value;
+    return this.values[0];
   }
   get ordering() {
     // Each pass writes the other value buffer.
-    return this.values[MODE_PASSES[this.mode] & 1].value;
+    return this.values[MODE_PASSES[this.mode] & 1];
   }
   validateCapacity(capacity) {
     const required = Math.max(1, capacity);
@@ -426,11 +431,11 @@ export class WebGPURadixSort {
     return width * Math.ceil(groups / this.maxWorkgroups);
   }
   makeSetupTask(inputCount, name) {
-    const counts = storage(this.counts, "gslRadixCounts");
+    const counts = bindBuffer(this.counts, "gslRadixCounts");
     const dispatchBuffers = [
       this.sortDispatch,
       ...this.prefixLevels.map((level) => level.dispatch),
-    ].map((value, index) => storage({ value }, `gslRadixDispatch${index}`));
+    ].map((buffer, index) => bindBuffer(buffer, `gslRadixDispatch${index}`));
     const maxWorkgroups = N.uint(this.maxWorkgroups);
     return N.Fn(() => {
       const count = inputCount.toVar();
@@ -476,7 +481,7 @@ export class WebGPURadixSort {
         currentCount,
         PREFIX_ITEMS_PER_WORKGROUP,
       );
-      const blockSums = makeBufferRef(
+      const blockSums = makeUintBuffer(
         `SplatRadix.prefix${levelIndex}`,
         blockCount,
       );
@@ -502,16 +507,16 @@ export class WebGPURadixSort {
     const requiredCapacity = this.validateCapacity(capacity);
     if (!shrinkResources && requiredCapacity <= this.capacity) return;
     if (requiredCapacity === this.capacity) return;
-    resizeGpuUintBuffer(this.backend, this.keys[1].value, requiredCapacity);
+    resizeGpuUintBuffer(this.backend, this.keys[1], requiredCapacity);
     for (const buffer of this.values)
-      resizeGpuUintBuffer(this.backend, buffer.value, requiredCapacity);
+      resizeGpuUintBuffer(this.backend, buffer, requiredCapacity);
     let itemCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(requiredCapacity, ELEMENTS_PER_WORKGROUP);
-    resizeGpuUintBuffer(this.backend, this.blockSums.value, itemCount);
+    resizeGpuUintBuffer(this.backend, this.blockSums, itemCount);
     for (const level of this.prefixLevels) {
       itemCount = this.paddedWorkgroups(itemCount, PREFIX_ITEMS_PER_WORKGROUP);
-      resizeGpuUintBuffer(this.backend, level.blockSums.value, itemCount);
+      resizeGpuUintBuffer(this.backend, level.blockSums, itemCount);
     }
     this.capacity = requiredCapacity;
   }
@@ -549,14 +554,14 @@ export class WebGPURadixSort {
   dispose() {
     for (const node of this.nodes) node.dispose();
     for (const level of this.prefixLevels) {
-      level.blockSums.value.dispose();
+      level.blockSums.dispose();
       level.dispatch.dispose();
     }
     this.sortDispatch.dispose();
-    this.counts.value.dispose();
-    this.blockSums.value.dispose();
-    this.keys[1].value.dispose();
-    for (const buffer of this.values) buffer.value.dispose();
+    this.counts.dispose();
+    this.blockSums.dispose();
+    this.keys[1].dispose();
+    for (const buffer of this.values) buffer.dispose();
     this.capacity = 0;
   }
 }

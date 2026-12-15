@@ -1,9 +1,15 @@
+import { storage } from "three/tsl";
 import { StorageBufferAttribute } from "three/webgpu";
 
-export function makeBufferRef(name, count = 1) {
-  const value = new StorageBufferAttribute(new Uint32Array(count), 1);
-  value.name = name;
-  return { value };
+export function makeUintBuffer(name, count = 1) {
+  const attribute = new StorageBufferAttribute(count, 1, Uint32Array);
+  attribute.name = name;
+  return attribute;
+}
+
+// Stable binding names let projection slots share the same WGSL program.
+export function bindBuffer(attribute, name = attribute.name) {
+  return storage(attribute, "uint").setName(name);
 }
 
 /** Resize scalar uint storage whose live elements are written by compute. */

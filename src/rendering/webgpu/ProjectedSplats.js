@@ -1,8 +1,5 @@
 import * as THREE from "three";
-import {
-  IndirectStorageBufferAttribute,
-  StorageBufferAttribute,
-} from "three/webgpu";
+import { IndirectStorageBufferAttribute } from "three/webgpu";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
 import { getUnjitteredProjection } from "../projectionJitter.js";
 import { compilePasses } from "../renderPasses.js";
@@ -13,7 +10,11 @@ import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
 import { ProjectionSlots, assertCompiled } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
-import { makeBufferRef, resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
+import {
+  bindBuffer,
+  makeUintBuffer,
+  resizeGpuUintBuffer,
+} from "./resizeGpuUintBuffer.js";
 
 /**
  * Stores in `jitter` the NDC translation that `jittered` adds to `base`, as
@@ -39,12 +40,6 @@ function getProjectionJitter(jittered, base, jitter) {
   jitter.set(a[12] - b[12] - (a[8] - b[8]), a[13] - b[13] - (a[9] - b[9]));
   return true;
 }
-function bindBuffer(ref) {
-  // Stable binding names let projection slots share the same WGSL program.
-  return N.storage(ref.value, "uint")
-    .setName(ref.value.name)
-    .onObjectUpdate(() => ref.value);
-}
 function eyeUniforms(suffix) {
   return {
     [`projectionMatrix${suffix}`]: { value: new THREE.Matrix4() },
@@ -67,10 +62,9 @@ export class ProjectedSplats {
     this.indirect.name = "gslDrawIndirect";
     this.error = null;
     this.cache = new ProjectionCache();
-    this.visibleCount = new StorageBufferAttribute(new Uint32Array(1), 1);
-    this.visibleCount.name = "gslVisibleCount";
-    this.keys = makeBufferRef("gslProjectionKeys");
-    this.seeds = makeBufferRef("gslProjectionSeeds");
+    this.visibleCount = makeUintBuffer("gslVisibleCount");
+    this.keys = makeUintBuffer("gslProjectionKeys");
+    this.seeds = makeUintBuffer("gslProjectionSeeds");
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -102,10 +96,7 @@ export class ProjectedSplats {
       indexCount: { value: 0 },
     };
     // Every view, including each WebXR eye, draws one compact sorted order.
-    const count = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toReadOnly()
-      .element(0);
+    const count = bindBuffer(this.visibleCount).toReadOnly().element(0);
     this.sorter = new WebGPURadixSort(1, this.keys, {
       backend: renderer.backend,
       count,
@@ -117,12 +108,8 @@ export class ProjectedSplats {
         this.limits.maxBufferSize,
       ),
     });
-    const drawArgs = N.storage(this.indirect, "uint").setName(
-      "gslDrawIndirect",
-    );
-    const counter = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toAtomic();
+    const drawArgs = bindBuffer(this.indirect);
+    const counter = bindBuffer(this.visibleCount).toAtomic();
     this.resetCount = N.Fn(() => {
       N.atomicStore(counter.element(0), N.uint(0));
     })()
@@ -171,21 +158,12 @@ export class ProjectedSplats {
   }
 
   createBindings() {
-    const keys = bindBuffer(this.keys);
-    const seeds = bindBuffer(this.seeds);
-    // Compact slot of each mapped Splat, read by the first sort pass.
-    const sortValues = N.storage(this.sorter.inputValues, "uint")
-      .setName("gslSortInputValues")
-      .onObjectUpdate(() => this.sorter.inputValues);
-    const counter = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toAtomic();
     return {
       uniforms: this.state,
-      keys,
-      seeds,
-      sortValues,
-      counter,
+      keys: bindBuffer(this.keys),
+      seeds: bindBuffer(this.seeds),
+      sortValues: bindBuffer(this.sorter.inputValues, "gslSortInputValues"),
+      counter: bindBuffer(this.visibleCount).toAtomic(),
       cache: this.cache,
     };
   }
@@ -296,8 +274,8 @@ export class ProjectedSplats {
   resizeSeeds() {
     return resizeGpuUintBuffer(
       this.renderer.backend,
-      this.seeds.value,
-      this.uniforms.stochastic.value ? this.keys.value.count : 1,
+      this.seeds,
+      this.uniforms.stochastic.value ? this.keys.count : 1,
     );
   }
 
@@ -318,7 +296,7 @@ export class ProjectedSplats {
       viewCapacity,
     );
     this.projectedInputs.length = 0;
-    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, slots);
+    resizeGpuUintBuffer(this.renderer.backend, this.keys, slots);
     this.sorter.resize(slots, shrink);
     this.cache.resize(size, viewCapacity);
     this.capacity = capacity;
@@ -422,7 +400,7 @@ export class ProjectedSplats {
     this.slots.dispatch(this.renderer, accumulator, cameras, pending);
     pending.push(this.finish);
     const sort = this.sorter.prepare(accumulator.numSplats, sortMode);
-    if (profiling) {
+    if (profiling && sort.length) {
       // The Inspector times one compute call at a time.
       sort.name = "Splats / Radix sort";
       this.renderer.compute(pending);
@@ -488,8 +466,8 @@ export class ProjectedSplats {
     this.sorter.dispose();
     this.cache.dispose();
     this.visibleCount.dispose();
-    this.keys.value.dispose();
-    this.seeds.value.dispose();
+    this.keys.dispose();
+    this.seeds.dispose();
     this.indirect.dispose();
   }
 }

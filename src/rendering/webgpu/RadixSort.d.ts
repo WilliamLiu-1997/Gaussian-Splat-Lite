@@ -20,9 +20,6 @@ export declare const RADIX_SORT_MODE_IDS: {
  * compacts the rest in input order, so the output order is deterministic.
  */
 export declare const INVALID_SORT_KEY = 4294967295;
-type BufferRef = {
-  value: StorageBufferAttribute;
-};
 type WebGPURadixSortOptions = {
   backend: WebGPUBackend;
   /** GPU count of input keys other than INVALID_SORT_KEY. */
@@ -54,7 +51,7 @@ export declare class WebGPURadixSort {
   private readonly dispatchNodes;
   constructor(
     capacity: number,
-    inputKeys: BufferRef,
+    inputKeys: StorageBufferAttribute,
     options: WebGPURadixSortOptions,
   );
   /** Values the caller writes for valid input records; sorting overwrites them. */

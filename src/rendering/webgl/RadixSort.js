@@ -225,12 +225,12 @@ export class RadixSort {
     }
   }
 
-  drawPairs(pass, target, ...values) {
+  drawPairs(pass, target, slot, ...values) {
     const { height } = target;
     for (let layer = 0; layer * height < this.pairRows; layer++) {
       const rowBase = layer * height;
       this.setViewport(target, Math.min(height, this.pairRows - rowBase));
-      pass.draw(target, [rowBase, ...values], Number(target === this.b), layer);
+      pass.draw(target, [rowBase, ...values], slot, layer);
     }
   }
 
@@ -240,8 +240,9 @@ export class RadixSort {
     this.batchSize = stochastic ? 2 : fastSort ? 3 : 4;
 
     const { renderer, a } = this;
+    const front = Number(stochastic);
     withRenderTarget(renderer, () => {
-      this.drawPairs(this.keys, a, depths, a.width, count, Number(stochastic));
+      this.drawPairs(this.keys, a, 0, depths, a.width, count, front);
     });
     return null;
   }
@@ -287,9 +288,10 @@ export class RadixSort {
     }
     this.reduce.draw(digits, [children.texture, 1, 16], 1);
 
-    const rangeSlot = 2 + Number(target === this.b);
-    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1], rangeSlot);
-    this.drawPairs(this.gather, target, pairs, ranges.texture, count, 0);
+    // Three already separates the RGBA ranges and RG pairs by target format.
+    const slot = Number(target === this.b);
+    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1], slot);
+    this.drawPairs(this.gather, target, slot, pairs, ranges.texture, count, 0);
   }
 
   dispose() {
