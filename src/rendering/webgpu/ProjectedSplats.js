@@ -191,8 +191,8 @@ export class ProjectedSplats {
   }
   compileModifierProgram(program) {
     const ready = this.kernelWork.then(() => {
+      if (this.disposed) return;
       if (this.error) throw this.error;
-      if (this.disposed) throw new Error("Splat renderer is disposed");
       return this.slots.prepareModifierProgram(this.renderer, program);
     });
     this.kernelWork = ready.catch(() => {});

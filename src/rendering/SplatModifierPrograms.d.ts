@@ -29,16 +29,20 @@ export interface SplatModifierProgram {
 export declare class SplatModifierPrograms {
   readonly base: SplatModifierProgram;
   private readonly pending;
+  private readonly captures;
+  private readonly compile;
+  constructor(compile: (program: SplatModifierProgram) => Promise<void>);
+  attachCapture(capture: SplatModifierPrograms): Promise<void>;
+  detachCapture(capture: SplatModifierPrograms): void;
   private getProgram;
   private discardUnused;
   /** Explicit preparation waits for GPU compilation; ordinary draws build on demand. */
-  prepare(
-    modifiers: readonly SplatModifier[],
-    compile: (program: SplatModifierProgram) => Promise<void>,
-  ): Promise<void>;
+  prepare(modifiers: readonly SplatModifier[]): Promise<void>;
+  private prepareProgram;
   getCachedModifiers(): SplatModifier[][];
   /** Remove a list from the cache. Users keep it until they switch away. */
   release(modifiers: readonly SplatModifier[]): void;
+  private releaseProgram;
   /** Bind the stack once its backend resource has been built successfully. */
   acquire<T>(
     stack: SplatModifierStack,

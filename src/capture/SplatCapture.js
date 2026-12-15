@@ -13,8 +13,6 @@ import { WebGPUCapture } from "./WebGPUCapture.js";
 export class SplatCapture {
   constructor({ splatRenderer, target }) {
     this.disposed = false;
-    // Captures share one Splat renderer and its sort, so they run one at a time.
-    this.pending = Promise.resolve();
     // Keyed by `filter`: an environment capture keeps an earlier cube texture valid.
     this.cubeRenders = new Map();
     this.lastCube = null;
@@ -40,6 +38,13 @@ export class SplatCapture {
     });
     // The display renderer already runs each model's onFrame.
     this.captureRenderer.frameCallbacks = false;
+
+    // Queue the first capture behind effects prepared before this capture existed.
+    this.pending = splatRenderer.modifierPrograms.attachCapture(
+      this.captureRenderer.modifierPrograms,
+    );
+    // The first queued capture reports any initialization error.
+    this.pending.catch(() => {});
   }
   initializeTarget(target) {
     const {
@@ -388,6 +393,9 @@ export class SplatCapture {
     const done = this.captureRenderer.dispose();
     if (this.disposed) return done;
     this.disposed = true;
+    this.splatRenderer.modifierPrograms.detachCapture(
+      this.captureRenderer.modifierPrograms,
+    );
     this.capturePass.dispose();
     this.target?.dispose();
     this.backTarget?.dispose();

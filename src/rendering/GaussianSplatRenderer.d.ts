@@ -223,15 +223,16 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly onShaderModifierChanged;
   private setModifierScene;
   /**
-   * Precompile and cache an ordered modifier list for rendering and GPU picking.
+   * Precompile and cache an ordered modifier list for rendering, GPU picking
+   * and all captures attached to this renderer.
    * Without this call, each shader is prepared on first use.
    */
   prepareShaderModifiers(modifiers: readonly SplatModifier[]): Promise<void>;
   /** Return a copy of each ordered modifier list currently cached by this renderer. */
   getCachedShaderModifiers(): SplatModifier[][];
   /**
-   * Remove one ordered modifier list from the cache. Meshes and inputs using it
-   * keep it until they switch to another list; it is then freed.
+   * Remove one ordered modifier list from this renderer and its captures.
+   * Meshes and inputs keep using it until they switch to another list.
    */
   releaseShaderModifiers(modifiers: readonly SplatModifier[]): void;
   /** @internal */ readonly modifierPrograms: SplatModifierPrograms;

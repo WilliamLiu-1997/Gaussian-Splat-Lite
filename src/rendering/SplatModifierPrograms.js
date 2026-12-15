@@ -36,6 +36,7 @@ class SplatModifierProgram {
     this.resources = new Map();
     this.users = new Set();
     this.cached = true;
+    this.prepared = false;
     this.error = null;
     this.used = false;
     this.pending = pending;
@@ -70,6 +71,7 @@ class SplatModifierProgram {
       if (!this.disposed) await build();
     } catch (error) {
       this.cached = false;
+      this.prepared = false;
       if (this.items.length) this.compiled = null;
       else this.error = error;
       throw error;
@@ -94,25 +96,53 @@ class SplatModifierProgram {
  * first prepare or use until it is released, and is freed once unused.
  */
 export class SplatModifierPrograms {
-  constructor() {
+  constructor(compile) {
+    this.compile = compile;
+    this.captures = new Set();
     this.programs = new Map();
     this.pending = new Set();
     this.disposed = false;
     this.base = this.getProgram([], "");
   }
 
+  async attachCapture(capture) {
+    this.captures.add(capture);
+    const work = [];
+    for (const program of this.programs.values()) {
+      if (program.prepared)
+        work.push(capture.prepareProgram(program.items, program.key));
+    }
+    await Promise.all(work);
+  }
+
+  detachCapture(capture) {
+    this.captures.delete(capture);
+  }
+
   /** Explicit preparation waits for GPU compilation; ordinary draws build on demand. */
-  async prepare(modifiers, compile) {
+  async prepare(modifiers) {
     if (this.disposed) throw new Error("Splat renderer is disposed");
     const items = modifierItems(modifiers);
     if (!items.length) return;
+    const key = modifierKey(items);
+    const ready = this.prepareProgram(items, key);
+    if (!this.captures.size) return ready;
+
+    const work = [ready];
+    for (const capture of this.captures)
+      work.push(capture.prepareProgram(items, key));
+    await Promise.all(work);
+  }
+
+  async prepareProgram(items, key) {
     if (this.base.error) throw this.base.error;
-    const program = this.getProgram(items, modifierKey(items));
+    const program = this.getProgram(items, key);
     if (program.error) throw program.error;
     program.cached = true;
+    program.prepared = true;
     try {
       await program.compileOnce(async () => {
-        await compile(program);
+        await this.compile(program);
         await this.base.compiled;
       });
     } catch (error) {
@@ -153,9 +183,16 @@ export class SplatModifierPrograms {
   release(modifiers) {
     const items = modifierItems(modifiers);
     if (!items.length) return;
-    const program = this.programs.get(modifierKey(items));
+    const key = modifierKey(items);
+    this.releaseProgram(key);
+    for (const capture of this.captures) capture.releaseProgram(key);
+  }
+
+  releaseProgram(key) {
+    const program = this.programs.get(key);
     if (!program) return;
     program.cached = false;
+    program.prepared = false;
     if (!program.users.size) this.free(program);
   }
 
@@ -190,6 +227,7 @@ export class SplatModifierPrograms {
 
   async dispose() {
     this.disposed = true;
+    this.captures.clear();
     for (const program of this.programs.values()) {
       for (const user of program.users) user.programs.delete(this);
       program.users.clear();

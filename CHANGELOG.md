@@ -29,7 +29,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Switch between light and dark modes across the site.
 - Save scenes larger than 4 GiB or with more than 65,535 files as ZIP64 archives in the converter and open them in the viewer.
 - For [manual rendering](docs/GaussianSplatRenderer.md#methods) on WebGL2, pass `waitForSort: false` to `update()` to spread sorting across frames.
-- [Animate Splats](docs/SplatModifiers.md) on individual models or streaming inputs. You can [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for a smoother start.
+- [Animate Splats](docs/SplatModifiers.md) on individual models or streaming inputs. You can [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for a smoother start in both the main view and captures.
 - [Build models from your own data](docs/ProceduralSplats.md) with `ProceduralSplats`.
 - Use [depth of field](docs/GaussianSplatRenderer.md#depth-of-field) to keep a subject in focus and blur the foreground and background. The same settings apply to captures.
 - [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and shader modifiers. Use `pick()` for a world-space ray or `pickPoints()` for multiple points in one view.
