@@ -3,6 +3,7 @@ import type {
   IndirectStorageBufferAttribute,
   WebGPURenderer,
 } from "three/webgpu";
+import type { SplatPicker } from "../picking/SplatPicker.js";
 import type { RenderPass } from "../renderPasses.js";
 import type { SplatAccumulator } from "../SplatAccumulator.js";
 import type { SplatGeometry } from "../SplatGeometry.js";
@@ -34,7 +35,10 @@ export declare class ProjectedSplats {
   private readonly sorter;
   private readonly slots;
   private initialized;
-  compileModifierProgram(program: SplatModifierProgram): Promise<void>;
+  compileModifierProgram(
+    program: SplatModifierProgram,
+    picker: SplatPicker,
+  ): Promise<void>;
   private readonly nodes;
   private kernelWork;
   private shrinkViews;

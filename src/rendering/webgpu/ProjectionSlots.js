@@ -57,7 +57,6 @@ export class ProjectionSlots {
   }
 
   async prepareModifierProgram(renderer, program) {
-    if (program.disposed) return;
     const slots = this.modifierSlots(program);
     // A draw can create a slot on demand while the first one compiles.
     await this.prepareModifierSlots(renderer, program, slots, 1);

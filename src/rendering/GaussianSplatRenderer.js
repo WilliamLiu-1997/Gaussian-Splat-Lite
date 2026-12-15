@@ -10,7 +10,6 @@ import { compileMaterials } from "./compileModifierMaterials.js";
 import { MaterialState } from "./MaterialState.js";
 import { SplatPicker } from "./picking/SplatPicker.js";
 import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
-import { compilePasses } from "./renderPasses.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
@@ -92,11 +91,10 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.renderer = options.renderer;
     this.backend = backend;
     // Programs of modifier lists, cached until released.
-    this.modifierPrograms = new SplatModifierPrograms(async (program) => {
-      if (this.webglSort) return compileMaterials(this.renderer, program);
-      await this.backend.projection.compileModifierProgram(program);
-      if (!program.disposed)
-        await compilePasses(this.renderer, this.picker.warmupPasses(program));
+    this.modifierPrograms = new SplatModifierPrograms((program) => {
+      if (backend.kind === "webgpu")
+        return backend.projection.compileModifierProgram(program, this.picker);
+      return compileMaterials(this.renderer, program);
     });
     this.modifierScene = null;
     this.onShaderModifierChanged = () => this.setDirty();

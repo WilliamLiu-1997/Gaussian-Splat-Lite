@@ -167,11 +167,15 @@ export class ProjectedSplats {
       cache: this.cache,
     };
   }
-  compileModifierProgram(program) {
+
+  compileModifierProgram(program, picker) {
     const ready = this.kernelWork.then(() => {
-      if (this.disposed) return;
+      if (this.disposed || program.disposed) return;
       if (this.error) throw this.error;
-      return this.slots.prepareModifierProgram(this.renderer, program);
+
+      const passes = picker.warmupPasses(program);
+      const compute = this.slots.prepareModifierProgram(this.renderer, program);
+      return compilePasses(this.renderer, passes, compute);
     });
     this.kernelWork = ready.catch(() => {});
     return ready;

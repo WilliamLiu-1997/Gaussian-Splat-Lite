@@ -40,6 +40,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `prepareShaderModifiers()` takes less time on native WebGPU.
 - Native WebGPU now prepares stereo projection at startup, so entering WebXR no longer waits for a separate projection shader.
 - Both WebGL2 backends prepare sorting and generation shaders for sorted and stochastic rendering while models load.
 - All backends prepare GPU picking shaders at startup to reduce the pause on the first pick.
