@@ -67,12 +67,24 @@ export class SortPass {
     material.blending = THREE.NoBlending;
     material.toneMapped = false;
     this.mesh = new THREE.Mesh(triangle, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.meshes = fallback ? [this.mesh] : null;
   }
 
-  draw(target, values, layer = 0) {
+  draw(target, values, slot = 0, layer = 0) {
     for (let i = 0; i < values.length; i++) this.bindings[i].value = values[i];
+
+    // Three's fallback caches uniform buffers per mesh. Keep repeated passes
+    // from overwriting one another's bindings while sharing the same material.
+    let mesh = this.mesh;
+    if (this.meshes) {
+      this.meshes[slot] ??= mesh.clone();
+      mesh = this.meshes[slot];
+    }
+
     this.renderer.setRenderTarget(target, layer);
-    this.renderer.render(this.mesh, passCamera);
+    this.renderer.render(mesh, passCamera);
   }
 
   dispose() {

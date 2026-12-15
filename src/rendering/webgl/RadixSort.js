@@ -230,7 +230,7 @@ export class RadixSort {
     for (let layer = 0; layer * height < this.pairRows; layer++) {
       const rowBase = layer * height;
       this.setViewport(target, Math.min(height, this.pairRows - rowBase));
-      pass.draw(target, [rowBase, ...values], layer);
+      pass.draw(target, [rowBase, ...values], Number(target === this.b), layer);
     }
   }
 
@@ -272,7 +272,9 @@ export class RadixSort {
 
   sortDigit(pairs, target, shift, count) {
     const { histogram, leaves, levels, digits, ranges } = this;
-    this.count.draw(histogram, [pairs, shift, count]);
+    this.count.draw(histogram, [pairs, shift, count], shift / 4);
+
+    // Reduction slots 0 and 1 hold the leaves and digit totals.
     let groups = Math.ceil(count / 32);
     this.reduce.draw(leaves, [histogram.texture, 0, groups]);
     let children = leaves;
@@ -280,12 +282,13 @@ export class RadixSort {
       const parent = levels[i];
       groups = Math.ceil(groups / 4);
       const stride = children === leaves ? 4 : 16;
-      this.reduce.draw(parent, [children.texture, stride, groups]);
+      this.reduce.draw(parent, [children.texture, stride, groups], i + 2);
       children = parent;
     }
-    this.reduce.draw(digits, [children.texture, 1, 16]);
+    this.reduce.draw(digits, [children.texture, 1, 16], 1);
 
-    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1]);
+    const rangeSlot = 2 + Number(target === this.b);
+    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1], rangeSlot);
     this.drawPairs(this.gather, target, pairs, ranges.texture, count, 0);
   }
 
