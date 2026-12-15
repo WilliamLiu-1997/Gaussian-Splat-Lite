@@ -1,8 +1,8 @@
 import type * as THREE from "three";
 import type { SplatMesh } from "../../scene/SplatMesh.js";
-import type { GaussianSplatCompatibleRenderer } from "../rendererUtils.js";
-import type { SplatAccumulator } from "../SplatAccumulator.js";
-import type { Uniforms } from "../uniforms.js";
+import type { GaussianSplatRenderer } from "../GaussianSplatRenderer.js";
+import type { RenderPass } from "../renderPasses.js";
+import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 
 export interface SplatPickOptions {
   /** World-space ray with a nonzero direction. */
@@ -45,18 +45,10 @@ export interface SplatPickHit {
 }
 
 export declare class SplatPicker {
-  constructor(
-    renderer: GaussianSplatCompatibleRenderer,
-    updateView: (camera: THREE.Camera, uniforms: Uniforms) => void,
-  );
-  pick(
-    display: SplatAccumulator,
-    options: SplatPickOptions,
-  ): Promise<SplatPickHit | null>;
-  pickPoints(
-    display: SplatAccumulator,
-    options: SplatPickPointsOptions,
-  ): Promise<(SplatPickHit | null)[]>;
+  constructor(owner: GaussianSplatRenderer);
+  warmupPasses(program?: SplatModifierProgram): RenderPass[];
+  pick(options: SplatPickOptions): Promise<SplatPickHit | null>;
+  pickPoints(options: SplatPickPointsOptions): Promise<(SplatPickHit | null)[]>;
   shrinkResources(): void;
   dispose(): void;
 }

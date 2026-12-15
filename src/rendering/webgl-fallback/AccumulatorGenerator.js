@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { NodeMaterial } from "three/webgpu";
 import { SPLAT_TEX_WIDTH } from "../../data/defines.js";
+import { triangle } from "../renderPasses.js";
 import { packAccumulator } from "../tsl/AccumulatorCodec.js";
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { makeWebGLGenerateUniforms } from "../uniforms.js";
 import sortMetric from "../webgl/shaders/sortMetric.glsl";
-import { triangle } from "../webgl/textureUtils.js";
 
 const splatSortMetric = N.glslFn(sortMetric);
 

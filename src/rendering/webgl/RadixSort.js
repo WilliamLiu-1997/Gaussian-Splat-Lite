@@ -4,6 +4,7 @@ import {
   emptyUintTexture,
 } from "../../data/textureLayout.js";
 import { isWebGPURenderer } from "../rendererUtils.js";
+import { withRenderTarget } from "../renderPasses.js";
 import { getSplatTextureSize } from "../splatLayout.js";
 import {
   ORDERING_TEXTURE_WIDTH,
@@ -16,7 +17,6 @@ import keys from "./shaders/sortKeys.glsl";
 import layout from "./shaders/sortLayout.glsl";
 import pack from "./shaders/sortPack.glsl";
 import reduce from "./shaders/sortReduce.glsl";
-import { withWebGLTarget } from "./textureUtils.js";
 
 const targetOptions = {
   depthBuffer: false,
@@ -147,13 +147,13 @@ export class RadixSort {
   warmupPasses() {
     this.renderer.initRenderTarget(this.digits);
     const passes = [
-      [this.keys, this.a],
-      [this.count, this.histogram],
-      [this.reduce, this.leaves],
-      [this.gather, this.b],
-      [this.pack, this.ordering],
+      [this.keys.mesh, this.a],
+      [this.count.mesh, this.histogram],
+      [this.reduce.mesh, this.leaves],
+      [this.gather.mesh, this.b],
+      [this.pack.mesh, this.ordering],
     ];
-    if (this.fallback) passes.push([this.gather, this.ranges]);
+    if (this.fallback) passes.push([this.gather.mesh, this.ranges]);
     return passes;
   }
 
@@ -240,7 +240,7 @@ export class RadixSort {
     this.batchSize = stochastic ? 2 : fastSort ? 3 : 4;
 
     const { renderer, a } = this;
-    withWebGLTarget(renderer, () => {
+    withRenderTarget(renderer, () => {
       this.drawPairs(this.keys, a, depths, a.width, count, Number(stochastic));
     });
     return null;
@@ -248,7 +248,7 @@ export class RadixSort {
 
   advance() {
     const { renderer, a, b, numSplats: count } = this;
-    return withWebGLTarget(renderer, () => {
+    return withRenderTarget(renderer, () => {
       const end = Math.min(this.shift + this.batchSize * 4, 32);
       for (; this.shift < end; this.shift += 4) {
         if (this.shift & 4) this.sortDigit(b.texture, a, this.shift, count);

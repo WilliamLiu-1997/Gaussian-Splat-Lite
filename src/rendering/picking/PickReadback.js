@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { readPixels } from "../../capture/pixels.js";
 import { isWebGPURenderer, usesNativeWebGPU } from "../rendererUtils.js";
-import { passCamera, triangle } from "../webgl/textureUtils.js";
+import { passCamera, triangle } from "../renderPasses.js";
 import { PICK_WORDS, attributeMaterial } from "./PickAttributes.js";
 import { PICK_TRIALS } from "./PickPoints.js";
 import { createRankMesh } from "./PickRank.js";
-import { preparePickMaterial } from "./PickSource.js";
+import { createPickPass, preparePickMesh } from "./PickSource.js";
 import { readWebGLPick } from "./readWebGLPick.js";
 
 // Pack IDs, depths and optional attributes into one readback.
@@ -21,32 +21,40 @@ export class PickReadback {
       magFilter: THREE.NearestFilter,
     });
     this.output = new THREE.WebGLRenderTarget(2, 1, { depthBuffer: false });
+    this.details = new THREE.WebGLRenderTarget(PICK_WORDS, 1, {
+      depthBuffer: false,
+    });
     this.mesh = createRankMesh(renderer, this.target.textures, uniforms);
-    this.quad = new THREE.Mesh(triangle, null);
-    this.attributePass = {
-      key: "pickAttributes",
-      create: (program) =>
-        attributeMaterial(renderer, this.output.texture, uniforms, program),
-    };
+    this.attributePass = createPickPass("pickAttributes", triangle, (program) =>
+      attributeMaterial(renderer, this.output.texture, uniforms, program),
+    );
 
     if (this.fallback) {
       // A nested fallback render restores the outer framebuffer after this draw.
-      this.mesh.onAfterRender = this.quad.onAfterRender = () => {
-        const target = renderer.getRenderTarget();
-        if (target !== this.readTarget) return;
-        this.transfer = readWebGLPick(
-          renderer.getContext(),
-          target.width,
-          target.viewport.w,
-        );
-      };
+      this.mesh.onAfterRender = this.attributePass().mesh.onAfterRender =
+        () => {
+          const target = renderer.getRenderTarget();
+          if (target !== this.readTarget) return;
+          this.transfer = readWebGLPick(
+            renderer.getContext(),
+            target.width,
+            target.viewport.w,
+          );
+        };
     }
+  }
+
+  warmupPasses(program) {
+    const passes = [];
+    if (!program) passes.push([this.mesh, this.output]);
+    passes.push([this.attributePass(program).mesh, this.details]);
+    return passes;
   }
 
   resize(count) {
     this.target.setSize(PICK_TRIALS, count);
     this.output.setSize(2, count);
-    this.details?.setSize(PICK_WORDS, count);
+    this.details.setSize(PICK_WORDS, count);
   }
 
   bind(target, count, bottom = 0) {
@@ -75,10 +83,6 @@ export class PickReadback {
 
   async read(count, attributes) {
     const { renderer, mesh, output } = this;
-    if (attributes)
-      this.details ??= new THREE.WebGLRenderTarget(PICK_WORDS, output.height, {
-        depthBuffer: false,
-      });
     const result = attributes ? this.details : output;
     this.readTarget = result;
     const bottom = isWebGPURenderer(renderer) ? output.height - count : 0;
@@ -104,26 +108,24 @@ export class PickReadback {
   }
 
   readAttributes({ display, entries, uniforms }) {
-    const { renderer, quad, attributePass: pass } = this;
-    pass.material ??= pass.create();
+    const { renderer, attributePass: pass } = this;
     if (!this.native) {
-      quad.material = pass.material;
-      renderer.render(quad, passCamera);
+      renderer.render(pass().mesh, passCamera);
       return;
     }
 
     // Each native draw resolves only hits that belong to its source and modifier stack.
     for (const entry of entries) {
-      quad.material = preparePickMaterial(display, entry, uniforms, pass);
-      renderer.render(quad, passCamera);
+      const mesh = preparePickMesh(display, entry, uniforms, pass);
+      renderer.render(mesh, passCamera);
     }
   }
 
   dispose() {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
-    this.attributePass.material?.dispose();
-    this.details?.dispose();
+    this.attributePass().dispose();
+    this.details.dispose();
     this.output.dispose();
     this.target.dispose();
   }

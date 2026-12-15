@@ -131,7 +131,7 @@ To detach a modifier, pass the modifiers you want to keep to each mesh or stream
 
 ## Preparing and caching
 
-To avoid a pause when an effect starts, prepare it in advance. Use the same modifiers in the same order on each renderer that draws the effect.
+To avoid a pause when switching effects, await `prepareShaderModifiers()` before calling `setShaderModifiers()`. Use the same modifiers in the same order on each renderer that draws the effect.
 
 ```js
 await splatRenderer.prepareShaderModifiers([wave, tint]);

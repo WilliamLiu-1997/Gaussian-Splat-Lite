@@ -4,7 +4,7 @@ export {
   decodeQuatSmallestThree32,
   decodeSplat,
 } from "../data/unpack.js";
-export { IDENT_VERTEX_SHADER } from "../rendering/webgl/textureUtils.js";
+export { IDENT_VERTEX_SHADER } from "../rendering/renderPasses.js";
 export { getTransferable } from "../runtime/transferable.js";
 export {
   floatBitsToUint,

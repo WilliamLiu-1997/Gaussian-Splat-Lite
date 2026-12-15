@@ -13,6 +13,7 @@ import { SplatMesh } from "../scene/SplatMesh.js";
 import { getViews } from "../utils/cameraViews.js";
 import { decomposeSplatTransform } from "../utils/transforms.js";
 import { usesNativeWebGPU } from "./rendererUtils.js";
+import { withRenderTarget } from "./renderPasses.js";
 import { getSplatTextureSize } from "./splatLayout.js";
 import {
   createWebGLAccumulatorTarget,
@@ -20,7 +21,6 @@ import {
   renderAccumulatorRange,
 } from "./webgl/AccumulatorGenerator.js";
 import { watchShaderErrors } from "./webgl/shaderErrors.js";
-import { withWebGLTarget } from "./webgl/textureUtils.js";
 
 const viewVector = new THREE.Vector3();
 
@@ -140,7 +140,7 @@ export class SplatAccumulator {
       reused &&
       this.viewOrigin.equals(reused.viewOrigin) &&
       (this.sortRadial || this.viewDirection.equals(reused.viewDirection));
-    withWebGLTarget(renderer, () => {
+    withRenderTarget(renderer, () => {
       for (let i = 0; i < this.mapping.length; i++) {
         const entry = this.mapping[i];
         if (sameView && entry.version === reused.mapping[i].renderedVersion) {
@@ -269,7 +269,7 @@ export class SplatAccumulator {
         if (!canFade) continue;
       }
 
-      withWebGLTarget(renderer, () => this.generate(entry, renderer));
+      withRenderTarget(renderer, () => this.generate(entry, renderer));
       // Keep the sort snapshot intact so a modifier change schedules another sort.
       entry.renderedVersion = node.version;
       entry.fadeVersion = node.fadeVersion;

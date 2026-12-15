@@ -60,21 +60,30 @@ class SplatModifierProgram {
     this.compiled ??= this.compile(build);
     return this.compiled;
   }
+  get compiling() {
+    return this.pending.has(this) ? this.compiled : null;
+  }
   async compile(build) {
     this.pending.add(this);
     try {
-      await Promise.resolve().then(build);
+      await Promise.resolve();
+      if (!this.disposed) await build();
     } catch (error) {
-      this.compiled = null;
+      this.cached = false;
+      if (this.items.length) this.compiled = null;
+      else this.error = error;
       throw error;
     } finally {
       this.pending.delete(this);
-      if (this.disposed) this.dispose();
+      // An active stack can keep a failed material alive across a retry.
+      if (this.disposed || !this.compiled) this.clearResources();
     }
   }
   dispose() {
     this.disposed = true;
-    if (this.pending.has(this)) return;
+    if (!this.pending.has(this)) this.clearResources();
+  }
+  clearResources() {
     for (const value of this.resources.values()) value.dispose();
     this.resources.clear();
   }
@@ -89,12 +98,7 @@ export class SplatModifierPrograms {
     this.programs = new Map();
     this.pending = new Set();
     this.disposed = false;
-  }
-
-  // WebGL warmup and both accumulators share the same default program.
-  get base() {
-    this.baseProgram ??= this.getProgram([], "");
-    return this.baseProgram;
+    this.base = this.getProgram([], "");
   }
 
   /** Explicit preparation waits for GPU compilation; ordinary draws build on demand. */
@@ -102,12 +106,15 @@ export class SplatModifierPrograms {
     if (this.disposed) throw new Error("Splat renderer is disposed");
     const items = modifierItems(modifiers);
     if (!items.length) return;
-    const key = modifierKey(items);
-    const program = this.getProgram(items, key);
+    if (this.base.error) throw this.base.error;
+    const program = this.getProgram(items, modifierKey(items));
     if (program.error) throw program.error;
     program.cached = true;
     try {
-      await program.compileOnce(() => compile(program));
+      await program.compileOnce(async () => {
+        await compile(program);
+        await this.base.compiled;
+      });
     } catch (error) {
       this.discardUnused(program);
       throw error;
@@ -126,7 +133,7 @@ export class SplatModifierPrograms {
   discardUnused(program) {
     // An overlapping release and prepare can replace this entry.
     if (
-      (!program.used || (program.error && !program.users.size)) &&
+      (!program.used || (!program.cached && !program.users.size)) &&
       !program.compiled &&
       this.programs.get(program.key) === program
     )

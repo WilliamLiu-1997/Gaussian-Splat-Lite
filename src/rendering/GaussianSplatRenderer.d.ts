@@ -223,9 +223,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly onShaderModifierChanged;
   private setModifierScene;
   /**
-   * Precompile and cache the shaders of one ordered modifier list for meshes and
-   * streaming inputs drawn by this renderer. A list given to a mesh or input
-   * without this is built and cached on its first draw.
+   * Precompile and cache an ordered modifier list for rendering and GPU picking.
+   * Without this call, each shader is prepared on first use.
    */
   prepareShaderModifiers(modifiers: readonly SplatModifier[]): Promise<void>;
   /** Return a copy of each ordered modifier list currently cached by this renderer. */
@@ -259,8 +258,7 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   ): void;
   private prepareDraw;
   private updateViewUniforms;
-  private picker?;
-  private getPicker;
+  private readonly picker;
   /** Estimated surface hit on the current display, or null. */
   pick(
     options: SplatPickOptions & { includeSplat: true },

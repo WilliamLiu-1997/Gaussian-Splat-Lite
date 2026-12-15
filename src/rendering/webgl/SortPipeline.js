@@ -37,11 +37,17 @@ export class WebGLSortPipeline {
 
   async warmup() {
     const { owner } = this;
-    const { base } = owner.modifierPrograms;
-    const sorter = new RadixSort(owner.renderer, this.maxCapacity);
+    const { renderer, picker, modifierPrograms } = owner;
+    const { base } = modifierPrograms;
+    const sorter = new RadixSort(renderer, this.maxCapacity);
     try {
       await base.compileOnce(() =>
-        compileMaterials(owner.renderer, base, sorter),
+        compileMaterials(
+          renderer,
+          base,
+          sorter.warmupPasses(),
+          picker.warmupPasses(),
+        ),
       );
     } finally {
       if (owner.disposed) sorter.dispose();

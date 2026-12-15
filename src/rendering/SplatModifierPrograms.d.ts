@@ -17,6 +17,7 @@ export interface SplatModifierProgram {
   readonly error: Error | null;
   fail(error: Error): void;
   readonly disposed: boolean;
+  readonly compiling: Promise<void> | null;
   compileOnce(build: () => Promise<void>): Promise<void>;
   resource<T extends { dispose(): void }>(name: string, create: () => T): T;
 }

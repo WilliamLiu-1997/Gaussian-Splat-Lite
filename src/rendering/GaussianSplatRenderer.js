@@ -10,6 +10,7 @@ import { compileMaterials } from "./compileModifierMaterials.js";
 import { MaterialState } from "./MaterialState.js";
 import { SplatPicker } from "./picking/SplatPicker.js";
 import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
+import { compilePasses } from "./renderPasses.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
@@ -133,10 +134,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.timer = timer;
     this.ownsTimer = ownsTimer;
 
+    this.picker = new SplatPicker(this);
     let limits;
     if (backend.kind === "webgpu") {
       const { projection } = backend;
       limits = projection.limits;
+      projection.warmup(this.modifierPrograms.base, this.picker.warmupPasses());
       projection.ready.then(() => {
         if (!this.disposed) this.setDirty();
       });
@@ -153,11 +156,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.current = this.display;
   }
   prepareShaderModifiers(modifiers) {
-    return this.modifierPrograms.prepare(modifiers, (program) =>
-      this.backend.kind === "webgpu"
-        ? this.backend.projection.compileModifierProgram(program)
-        : compileMaterials(this.renderer, program),
-    );
+    return this.modifierPrograms.prepare(modifiers, async (program) => {
+      if (this.webglSort) return compileMaterials(this.renderer, program);
+      await this.backend.projection.compileModifierProgram(program);
+      if (!program.disposed)
+        await compilePasses(this.renderer, this.picker.warmupPasses(program));
+    });
   }
   getCachedShaderModifiers() {
     return this.modifierPrograms.getCachedModifiers();
@@ -189,7 +193,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.updateTimeoutId = -1;
     super.dispose();
     this.webglSort?.dispose();
-    this.picker?.dispose();
 
     this.maxSplats = 0;
     this.activeSplats = 0;
@@ -203,7 +206,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     // Offscreen passes can share the Three.js renderer with the main view.
     this.disposal = Promise.all([
       pendingDisposals.get(this.renderer),
-      programs,
+      programs.then(() => this.picker.dispose()),
       backend,
     ]).then(() => {});
     pendingDisposals.set(this.renderer, this.disposal);
@@ -433,21 +436,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     uniforms.focalAdjustment.value = this.focalAdjustment;
   }
 
-  getPicker() {
-    if (this.disposed) throw new Error("Splat renderer is disposed");
-    this.picker ??= new SplatPicker(
-      this.renderer,
-      this.updateViewUniforms.bind(this),
-    );
-    return this.picker;
+  pick(options) {
+    return this.picker.pick(options);
   }
 
-  async pick(options) {
-    return this.getPicker().pick(this.display, options);
-  }
-
-  async pickPoints(options) {
-    return this.getPicker().pickPoints(this.display, options);
+  pickPoints(options) {
+    return this.picker.pickPoints(options);
   }
 
   clearSplats() {
@@ -478,7 +472,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
   async shrinkResources({ scene, camera }) {
     if (this.disposed) return;
     assertSupportedCamera(camera, this.renderer);
-    this.picker?.shrinkResources();
+    this.picker.shrinkResources();
     this.reportedRenderError = "";
     await this.updateInternal({
       scene,

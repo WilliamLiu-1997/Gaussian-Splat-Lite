@@ -3,13 +3,14 @@ import { lowerBound } from "../../data/splatData.js";
 import { isStandaloneCamera } from "../../utils/cameraViews.js";
 import { uintBitsToFloat } from "../../utils/numeric.js";
 import { usesNativeWebGPU } from "../rendererUtils.js";
+import { withRenderTarget } from "../renderPasses.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import {
   makeAccumulatorUniforms,
   makeGenerateUniforms,
   makeViewUniforms,
+  resetGenerateTextures,
 } from "../uniforms.js";
-import { withWebGLTarget } from "../webgl/textureUtils.js";
 import { PICK_WORDS, readPickedSplat } from "./PickAttributes.js";
 import { createPickMaterial } from "./PickMaterial.js";
 import {
@@ -20,7 +21,7 @@ import {
   preparePoints,
 } from "./PickPoints.js";
 import { PickReadback } from "./PickReadback.js";
-import { preparePickMaterial } from "./PickSource.js";
+import { createPickPass, preparePickMesh } from "./PickSource.js";
 import { createPickStrip } from "./PickStrip.js";
 
 const forward = new THREE.Vector3(0, 0, -1);
@@ -64,9 +65,28 @@ function updatePickBounds(camera, uniforms) {
   );
 }
 
+function prepareRay(camera, uniforms, { ray, near, far }) {
+  camera.near = near;
+  camera.far = far;
+  camera.updateProjectionMatrix();
+  uniforms.renderSize.value.set(SHORT_EDGE, SHORT_EDGE);
+  uniforms.pickCrop.value.set(SHORT_EDGE, SHORT_EDGE, 0, 0);
+  uniforms.pickPoints.value[0].set(0, 0);
+  camera.position.copy(ray.origin);
+  camera.quaternion.setFromUnitVectors(forward, ray.direction);
+  camera.updateMatrixWorld();
+
+  return {
+    pixels: [{ index: 0, row: 0 }],
+    count: 1,
+    pointAt: (_, depth) => ray.at(depth, new THREE.Vector3()),
+  };
+}
+
 export class SplatPicker {
-  constructor(renderer, updateView) {
-    this.updateView = updateView;
+  constructor(owner) {
+    const { renderer } = owner;
+    this.owner = owner;
     this.renderer = renderer;
     this.native = usesNativeWebGPU(renderer);
     this.camera = new THREE.PerspectiveCamera(45, 1, MIN_NEAR, MAX_FAR);
@@ -89,75 +109,72 @@ export class SplatPicker {
     };
     this.readback = new PickReadback(renderer, this.uniforms);
 
-    const geometry = createPickStrip(
+    this.geometry = createPickStrip(
       SPLATS_PER_INSTANCE,
       usesFirstVertex(renderer),
     );
-    this.mesh = new THREE.Mesh(geometry, null);
-    this.mesh.frustumCulled = false;
-    this.mesh.layers.enableAll();
-
-    const pass = (single) => ({
-      key: single ? "pickSingle" : "pick",
-      create: (program) =>
+    const pass = (key, single) =>
+      createPickPass(key, this.geometry, (program) =>
         createPickMaterial(renderer, this.uniforms, single, program),
-    });
-    this.single = pass(true);
-    this.batch = pass(false);
+      );
+    this.single = pass("pickSingle", true);
+    this.batch = pass("pick", false);
   }
 
-  async pick(display, options) {
-    const snapshot = options.ray.clone();
-    const length = snapshot.direction.length();
+  warmupPasses(program) {
+    const { camera, readback, uniforms } = this;
+    if (program) {
+      resetGenerateTextures(uniforms);
+      uniforms.modifierParameters.value = null;
+    }
+    return [
+      [this.single(program).mesh, readback.target, camera],
+      [this.batch(program).mesh, readback.target, camera],
+      ...readback.warmupPasses(program),
+    ];
+  }
+
+  async pick(options) {
+    const ray = options.ray.clone();
+    const length = ray.direction.length();
     if (!Number.isFinite(length) || length === 0)
       throw new Error("Splat picking requires a finite, nonzero ray direction");
-    snapshot.direction.divideScalar(length);
+    ray.direction.divideScalar(length);
     const near = Math.max(options.near ?? 0, MIN_NEAR);
     const far = Math.min(options.far ?? Infinity, MAX_FAR);
     // An empty range hits nothing, as with Raycaster.
     if (!(near < far)) return null;
 
-    const { camera, uniforms } = this;
-    camera.near = near;
-    camera.far = far;
-    camera.updateProjectionMatrix();
-    uniforms.renderSize.value.set(SHORT_EDGE, SHORT_EDGE);
-    uniforms.pickCrop.value.set(SHORT_EDGE, SHORT_EDGE, 0, 0);
-    uniforms.pickPoints.value[0].set(0, 0);
-    camera.position.copy(snapshot.origin);
-    camera.quaternion.setFromUnitVectors(forward, snapshot.direction);
-    camera.updateMatrixWorld();
-
-    const [hit] = await this.sample(display, camera, options, {
-      pixels: [{ index: 0, row: 0 }],
-      count: 1,
-      pointAt: (_, depth) => snapshot.at(depth, new THREE.Vector3()),
-    });
+    const [hit] = await this.sample(this.camera, options, { ray, near, far });
     return hit;
   }
 
-  async pickPoints(display, options) {
+  async pickPoints(options) {
     const { camera, points } = options;
     if (!isStandaloneCamera(camera))
       throw new Error("pickPoints requires a single camera without a viewport");
-    if (points.length > display.limits.maxTextureDimension2D)
+    if (points.length > this.owner.display.limits.maxTextureDimension2D)
       throw new RangeError("Too many pick points for a single texture");
-
-    camera.updateWorldMatrix(true, false);
-    return this.sample(display, camera, options);
+    return this.sample(camera, options);
   }
 
-  async sample(display, camera, options, ray) {
+  async sample(camera, options, query) {
+    const { owner, renderer, uniforms, readback } = this;
+    if (owner.disposed) throw new Error("Splat renderer is disposed");
     const { filter, includeSplat, pickOpacity = 0.3 } = options;
     if (!(pickOpacity > 0 && pickOpacity <= 1))
       throw new RangeError("pickOpacity must be in (0, 1]");
 
-    const points = ray ? undefined : options.points;
-    const count = points?.length ?? 1;
-    const hits = new Array(count).fill(null);
-    if (!count) return hits;
+    const points = query ? undefined : options.points;
+    if (points?.length === 0) return [];
+    const { error, compiling } = owner.modifierPrograms.base;
+    if (error) throw error;
+    if (compiling) {
+      await compiling;
+      if (owner.disposed) throw new Error("Splat renderer is disposed");
+    }
 
-    const { renderer, uniforms, readback } = this;
+    const { display } = owner;
     const entries = display.mapping.filter(
       ({ node, source }) =>
         node.raycastable &&
@@ -166,9 +183,13 @@ export class SplatPicker {
         source.isInitialized &&
         (!filter || filter(node)),
     );
+    const count = points?.length ?? 1;
+    const hits = new Array(count).fill(null);
     if (!entries.length) return hits;
 
-    this.updateView(camera, uniforms);
+    const ray = query && prepareRay(camera, uniforms, query);
+    if (points) camera.updateWorldMatrix(true, false);
+    owner.updateViewUniforms(camera, uniforms);
     uniforms.pickRank.value = Math.ceil(pickOpacity * PICK_TRIALS);
     if (!points) {
       // Each projected half-axis is capped at one view width. Allow the
@@ -196,7 +217,7 @@ export class SplatPicker {
       uniforms.pickPointCount.value = size;
       updatePickBounds(camera, uniforms);
 
-      const data = await withWebGLTarget(renderer, () => {
+      const data = await withRenderTarget(renderer, () => {
         readback.begin(size);
         this.draw(display, camera, entries);
         return readback.read(size, attributes);
@@ -232,23 +253,24 @@ export class SplatPicker {
   }
 
   draw(display, camera, entries) {
-    const { renderer, uniforms, mesh } = this;
+    const { renderer, uniforms } = this;
     const pass = uniforms.pickPointCount.value === 1 ? this.single : this.batch;
-    pass.material ??= pass.create();
 
+    let mesh;
     if (!this.native) {
       display.bindTextures(uniforms);
-      mesh.material = pass.material;
+      mesh = pass().mesh;
     }
+
     for (const entry of entries) {
       const { count, base } = entry;
       if (this.native) {
-        mesh.material = preparePickMaterial(display, entry, uniforms, pass);
+        mesh = preparePickMesh(display, entry, uniforms, pass);
       } else {
         uniforms.splatCount.value = count;
         uniforms.pickBase.value = base;
       }
-      mesh.geometry.instanceCount = Math.ceil(count / SPLATS_PER_INSTANCE);
+      this.geometry.instanceCount = Math.ceil(count / SPLATS_PER_INSTANCE);
       renderer.render(mesh, camera);
     }
   }
@@ -258,9 +280,9 @@ export class SplatPicker {
   }
 
   dispose() {
-    this.single.material?.dispose();
-    this.batch.material?.dispose();
-    this.mesh.geometry.dispose();
+    this.single().dispose();
+    this.batch().dispose();
+    this.geometry.dispose();
     this.readback.dispose();
   }
 }

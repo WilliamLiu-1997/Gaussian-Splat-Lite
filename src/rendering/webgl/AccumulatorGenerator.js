@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { isWebGPURenderer } from "../rendererUtils.js";
+import { IDENT_VERTEX_SHADER, passCamera, triangle } from "../renderPasses.js";
 import { glslModifiers } from "../SplatModifier.js";
 import { makeWebGLGenerateUniforms } from "../uniforms.js";
 import { WebGLFallbackAccumulatorGenerator } from "../webgl-fallback/AccumulatorGenerator.js";
 import splatGenerate from "./shaders/splatGenerate.glsl";
 import { getShaders } from "./shaders.js";
-import { IDENT_VERTEX_SHADER, passCamera, triangle } from "./textureUtils.js";
 
 // Default generate programs, keyed by their output attachments.
 const defaultGenerators = [];

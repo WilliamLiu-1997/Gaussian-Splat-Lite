@@ -5,6 +5,7 @@ import {
 } from "three/webgpu";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
 import { getUnjitteredProjection } from "../projectionJitter.js";
+import { compilePasses } from "../renderPasses.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
@@ -149,10 +150,19 @@ export class ProjectedSplats {
     );
     this.nodes = [this.resetCount, this.finish, ...this.sorter.nodes];
     this.initialized = false;
-    const startup = [...this.nodes, ...this.slots.base.map(({ node }) => node)];
-    this.ready = renderer
-      .compileComputeAsync(startup)
-      .then(() => {
+    renderer.xr.addEventListener("sessionend", this.onSessionEnd);
+  }
+
+  warmup(base, pickPasses) {
+    const { renderer } = this;
+    this.ready = base
+      .compileOnce(async () => {
+        const startup = [
+          ...this.nodes,
+          ...this.slots.base.map(({ node }) => node),
+        ];
+        const compute = renderer.compileComputeAsync(startup);
+        await compilePasses(renderer, pickPasses, compute);
         assertCompiled(renderer, startup);
         this.initialized = true;
       })
@@ -160,7 +170,6 @@ export class ProjectedSplats {
         this.error = error;
       });
     this.kernelWork = this.ready;
-    renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
 
   createBindings() {

@@ -16,13 +16,21 @@ export declare function createPickSource(
   ) => void,
 ) => void;
 
-export declare function preparePickMaterial(
+type PickPass = (program?: SplatModifierProgram) => {
+  mesh: THREE.Mesh;
+  dispose(): void;
+};
+
+export declare function createPickPass(
+  key: string,
+  geometry: THREE.BufferGeometry,
+  createMaterial: (program?: SplatModifierProgram) => THREE.Material,
+): PickPass;
+
+export declare function preparePickMesh(
   display: SplatAccumulator,
   entry: SplatMapping,
   uniforms: Uniforms,
-  pass: {
-    key: string;
-    material: THREE.Material;
-    create: (program: SplatModifierProgram) => THREE.Material;
-  },
-): THREE.Material;
+  pass: PickPass,
+): THREE.Mesh;
+export {};

@@ -42,6 +42,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Native WebGPU now prepares stereo projection at startup, so entering WebXR no longer waits for a separate projection shader.
 - Both WebGL2 backends prepare sorting and generation shaders for sorted and stochastic rendering while models load.
+- All backends prepare GPU picking shaders at startup to reduce the pause on the first pick.
 - `SplatCapture` and `NeuralDenoiseXR` now respect `WebGPURenderer.dithering`.
 - The default streaming budget dropped from 3 million Splats to 1.5 million on mobile and 2.5 million on desktop. Set `splatBudget` to keep your preferred level of detail. The default `cooldownMs` changed from `2000` to `0`.
 - [RAD](docs/RadStreamScheduler.md) uses lower default memory limits on mobile. SOG and LCC2 now use a minimum `lodMultiplier` of `1.2`.

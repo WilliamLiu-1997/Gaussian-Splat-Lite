@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer, usesNativeWebGPU } from "../rendererUtils.js";
+import { IDENT_VERTEX_SHADER } from "../renderPasses.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
-import { IDENT_VERTEX_SHADER } from "../webgl/textureUtils.js";
 import { createPickSource } from "./PickSource.js";
 import fragmentShader from "./pickAttributes.glsl";
 

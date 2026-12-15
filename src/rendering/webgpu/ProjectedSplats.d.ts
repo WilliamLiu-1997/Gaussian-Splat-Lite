@@ -3,6 +3,7 @@ import type {
   IndirectStorageBufferAttribute,
   WebGPURenderer,
 } from "three/webgpu";
+import type { RenderPass } from "../renderPasses.js";
 import type { SplatAccumulator } from "../SplatAccumulator.js";
 import type { SplatGeometry } from "../SplatGeometry.js";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
@@ -14,8 +15,9 @@ export declare class ProjectedSplats {
   private readonly renderer;
   private readonly uniforms;
   readonly indirect: IndirectStorageBufferAttribute;
-  /** Sorting and projection are ready for both single-view and stereo draws. */
+  /** Sorting, projection and picking are ready. */
   readonly ready: Promise<void>;
+  warmup(base: SplatModifierProgram, pickPasses: RenderPass[]): void;
   error: unknown;
   /**
    * Compact storage and refresh existing bindings without compiling or

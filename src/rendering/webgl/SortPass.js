@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer } from "../rendererUtils.js";
+import { IDENT_VERTEX_SHADER, passCamera, triangle } from "../renderPasses.js";
 import { N } from "../tsl/shaderUtils.js";
-import { IDENT_VERTEX_SHADER, passCamera, triangle } from "./textureUtils.js";
 
 /** Run the same integer fragment kernel through either Three.js WebGL backend. */
 export class SortPass {

@@ -1,3 +1,4 @@
+import { Mesh } from "three";
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { readAccumulator } from "../tsl/readAccumulator.js";
 import {
@@ -34,15 +35,27 @@ export function createPickSource(uniforms, native, modifierProgram) {
     emit(readAccumulator(textures, cacheTexCoord(index, layout).toVar()));
 }
 
-export function preparePickMaterial(display, entry, uniforms, pass) {
+export function createPickPass(key, geometry, createMaterial) {
+  function create(program) {
+    const material = createMaterial(program);
+    const mesh = new Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.layers.enableAll();
+    return { mesh, dispose: () => material.dispose() };
+  }
+
+  const base = create();
+  return (program) =>
+    program ? program.resource(key, () => create(program)) : base;
+}
+
+export function preparePickMesh(display, entry, uniforms, pass) {
   const { node, base, count, matrixWorld } = entry;
-  const { key, material, create } = pass;
   display.prepareUniforms(node, uniforms, matrixWorld);
   uniforms.pickBase.value = base;
   uniforms.targetCount.value = Math.min(count, node.splats.getNumSplats());
-  return node.shaderModifierStack
-    ? display.modifierPrograms.acquire(node.shaderModifierStack, (program) =>
-        program.resource(key, () => create(program)),
-      )
-    : material;
+  const resource = node.shaderModifierStack
+    ? display.modifierPrograms.acquire(node.shaderModifierStack, pass)
+    : pass();
+  return resource.mesh;
 }
