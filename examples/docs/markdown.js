@@ -1,6 +1,9 @@
 import hljs from "highlight.js";
 import { Renderer, marked } from "marked";
 
+const githubBlob =
+  "https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/blob";
+
 export function renderMarkdown(source) {
   const renderer = new Renderer();
   const outline = [];
@@ -33,10 +36,8 @@ export function renderMarkdown(source) {
       token.href = token.href
         .replace(/^(?:docs\/)?(\w+)\.md/, "./$1.html")
         .replace("../README.md#quick-start", "./")
-        .replace(
-          "../CONTRIBUTING.md",
-          "https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/blob/main/CONTRIBUTING.md",
-        );
+        .replace("../CONTRIBUTING.md", `${githubBlob}/main/CONTRIBUTING.md`)
+        .replace(/^package\.json$/, `${githubBlob}/main/package.json`);
     },
   });
 
