@@ -1,9 +1,8 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { NodeMaterial, QuadMesh } from "three/webgpu";
+import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer } from "../rendererUtils.js";
 import { N } from "../tsl/shaderUtils.js";
-import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
+import { IDENT_VERTEX_SHADER, passCamera, triangle } from "./textureUtils.js";
 
 /** Run the same integer fragment kernel through either Three.js WebGL backend. */
 export class SortPass {
@@ -35,16 +34,17 @@ export class SortPass {
     }
     this.bindings = bindings;
 
+    let material;
     if (fallback) {
-      const material = new NodeMaterial();
+      material = new NodeMaterial();
+      material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
       const outputs = [];
       if (masks) outputs.push(N.property("uvec4", "sortMasks"));
       const result = N.glslFn(source)(...args, ...outputs);
       material.fragmentNode = N.outputStruct(result, ...outputs);
-      this.quad = new QuadMesh(material);
     } else {
       if (masks) args.push("sortMasks");
-      const material = new THREE.RawShaderMaterial({
+      material = new THREE.RawShaderMaterial({
         uniforms,
         glslVersion: THREE.GLSL3,
         vertexShader: IDENT_VERTEX_SHADER,
@@ -60,22 +60,22 @@ export class SortPass {
           void main() { result = sortPass(${args.join(", ")}); }
         `,
       });
-      this.quad = new FullScreenQuad(material);
     }
-    const material = this.quad.material;
+
     material.depthTest = false;
     material.depthWrite = false;
     material.blending = THREE.NoBlending;
     material.toneMapped = false;
+    this.mesh = new THREE.Mesh(triangle, material);
   }
 
   draw(target, values, layer = 0) {
     for (let i = 0; i < values.length; i++) this.bindings[i].value = values[i];
     this.renderer.setRenderTarget(target, layer);
-    this.quad.render(this.renderer);
+    this.renderer.render(this.mesh, passCamera);
   }
 
   dispose() {
-    this.quad.material.dispose();
+    this.mesh.material.dispose();
   }
 }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer } from "../rendererUtils.js";
-import { N, load2D, uniformBinding } from "../tsl/shaderUtils.js";
+import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { PICK_TRIALS } from "./PickPoints.js";
 import { createPickStrip } from "./PickStrip.js";
 import vertexShader from "./pickRank.glsl";
@@ -11,7 +11,7 @@ function rankVertex(depths, uniforms, trial) {
   const target = uniformBinding(uniforms, "pickRank", "int");
 
   function depthKey(uv) {
-    const bytes = load2D(depths, uv).wzyx.mul(255).add(0.5);
+    const bytes = depths.load(uv).wzyx.mul(255).add(0.5);
     return N.pack4xU8(N.uvec4(bytes)).toVar();
   }
 
@@ -76,8 +76,8 @@ export function createRankMesh(renderer, textures, uniforms) {
     const pixel = N.ivec2(trial);
     material.fragmentNode = N.select(
       N.screenCoordinate.x.lessThan(1),
-      load2D(ids, pixel),
-      load2D(depths, pixel),
+      ids.load(pixel),
+      depths.load(pixel),
     );
   } else {
     material = new THREE.RawShaderMaterial({

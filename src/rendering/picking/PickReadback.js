@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { QuadMesh } from "three/webgpu";
 import { readPixels } from "../../capture/pixels.js";
 import { isWebGPURenderer, usesNativeWebGPU } from "../rendererUtils.js";
+import { passCamera, triangle } from "../webgl/textureUtils.js";
 import { PICK_WORDS, attributeMaterial } from "./PickAttributes.js";
 import { PICK_TRIALS } from "./PickPoints.js";
 import { createRankMesh } from "./PickRank.js";
@@ -14,7 +13,7 @@ export class PickReadback {
   constructor(renderer, uniforms) {
     this.renderer = renderer;
     this.native = usesNativeWebGPU(renderer);
-    this.fallback = renderer.backend?.isWebGLBackend;
+    this.fallback = isWebGPURenderer(renderer) && !this.native;
     this.target = new THREE.WebGLRenderTarget(PICK_TRIALS, 1, {
       count: 2,
       depthTexture: new THREE.DepthTexture(PICK_TRIALS, 1, THREE.FloatType),
@@ -23,10 +22,7 @@ export class PickReadback {
     });
     this.output = new THREE.WebGLRenderTarget(2, 1, { depthBuffer: false });
     this.mesh = createRankMesh(renderer, this.target.textures, uniforms);
-    this.camera = new THREE.OrthographicCamera();
-    this.quad = isWebGPURenderer(renderer)
-      ? new QuadMesh()
-      : new FullScreenQuad();
+    this.quad = new THREE.Mesh(triangle, null);
     this.attributePass = {
       key: "pickAttributes",
       create: (program) =>
@@ -88,7 +84,7 @@ export class PickReadback {
     const bottom = isWebGPURenderer(renderer) ? output.height - count : 0;
     this.bind(output, count, bottom);
     mesh.geometry.instanceCount = count;
-    renderer.render(mesh, this.camera);
+    renderer.render(mesh, passCamera);
     if (attributes) {
       this.bind(result, count, bottom);
       this.readAttributes(attributes);
@@ -112,14 +108,14 @@ export class PickReadback {
     pass.material ??= pass.create();
     if (!this.native) {
       quad.material = pass.material;
-      quad.render(renderer);
+      renderer.render(quad, passCamera);
       return;
     }
 
     // Each native draw resolves only hits that belong to its source and modifier stack.
     for (const entry of entries) {
       quad.material = preparePickMaterial(display, entry, uniforms, pass);
-      quad.render(renderer);
+      renderer.render(quad, passCamera);
     }
   }
 

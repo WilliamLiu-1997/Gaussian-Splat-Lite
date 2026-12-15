@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Breaking changes
 
+- This development branch requires the Three.js `188dev` build pinned in [package.json](package.json).
 - `addSource()` now returns an ID immediately. To wait for an input's metadata, use `await streaming.getSource(id).initialized`. For the first visible data, keep rendering and await `streaming.firstRenderable`.
 - Replace `getSourceSettings()` and `setSourceSettings()` with the methods on [`streaming.getSource(id)`](docs/StreamSource.md). Use `source.getSceneExtra()` for SOG metadata and `source.getBoundingBox()` for one input. For the whole scene, [combine the input bounds](docs/StreamSource.md#bounds).
 - Remove `lodDistanceShrink` from SOG and LCC2 settings. Both now behave as if it were set to `0`.
@@ -39,6 +40,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Native WebGPU now prepares stereo projection at startup, so entering WebXR no longer waits for a separate projection shader.
+- Both WebGL2 backends prepare sorting and generation shaders for sorted and stochastic rendering while models load.
+- `SplatCapture` and `NeuralDenoiseXR` now respect `WebGPURenderer.dithering`.
 - The default streaming budget dropped from 3 million Splats to 1.5 million on mobile and 2.5 million on desktop. Set `splatBudget` to keep your preferred level of detail. The default `cooldownMs` changed from `2000` to `0`.
 - [RAD](docs/RadStreamScheduler.md) uses lower default memory limits on mobile. SOG and LCC2 now use a minimum `lodMultiplier` of `1.2`.
 - In [WebXR](docs/RadStreamScheduler.md#webxr), call `streaming.update()` after Three.js updates the eye cameras, for example in `scene.onBeforeRender`.
@@ -54,6 +58,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Await `splatRenderer.dispose()` and `capture.dispose()` before disposing the Three.js renderer to avoid errors while shaders are compiling.
+- On WebGL2, `prepareShaderModifiers()` now rejects when a shader fails to compile and leaves the failed combination out of the cache.
 - Corrected misplaced Splats in WebXR when only one eye is ready or updated.
 - RAD scenes keep their colors if loading finer detail fails. Removing the last input during loading now frees unused memory.
 - On WebGL2, awaiting `update()` or `shrinkResources()` from `onFrame` now waits for the requested work to finish.

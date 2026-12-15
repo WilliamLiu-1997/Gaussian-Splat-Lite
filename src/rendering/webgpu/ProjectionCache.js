@@ -1,37 +1,23 @@
-import { packProjection, unpackProjection } from "../tsl/ProjectionCodec.js";
+import { unpackProjection } from "../tsl/ProjectionCodec.js";
 import { N, loadArray, uintTexture } from "../tsl/shaderUtils.js";
 import { SplatStorage, store } from "./SplatStorage.js";
 
 /** Screen-space records, 24 bytes per slot and eye. */
 export class ProjectionCache extends SplatStorage {
+  constructor() {
+    super();
+    this.textures[0].name = "SplatProjection.dataA";
+    this.textures[1].name = "SplatProjection.dataB";
+  }
+
   // Write only the compact slots that passed visibility.
-  write(index, projection, ndc, pixelScale, centerRange, minAlpha, maxStdDev) {
+  write(index, { geometry, kernel }, rgb) {
     const coord = this.coord(index);
-    const { first, second } = packProjection(
-      projection,
-      ndc,
-      pixelScale,
-      centerRange,
-      minAlpha,
-      maxStdDev,
-    );
-    store(this.textures[0], coord, first);
+    const second = N.uvec4(rgb.x, rgb.y.bitOr(kernel), 0, 0);
+    store(this.textures[0], coord, geometry);
     store(this.textures[1], coord, second);
   }
 
-  /**
-   * A shared WebXR slot another eye draws: a transparent record whose
-   * corners collapse to one point, behind a perspective camera.
-   */
-  writeHidden(index) {
-    const coord = this.coord(index);
-    store(
-      this.textures[0],
-      coord,
-      N.uvec4(0, N.floatBitsToUint(N.float(-1)), 0, 0),
-    );
-    store(this.textures[1], coord, N.uvec4(0));
-  }
   // Call inside the per-eye visible-count guard. No cache loads precede it.
   read(
     index,

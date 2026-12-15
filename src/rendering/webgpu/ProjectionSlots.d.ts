@@ -8,24 +8,27 @@ import type { createProjectionKernel } from "./ProjectionKernel.js";
 type Slot = { uniforms: Uniforms; node: ComputeNode };
 type Bindings = Omit<
   Parameters<typeof createProjectionKernel>[0],
-  "eyeCount" | "modifierProgram"
+  "modifierProgram"
 >;
+
+export declare function assertCompiled(
+  renderer: WebGPURenderer,
+  nodes: ComputeNode[],
+): void;
 
 export declare class ProjectionSlots {
   constructor(
     createBindings: () => Bindings,
     releaseNode: (node: ComputeNode) => void,
   );
-  readonly views: Slot[][];
-  readonly programs: Map<SplatModifierProgram, Slot[][]>;
-  private createPlain;
-  prepareStereo(renderer: WebGPURenderer): Promise<void>;
+  readonly base: Slot[];
+  private readonly modifiers;
+  private create;
   private modifierSlots;
   private prepareModifierSlots;
   prepareModifierProgram(
     renderer: WebGPURenderer,
     program: SplatModifierProgram,
-    eyes: number,
   ): Promise<void>;
   dispatch(
     renderer: WebGPURenderer,

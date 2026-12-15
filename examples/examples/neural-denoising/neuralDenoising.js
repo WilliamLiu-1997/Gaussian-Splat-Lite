@@ -135,7 +135,7 @@ async function start() {
   if (disposed) return active.dispose();
   active.mount(viewport, toolbar);
   shell.bindCameraMode(active.controls);
-  const gl = active.renderer.backend.gl;
+  const gl = active.backend === "webgpu" ? null : active.renderer.getContext();
   if (gl && !gl.getExtension("EXT_color_buffer_float"))
     throw new Error(
       "Neural denoising requires EXT_color_buffer_float on WebGL2.",

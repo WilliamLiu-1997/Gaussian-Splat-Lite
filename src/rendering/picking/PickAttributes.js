@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { NodeMaterial } from "three/webgpu";
 import { isWebGPURenderer, usesNativeWebGPU } from "../rendererUtils.js";
-import { N, load2D, uniformBinding } from "../tsl/shaderUtils.js";
+import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { IDENT_VERTEX_SHADER } from "../webgl/textureUtils.js";
 import { createPickSource } from "./PickSource.js";
 import fragmentShader from "./pickAttributes.glsl";
@@ -30,9 +30,9 @@ function attributeNode(texture, uniforms, native, modifierProgram) {
   return N.Fn(() => {
     const result = N.vec4(0).toVar();
     N.If(word.lessThan(2), () => {
-      result.assign(load2D(hits, N.ivec2(word, row)));
+      result.assign(hits.load(N.ivec2(word, row)));
     }).Else(() => {
-      const id = load2D(hits, N.ivec2(0, row));
+      const id = hits.load(N.ivec2(0, row));
       const index = N.packUnorm4x8(id).sub(N.uint(1)).toVar();
       if (native) {
         index.subAssign(uniformBinding(uniforms, "pickBase", "uint"));
@@ -70,6 +70,7 @@ export function attributeMaterial(renderer, texture, uniforms, program) {
   };
   if (isWebGPURenderer(renderer)) {
     const material = Object.assign(new NodeMaterial(), options);
+    material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
     material.fragmentNode = attributeNode(
       texture,
       uniforms,

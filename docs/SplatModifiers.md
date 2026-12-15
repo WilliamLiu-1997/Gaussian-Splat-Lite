@@ -142,11 +142,11 @@ mesh.setShaderModifiers([]);
 splatRenderer.releaseShaderModifiers([wave, tint]);
 ```
 
-| Method                              | Description                                                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `prepareShaderModifiers(modifiers)` | Returns a promise that resolves when the effects are ready. Skip this step to prepare them on first use |
-| `getCachedShaderModifiers()`        | List the modifier combinations available for reuse on this renderer                                     |
-| `releaseShaderModifiers(modifiers)` | Release a saved combination. Effects already in use keep working                                        |
+| Method                              | Description                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `prepareShaderModifiers(modifiers)` | Resolves when the effects are ready and rejects on shader errors. Skip it to prepare on first use |
+| `getCachedShaderModifiers()`        | List the modifier combinations available for reuse on this renderer                               |
+| `releaseShaderModifiers(modifiers)` | Release a saved combination. Effects already in use keep working                                  |
 
 ## Splat fields
 

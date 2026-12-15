@@ -65,9 +65,10 @@ export async function createRenderer(
       renderer.init(),
       loadViewerInspector(),
     ]);
-    activeBackend = renderer.backend.isWebGPUBackend
-      ? "webgpu"
-      : "webgl-fallback";
+    activeBackend =
+      renderer.coordinateSystem === THREE.WebGPUCoordinateSystem
+        ? "webgpu"
+        : "webgl-fallback";
   }
   renderer.domElement.tabIndex = -1;
   let splats;
@@ -89,7 +90,7 @@ export async function createRenderer(
     frameGate = createFrameGate(renderer, onDirty);
   } catch (error) {
     controls?.dispose();
-    splats?.dispose();
+    await splats?.dispose();
     await renderer.dispose();
     throw error;
   }
@@ -180,7 +181,7 @@ export async function createRenderer(
         needsFrame = true;
       }
     },
-    dispose() {
+    async dispose() {
       this.denoiser?.dispose();
       this.halfFloat?.dispose();
       splats.removeFromParent();
@@ -191,7 +192,7 @@ export async function createRenderer(
       controls?.removeEventListener("update", onDirty);
       controls?.dispose();
       performanceDenoiser?.dispose();
-      splats.dispose();
+      await splats.dispose();
       return renderer.dispose();
     },
   };

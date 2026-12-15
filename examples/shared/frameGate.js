@@ -1,8 +1,11 @@
+import { WebGPUCoordinateSystem } from "three";
+
 // Keep one GPU frame in flight and only the latest waiting draw.
 export function createFrameGate(renderer, onFirstFrameComplete) {
-  const gl = renderer.isWebGPURenderer
-    ? (renderer.backend.gl ?? null)
-    : renderer.getContext();
+  const gl =
+    renderer.coordinateSystem === WebGPUCoordinateSystem
+      ? null
+      : renderer.getContext();
   let fence = null;
   let pending = false;
   let pendingFrame;

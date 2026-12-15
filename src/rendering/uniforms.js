@@ -139,3 +139,18 @@ export function makeGenerateUniforms() {
     editTexture: { value: SplatEditTexture.emptyTexture },
   };
 }
+
+const emptyTextures = Object.entries(makeGenerateUniforms()).filter(
+  ([, uniform]) => uniform.value?.isTexture,
+);
+
+/** Drop references to the last mesh's textures before warmup or reuse. */
+export function resetGenerateTextures(uniforms) {
+  let changed = false;
+  for (const [name, { value }] of emptyTextures) {
+    if (uniforms[name].value === value) continue;
+    uniforms[name].value = value;
+    changed = true;
+  }
+  return changed;
+}

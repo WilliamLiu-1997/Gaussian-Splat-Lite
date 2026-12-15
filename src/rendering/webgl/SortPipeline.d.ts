@@ -6,6 +6,7 @@ export declare class WebGLSortPipeline {
   constructor(owner: GaussianSplatRenderer);
   readonly limits: TextureLimits;
   readonly waitingForDraw: boolean;
+  private warmup;
   update(
     frame: SplatFrame & { insideDraw: boolean },
     automatic: boolean,

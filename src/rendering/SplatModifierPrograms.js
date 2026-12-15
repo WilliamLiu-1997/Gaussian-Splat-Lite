@@ -29,18 +29,26 @@ export function modifierKey(items) {
 
 /** Shaders one renderer built for an ordered modifier list, one per variant. */
 class SplatModifierProgram {
-  constructor(items, key) {
+  constructor(items, key, pending) {
     this.items = items;
     this.key = key;
+    this.glslTag = `/* GSL modifiers ${key} */`;
     this.resources = new Map();
     this.users = new Set();
     this.cached = true;
+    this.error = null;
     this.used = false;
-    this.compiling = false;
+    this.pending = pending;
     this.compiled = null;
     this.disposed = false;
   }
+  fail(error) {
+    this.cached = false;
+    this.error = error;
+    this.dispose();
+  }
   resource(name, create) {
+    if (this.error) throw this.error;
     let value = this.resources.get(name);
     if (!value) {
       value = create();
@@ -53,20 +61,20 @@ class SplatModifierProgram {
     return this.compiled;
   }
   async compile(build) {
-    this.compiling = true;
+    this.pending.add(this);
     try {
       await Promise.resolve().then(build);
     } catch (error) {
       this.compiled = null;
       throw error;
     } finally {
-      this.compiling = false;
+      this.pending.delete(this);
       if (this.disposed) this.dispose();
     }
   }
   dispose() {
     this.disposed = true;
-    if (this.compiling) return;
+    if (this.pending.has(this)) return;
     for (const value of this.resources.values()) value.dispose();
     this.resources.clear();
   }
@@ -79,7 +87,14 @@ class SplatModifierProgram {
 export class SplatModifierPrograms {
   constructor() {
     this.programs = new Map();
+    this.pending = new Set();
     this.disposed = false;
+  }
+
+  // WebGL warmup and both accumulators share the same default program.
+  get base() {
+    this.baseProgram ??= this.getProgram([], "");
+    return this.baseProgram;
   }
 
   /** Explicit preparation waits for GPU compilation; ordinary draws build on demand. */
@@ -89,10 +104,10 @@ export class SplatModifierPrograms {
     if (!items.length) return;
     const key = modifierKey(items);
     const program = this.getProgram(items, key);
+    if (program.error) throw program.error;
     program.cached = true;
     try {
       await program.compileOnce(() => compile(program));
-      return program;
     } catch (error) {
       this.discardUnused(program);
       throw error;
@@ -102,7 +117,7 @@ export class SplatModifierPrograms {
   getProgram(items, key) {
     let program = this.programs.get(key);
     if (!program) {
-      program = new SplatModifierProgram(items, key);
+      program = new SplatModifierProgram(items, key, this.pending);
       this.programs.set(key, program);
     }
     return program;
@@ -111,7 +126,7 @@ export class SplatModifierPrograms {
   discardUnused(program) {
     // An overlapping release and prepare can replace this entry.
     if (
-      !program.used &&
+      (!program.used || (program.error && !program.users.size)) &&
       !program.compiled &&
       this.programs.get(program.key) === program
     )
@@ -121,7 +136,8 @@ export class SplatModifierPrograms {
   getCachedModifiers() {
     const lists = [];
     for (const program of this.programs.values()) {
-      if (program.cached) lists.push([...program.items]);
+      if (program.cached && program.items.length)
+        lists.push([...program.items]);
     }
     return lists;
   }
@@ -165,7 +181,7 @@ export class SplatModifierPrograms {
     program.dispose();
   }
 
-  dispose() {
+  async dispose() {
     this.disposed = true;
     for (const program of this.programs.values()) {
       for (const user of program.users) user.programs.delete(this);
@@ -173,5 +189,9 @@ export class SplatModifierPrograms {
       program.dispose();
     }
     this.programs.clear();
+    // A released modifier can still be compiling after leaving the cache.
+    await Promise.allSettled(
+      [...this.pending].map((program) => program.compiled),
+    );
   }
 }

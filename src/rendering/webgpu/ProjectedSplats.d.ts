@@ -9,13 +9,12 @@ import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { TextureLimits } from "../splatLayout.js";
 import type { ProjectedVertexData } from "../tsl/SplatMaterial.js";
 import type { Uniforms } from "../uniforms.js";
-import type { StereoProjection } from "./StereoProjection.js";
 /** Fixed compute graph. Source mappings and storage may change without rebuilding shaders. */
 export declare class ProjectedSplats {
   private readonly renderer;
   private readonly uniforms;
   readonly indirect: IndirectStorageBufferAttribute;
-  /** Common and sorting kernels and all plain mono projection slots are ready to draw. */
+  /** Sorting and projection are ready for both single-view and stereo draws. */
   readonly ready: Promise<void>;
   error: unknown;
   /**
@@ -23,8 +22,7 @@ export declare class ProjectedSplats {
    * stopping draws. Reads the Splat count once startup slots have compiled.
    */
   shrinkResources(getAccumulator: () => SplatAccumulator): Promise<void>;
-  readonly stereo: StereoProjection;
-  /** Requests a redraw after XR warmup or when eye storage can shrink. */
+  /** Requests a redraw when eye storage can shrink. */
   onViewsChanged?: () => void;
   readonly limits: TextureLimits;
   private readonly cache;
@@ -38,8 +36,6 @@ export declare class ProjectedSplats {
   private readonly nodes;
   private kernelWork;
   private shrinkViews;
-  private queueCompile;
-  private readonly onSessionStart;
   private readonly onSessionEnd;
   private readonly resetCount;
   private readonly finish;
@@ -55,8 +51,6 @@ export declare class ProjectedSplats {
   private pendingInputs;
   constructor(renderer: WebGPURenderer, uniforms: Uniforms);
   private createBindings;
-  /** Projection uniforms of the precompiled eyes after the first. */
-  private ensureEyeUniforms;
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
   capacityFor(count: number, shrink: boolean): number;
@@ -74,6 +68,6 @@ export declare class ProjectedSplats {
   private setEye;
   /** Sort from the views' mean pose: the camera, or the WebXR head. */
   private setSortPose;
-  dispose(): void;
+  dispose(): Promise<void>;
   private disposeResources;
 }

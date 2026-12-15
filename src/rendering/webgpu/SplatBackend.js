@@ -12,6 +12,6 @@ export class WebGPUSplatBackend extends NodeSplatBackend {
   }
   dispose() {
     super.dispose();
-    this.projection.dispose();
+    return this.projection.dispose();
   }
 }

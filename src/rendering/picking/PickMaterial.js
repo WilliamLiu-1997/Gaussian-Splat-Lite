@@ -63,7 +63,7 @@ export function createPickMaterial(renderer, uniforms, single, program) {
     const view = splatViewUniforms(uniforms, camera);
     const crop = uniformBinding(uniforms, "pickCrop", "vec4");
     const bounds = uniformBinding(uniforms, "pickBounds", "vec4");
-    const { project } = createProjectionProgram(uniforms, view, {
+    const { project } = createProjectionProgram(uniforms, {
       intersects(clipCenter, scales, supportRadius) {
         const visible = N.bool(true).toVar();
         N.If(crop.x.max(crop.y).greaterThan(1), () => {
@@ -95,7 +95,7 @@ export function createPickMaterial(renderer, uniforms, single, program) {
     id.assign(globalIndex.add(N.uint(1)));
 
     function draw(source) {
-      const projected = project(source);
+      const projected = project(view, source);
       N.If(projected.valid, () => {
         const corner = splatCorner(projected, params.z);
         const { clipCenter, supportRadius } = projected;

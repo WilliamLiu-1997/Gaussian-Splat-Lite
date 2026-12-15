@@ -127,6 +127,7 @@ export function glslModifiers(shader, program, uniforms) {
   return shader.replace(
     "#define GSL_MODIFIER_HOOK",
     () => `
+    ${program.glslTag}
     #define GSL_MODIFIER
     uniform vec3 renderOrigin;
     ${declarations.join("\n")}
@@ -183,6 +184,7 @@ export function nodeModifiers(program, language, uniforms) {
     };
   });
   return (record, seed, storageIndex) => {
+    if (language === "glsl") N.expression(program.glslTag).toStack();
     const scale = record.lnScales.exp().toVar();
     const fields = {
       center: record.center,

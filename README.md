@@ -46,7 +46,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 npm install gaussian-splat-lite three
 ```
 
-Requires Three.js `>=0.187.0`.
+The published package requires Three.js `>=0.187.0`. For this development branch, use the Three.js `188dev` build pinned in [package.json](package.json).
 
 ## Quick start
 

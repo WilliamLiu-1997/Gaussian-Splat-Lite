@@ -12,8 +12,12 @@ export declare function modifierKey(items: readonly SplatModifier[]): string;
 export interface SplatModifierProgram {
   readonly items: readonly SplatModifier[];
   readonly key: string;
+  readonly glslTag: string;
   readonly cached: boolean;
+  readonly error: Error | null;
+  fail(error: Error): void;
   readonly disposed: boolean;
+  compileOnce(build: () => Promise<void>): Promise<void>;
   resource<T extends { dispose(): void }>(name: string, create: () => T): T;
 }
 
@@ -22,13 +26,15 @@ export interface SplatModifierProgram {
  * first prepare or use until it is released, and is freed once unused.
  */
 export declare class SplatModifierPrograms {
+  readonly base: SplatModifierProgram;
+  private readonly pending;
   private getProgram;
   private discardUnused;
   /** Explicit preparation waits for GPU compilation; ordinary draws build on demand. */
   prepare(
     modifiers: readonly SplatModifier[],
     compile: (program: SplatModifierProgram) => Promise<void>,
-  ): Promise<SplatModifierProgram | undefined>;
+  ): Promise<void>;
   getCachedModifiers(): SplatModifier[][];
   /** Remove a list from the cache. Users keep it until they switch away. */
   release(modifiers: readonly SplatModifier[]): void;
@@ -38,5 +44,5 @@ export declare class SplatModifierPrograms {
     select: (program: SplatModifierProgram) => T,
   ): T;
   removeUser(program: SplatModifierProgram, user: SplatModifierStack): void;
-  dispose(): void;
+  dispose(): Promise<void>;
 }

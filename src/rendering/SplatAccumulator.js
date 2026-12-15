@@ -11,20 +11,16 @@ import { SplatEdit, SplatEditTexture } from "../scene/SplatEdit.js";
 import { SplatEditBlind } from "../scene/SplatEditBlind.js";
 import { SplatMesh } from "../scene/SplatMesh.js";
 import { getViews } from "../utils/cameraViews.js";
-import { threeRevision } from "../utils/three.js";
 import { decomposeSplatTransform } from "../utils/transforms.js";
-import { isWebGPURenderer, usesNativeWebGPU } from "./rendererUtils.js";
+import { usesNativeWebGPU } from "./rendererUtils.js";
 import { getSplatTextureSize } from "./splatLayout.js";
 import {
   createWebGLAccumulatorTarget,
-  getWebGLGenerateMaterial,
+  getWebGLGenerator,
   renderAccumulatorRange,
 } from "./webgl/AccumulatorGenerator.js";
+import { watchShaderErrors } from "./webgl/shaderErrors.js";
 import { withWebGLTarget } from "./webgl/textureUtils.js";
-import {
-  WebGLFallbackAccumulatorGenerator,
-  getFallbackModifierGenerator,
-} from "./webgl-fallback/AccumulatorGenerator.js";
 
 const viewVector = new THREE.Vector3();
 
@@ -45,7 +41,6 @@ export class SplatAccumulator {
     this.version = -1;
     this.transformScale = new THREE.Vector3();
     this.transformQuaternion = new THREE.Quaternion();
-    this.fallbackGenerator = null;
     // Reused by every prepareGenerate(), which runs each frame.
     this.sceneNodes = {
       layerMask: 0,
@@ -64,9 +59,6 @@ export class SplatAccumulator {
       globalEdits: this.sceneNodes.edits,
       shrinkResources: false,
     };
-    if (threeRevision < 187) {
-      throw new Error("Gaussian Splat Lite requires Three.js r187 or above");
-    }
   }
   dispose() {
     this.disposeStorage();
@@ -82,8 +74,6 @@ export class SplatAccumulator {
   disposeStorage() {
     this.target?.dispose();
     this.target = null;
-    this.fallbackGenerator?.dispose();
-    this.fallbackGenerator = null;
   }
   get maxSplats() {
     const target = this.target;
@@ -96,11 +86,9 @@ export class SplatAccumulator {
     return !!this.target?.textures[3];
   }
   swapStorage(other) {
-    const { target, fallbackGenerator } = this;
+    const { target } = this;
     this.target = other.target;
-    this.fallbackGenerator = other.fallbackGenerator;
     other.target = target;
-    other.fallbackGenerator = fallbackGenerator;
   }
   bindTextures(uniforms) {
     const textures = this.target?.textures;
@@ -224,23 +212,11 @@ export class SplatAccumulator {
 
     const needsSeeds = this.hasStochasticSeeds;
     const stack = mesh.shaderModifierStack;
-    const fallback = isWebGPURenderer(renderer);
-    let generator;
-    if (stack) {
-      const getGenerator = fallback
-        ? getFallbackModifierGenerator
-        : getWebGLGenerateMaterial;
-      generator = this.modifierPrograms.acquire(stack, (program) =>
-        getGenerator(needsSeeds, program),
-      );
-    } else if (fallback) {
-      this.fallbackGenerator ??= new WebGLFallbackAccumulatorGenerator(
-        needsSeeds,
-      );
-      generator = this.fallbackGenerator;
-    } else {
-      generator = getWebGLGenerateMaterial(needsSeeds);
-    }
+    const generator = stack
+      ? this.modifierPrograms.acquire(stack, (program) =>
+          getWebGLGenerator(renderer, needsSeeds, program),
+        )
+      : getWebGLGenerator(renderer, needsSeeds, this.modifierPrograms.base);
 
     const { uniforms } = generator;
     this.prepareUniforms(mesh, uniforms);
@@ -251,7 +227,14 @@ export class SplatAccumulator {
         : undefined;
     uniforms.sortDirection.value.copy(this.viewDirection);
     uniforms.sortRadial.value = this.sortRadial;
-    renderAccumulatorRange(renderer, this.target, entry, generator);
+    // Three only reports a link failure on first use, which can precede prepare().
+    const check = stack && watchShaderErrors(renderer, generator);
+    try {
+      renderAccumulatorRange(renderer, this.target, entry, generator);
+      check?.finish();
+    } finally {
+      check?.dispose();
+    }
   }
   matchesView(camera, radial = false) {
     const { matrixWorld } = camera;

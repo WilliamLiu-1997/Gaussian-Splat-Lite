@@ -11,7 +11,6 @@ import {
   decodeCenter,
   decodeLnScales,
   decodeRgba,
-  load2D,
   loadArray,
   quatQuat,
   quatVec,
@@ -100,15 +99,9 @@ const sdfDistance = N.Fn(([shape, position, sizes]) => {
   ],
 });
 const decodeShRgb = N.Fn(([encoded]) => {
-  const biasedBase = encoded.shiftRight(27).bitAnd(0x1f);
-  const divisor = N.uintBitsToFloat(biasedBase.add(112).shiftLeft(23)).div(255);
-  const rgb = N.vec3(
-    N.float(encoded.bitAnd(0xff)),
-    N.float(encoded.shiftRight(8).bitAnd(0xff)),
-    N.float(encoded.shiftRight(16).bitAnd(0xff)),
-  )
-    .mul(divisor)
-    .toVar();
+  const scaleBits = encoded.shiftRight(27).add(112).shiftLeft(23);
+  const scale = N.uintBitsToFloat(scaleBits);
+  const rgb = N.unpackUnorm4x8(encoded).xyz.mul(scale).toVar();
   return N.vec3(
     N.select(
       encoded.bitAnd(0x1000000).notEqual(N.uint(0)),
@@ -322,7 +315,7 @@ export function createGenerateProgram({
   const numEdits = bindUniform("numEdits", "int");
   const editTexture = bindTexture("editTexture");
   const loadEdit = (column, index) =>
-    load2D(editTexture, N.ivec2(N.int(column), index));
+    editTexture.load(N.ivec2(N.int(column), index));
   const sampleBlindField = (index, sourceIndex) => {
     const data0 = loadEdit(0, index).toVar();
     const flags = data0.w;
@@ -607,12 +600,10 @@ export function createGenerateProgram({
   };
 
   return (index, emit, onCenter) => {
-    const stochasticSeed = N.uint(0).toVar();
-
     const inRange = N.If(index.lessThan(targetCount), () => {
       const sourceIndex = readSourceIndex(index);
       // Use the source record, not its position in the visible-index list.
-      stochasticSeed.assign(sourceIndex.bitXor(stochasticSeedBase));
+      const stochasticSeed = sourceIndex.bitXor(stochasticSeedBase);
       const coord = N.ivec3(
         N.int(sourceIndex.bitAnd(SPLAT_TEX_WIDTH - 1)),
         N.int(
@@ -625,7 +616,7 @@ export function createGenerateProgram({
       const position = objectBasis.mul(decodeCenter(sourceA)).toVar();
       const relative = position.add(objectOffset);
       const sortCenter = language === "glsl" ? relative.toVar() : null;
-      if (!sortCenter) onCenter?.(relative);
+      if (!sortCenter) onCenter?.(relative, stochasticSeed);
 
       const blockOpacity = N.float(1).toVar();
       N.If(sourceBlockBits.lessThan(N.uint(32)), () => {
@@ -662,57 +653,54 @@ export function createGenerateProgram({
           .and(sourceB.z.equal(N.uint(0xfc00fc00)));
         N.If(isDeleted.not(), () => {
           const alphaShape = decodeAlphaShape(sourceA);
-          const lnScales = decodeLnScales(sourceB).add(objectLnScale).toVar();
-          const sourceQuaternion = decodeQuatSmallestThree32(sourceB.w).toVar();
-          N.If(objectReflected, () => {
-            sourceQuaternion.yz.negateAssign();
-          });
-          const quaternion = quatQuat(
-            objectQuaternion,
-            sourceQuaternion,
-          ).toVar();
           const rgba = decodeRgba(sourceB, alphaShape.x).toVar();
           const shapeAmount = alphaShape.y.toVar();
 
           // Edits and modifiers consume the shaded color. Otherwise WebGPU
           // can wait until at least one eye actually needs it.
           const shade = () => addShColor(rgba.rgb, coord, relative);
-          if (deferColor) N.If(numEdits.greaterThan(0), shade);
-          else shade();
+          if (!deferColor) shade();
 
           const semanticOpacityDecoded = N.bool(false).toVar();
-          N.Loop(
-            { start: N.int(0), end: numEdits, type: "int", condition: "<" },
-            ({ i: editIndex }) => {
-              const edit = loadEdit(EDIT_TEXEL, editIndex).toVar();
-              const blendMode = edit.x.bitAnd(0xff);
-              const {
-                rgba: sdfRgba,
-                mask: sdfMask,
-                factor,
-              } = evaluateEdit(edit, sourceIndex, position);
-              const editOpacity = factor
-                .greaterThan(0)
-                .and(sdfMask.a.greaterThan(0));
-              N.If(editOpacity.and(semanticOpacityDecoded.not()), () => {
-                rgba.a.assign(
-                  decodeSemanticOpacity(rgba.a.clamp(0, 1), shapeAmount),
-                );
-                semanticOpacityDecoded.assign(true);
-              });
-              const target = rgba.toVar();
-              N.If(blendMode.equal(N.uint(0)), () => {
-                target.assign(rgba.mul(N.vec4(1).add(sdfRgba).sub(sdfMask)));
-              })
-                .ElseIf(blendMode.equal(N.uint(1)), () => {
-                  target.assign(rgba.mul(N.vec4(1).sub(sdfMask)).add(sdfRgba));
-                })
-                .ElseIf(blendMode.equal(N.uint(2)), () => {
-                  target.assign(rgba.add(sdfRgba));
+          N.If(numEdits.greaterThan(0), () => {
+            if (deferColor) shade();
+
+            N.Loop(
+              { start: N.int(0), end: numEdits, type: "int", condition: "<" },
+              ({ i: editIndex }) => {
+                const edit = loadEdit(EDIT_TEXEL, editIndex).toVar();
+                const blendMode = edit.x.bitAnd(0xff);
+                const {
+                  rgba: sdfRgba,
+                  mask: sdfMask,
+                  factor,
+                } = evaluateEdit(edit, sourceIndex, position);
+                const editOpacity = factor
+                  .greaterThan(0)
+                  .and(sdfMask.a.greaterThan(0));
+                N.If(editOpacity.and(semanticOpacityDecoded.not()), () => {
+                  rgba.a.assign(
+                    decodeSemanticOpacity(rgba.a.clamp(0, 1), shapeAmount),
+                  );
+                  semanticOpacityDecoded.assign(true);
                 });
-              rgba.assign(N.mix(rgba, target, factor));
-            },
-          );
+                const target = rgba.toVar();
+                N.If(blendMode.equal(N.uint(0)), () => {
+                  target.assign(rgba.mul(N.vec4(1).add(sdfRgba).sub(sdfMask)));
+                })
+                  .ElseIf(blendMode.equal(N.uint(1)), () => {
+                    target.assign(
+                      rgba.mul(N.vec4(1).sub(sdfMask)).add(sdfRgba),
+                    );
+                  })
+                  .ElseIf(blendMode.equal(N.uint(2)), () => {
+                    target.assign(rgba.add(sdfRgba));
+                  });
+                rgba.assign(N.mix(rgba, target, factor));
+              },
+            );
+          });
+
           if (!deferColor) rgba.rgb.mulAssign(recolor.rgb);
           const opacityScale = recolor.a.mul(blockOpacity);
           N.If(
@@ -735,6 +723,16 @@ export function createGenerateProgram({
               shapeAmount.assign(encodeWideSemanticOpacity(semanticOpacity));
             });
           });
+
+          const lnScales = decodeLnScales(sourceB).add(objectLnScale).toVar();
+          const sourceQuaternion = decodeQuatSmallestThree32(sourceB.w).toVar();
+          N.If(objectReflected, () => {
+            sourceQuaternion.yz.negateAssign();
+          });
+          const quaternion = quatQuat(
+            objectQuaternion,
+            sourceQuaternion,
+          ).toVar();
 
           const center = sortCenter ?? relative.toVar();
           if (modify) {
@@ -766,10 +764,9 @@ export function createGenerateProgram({
         });
       });
       // Include transparent RAD entries and use the modified center when present.
-      if (sortCenter) onCenter?.(sortCenter);
+      if (sortCenter) onCenter?.(sortCenter, stochasticSeed);
     });
 
     if (language === "glsl") inRange.Else(() => N.Discard());
-    return stochasticSeed;
   };
 }

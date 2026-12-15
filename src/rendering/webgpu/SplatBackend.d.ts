@@ -12,5 +12,5 @@ export declare class WebGPUSplatBackend extends NodeSplatBackend {
     uniforms: Uniforms,
     options: SplatMaterialOptions,
   );
-  dispose(): void;
+  dispose(): Promise<void>;
 }

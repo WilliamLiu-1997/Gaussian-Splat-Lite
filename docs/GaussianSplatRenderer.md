@@ -98,7 +98,14 @@ See [Stochastic rendering](StochasticRendering.md) for setup.
 | `getCachedShaderModifiers()`             | Return a copy of each ordered modifier list currently cached by this renderer                                                 |
 | `releaseShaderModifiers(modifiers)`      | Release a saved list without interrupting active effects                                                                      |
 | `clearSplats()`                          | Clear the Splats from the display without removing models from the scene                                                      |
-| `dispose()`                              | Release this renderer's resources                                                                                             |
+| `dispose()`                              | Stop updates immediately. Await the returned promise before disposing the Three.js renderer                                   |
+
+When shutting down, let pending shader compilation finish before releasing the shared renderer.
+
+```js
+await splatRenderer.dispose();
+await renderer.dispose();
+```
 
 Custom settings on `splatRenderer.material` are preserved when switching between sorted and stochastic rendering.
 
@@ -179,8 +186,6 @@ const hit = await splatRenderer.pick({ ray });
 ```
 
 For streamed scenes, register `renderer.xr.getCamera()` and call `streaming.update()` after Three.js updates the eyes. See the [WebXR update examples](RadStreamScheduler.md#webxr).
-
-On native WebGPU, stereo shader preparation starts when the XR session begins. Splats appear in both eyes once their shaders are ready. The renderer reuses them on later sessions.
 
 For several views outside WebXR, render each one with its own camera. `ArrayCamera` is supported only in WebXR: elsewhere `update()` throws, and automatic draws skip the Splats and log an error. If each view needs its own sort order, give each camera its own Splat renderer on a separate layer.
 

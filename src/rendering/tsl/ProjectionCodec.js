@@ -11,7 +11,7 @@ const HALF_ONE = 0x3c00;
 // Range 0 uses 1/512. HDR ranges 2..7 use unsigned steps of 2^(2*range - 12).
 const rgbStepExponent = (range) => range.shiftLeft(1).max(N.uint(3)).add(115);
 
-const encodeProjectedRgb = N.Fn(([rgb]) => {
+export const encodeProjectedRgb = N.Fn(([rgb]) => {
   const highest = rgb.x.max(rgb.y).max(rgb.z);
   const range = N.select(
     highest.lessThan(4 - 0.5 / 512),
@@ -125,7 +125,6 @@ const fragmentRadiusSquared = (radius, wide) => {
  */
 export function packProjection(
   projection,
-  ndc,
   pixelScale,
   centerRange,
   minAlpha,
@@ -166,7 +165,7 @@ export function packProjection(
   );
   // Keep every visible Splat above the cutoff after rounding.
   const alpha = N.uint(
-    projection.rgba.a
+    projection.alpha
       .mul(ALPHA_STEPS)
       .add(0.5)
       .max(minAlpha.mul(ALPHA_STEPS).ceil())
@@ -190,9 +189,8 @@ export function packProjection(
     });
     edgeFade.assign(half.add(N.uint(3)).shiftRight(2).min(N.uint(0x1eff)));
   });
-  const rgb = encodeProjectedRgb(projection.rgba.rgb).toVar();
-  const first = N.uvec4(
-    N.packSnorm2x16(ndc.div(centerRange)),
+  const geometry = N.uvec4(
+    N.packSnorm2x16(projection.ndc.div(centerRange)),
     N.floatBitsToUint(projection.viewDepth),
     axis.bitAnd(N.uint(0xffffff)).bitOr(edgeFade.shiftLeft(24)),
     axis
@@ -201,16 +199,12 @@ export function packProjection(
       .bitOr(alpha.shiftLeft(20))
       .bitOr(edgeFade.shiftRight(8).shiftLeft(31)),
   );
-  const second = N.uvec4(
-    rgb.x,
-    rgb.y
-      .bitOr(kernelPowerCode.shiftLeft(4))
-      .bitOr(radiusCode.shiftLeft(18))
-      .bitOr(edgeFade.shiftRight(9).shiftLeft(28)),
-    0,
-    0,
-  );
-  return { first, second };
+  // Leave the low four bits for the color shared by both eyes.
+  const kernel = kernelPowerCode
+    .shiftLeft(4)
+    .bitOr(radiusCode.shiftLeft(18))
+    .bitOr(edgeFade.shiftRight(9).shiftLeft(28));
+  return { geometry, kernel };
 }
 
 /** Decode a projected record and expand the current geometry corner. */

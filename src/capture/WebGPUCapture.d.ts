@@ -11,6 +11,7 @@ export declare class WebGPUCapture {
   private outputColorSpace;
   private storageColorSpace;
   private toneMapping;
+  private dithering;
   constructor(renderer: WebGPURenderer);
   render(
     scene: THREE.Scene,

@@ -45,7 +45,6 @@ export declare class SplatAccumulator {
   version: number;
   private transformScale;
   private transformQuaternion;
-  private fallbackGenerator;
   private readonly sceneNodes;
   private readonly frameContext;
   /** The renderer's shader modifier programs. */

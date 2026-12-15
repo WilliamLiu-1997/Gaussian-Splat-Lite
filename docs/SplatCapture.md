@@ -145,7 +145,7 @@ Each capture draws the scene six times, so update reflections less often than yo
 
 ## Cleanup
 
-`capture.dispose()` releases the targets, cube maps, and other memory the capture holds. It does not dispose your Splat renderer or models.
+`capture.dispose()` releases the targets, cube maps, and other memory the capture holds. It does not dispose your Splat renderer or models. Await it before disposing the Three.js renderer.
 
 - The cube texture from `renderCubeMap()` belongs to the capture. Later calls redraw the same texture, or replace it when `size`, `near`, `far`, or the renderer's stencil setting change. `renderEnvMap()` leaves it untouched unless you captured it with `filter: true`.
 - Environment maps from `renderEnvMap()` belong to you. Call `envMap.dispose()` when you are done with one.

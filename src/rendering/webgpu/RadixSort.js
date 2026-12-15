@@ -1,9 +1,6 @@
 import * as N from "three/tsl";
-import {
-  IndirectStorageBufferAttribute,
-  StorageBufferAttribute,
-} from "three/webgpu";
-import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
+import { IndirectStorageBufferAttribute } from "three/webgpu";
+import { makeBufferRef, resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 /** Values of the GPU mode uniform. */
 export const RADIX_SORT_MODE_IDS = {
   full: 0,
@@ -35,12 +32,6 @@ function storage(buffer, name) {
   return N.storage(buffer.value, "uint")
     .setName(name)
     .onObjectUpdate(() => buffer.value);
-}
-function makeBuffer(count) {
-  return new StorageBufferAttribute(new Uint32Array(count), 1);
-}
-function makeBufferRef(count) {
-  return { value: makeBuffer(count) };
 }
 function workgroupIndex() {
   return N.workgroupId.y.mul(N.numWorkgroups.x).add(N.workgroupId.x);
@@ -307,7 +298,7 @@ function makeReorderTask({
               const maskIndex = maskWord.mul(RADIX_BUCKETS).add(tid);
               count.addAssign(
                 N.countOneBits(
-                  N.atomicAnd(digitMasks.element(maskIndex), N.uint(0)),
+                  N.atomicExchange(digitMasks.element(maskIndex), N.uint(0)),
                 ),
               );
             },
@@ -331,11 +322,12 @@ export class WebGPURadixSort {
     this.backend = options.backend;
     this.elementCount = N.uniform(0, "uint");
     // Count, padded histogram workgroups, and item count for each prefix level.
-    this.counts = makeBufferRef(PREFIX_LEVELS + 2);
+    this.counts = makeBufferRef("SplatRadix.counts", PREFIX_LEVELS + 2);
     this.sortDispatch = new IndirectStorageBufferAttribute(
       new Uint32Array(3),
       1,
     );
+    this.sortDispatch.name = "SplatRadix.dispatch";
     this.prefixLevels = [];
     // Mode of the last prepared sort; its pass count selects the output buffer.
     this.mode = "full";
@@ -348,12 +340,15 @@ export class WebGPURadixSort {
     this.capacity = safeCapacity;
     // Projection fills the borrowed buffer before each sort. Reuse it for
     // ping-pong instead of allocating and copying another full set of keys.
-    this.keys = [inputKeys, makeBufferRef(safeCapacity)];
-    this.values = [makeBufferRef(safeCapacity), makeBufferRef(safeCapacity)];
+    this.keys = [inputKeys, makeBufferRef("SplatRadix.keys", safeCapacity)];
+    this.values = [
+      makeBufferRef("SplatRadix.valuesA", safeCapacity),
+      makeBufferRef("SplatRadix.valuesB", safeCapacity),
+    ];
     const histogramCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(safeCapacity, ELEMENTS_PER_WORKGROUP);
-    this.blockSums = makeBufferRef(histogramCount);
+    this.blockSums = makeBufferRef("SplatRadix.blockSums", histogramCount);
     const counts = storage(this.counts, "gslRadixCounts").toReadOnly();
     this.createPrefixLevels(histogramCount, counts);
     // The first pass reads every input record; later passes read only the
@@ -497,11 +492,15 @@ export class WebGPURadixSort {
         currentCount,
         PREFIX_ITEMS_PER_WORKGROUP,
       );
-      const blockSums = makeBufferRef(blockCount);
+      const blockSums = makeBufferRef(
+        `SplatRadix.prefix${levelIndex}`,
+        blockCount,
+      );
       const dispatch = new IndirectStorageBufferAttribute(
         new Uint32Array(3),
         1,
       );
+      dispatch.name = `SplatRadix.prefixDispatch${levelIndex}`;
       const elementCount = counts.element(levelIndex + 2);
       const scan = makePrefixScanTask(items, blockSums, elementCount);
       const add =

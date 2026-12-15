@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { NodeMaterial, QuadMesh } from "three/webgpu";
+import { NodeMaterial } from "three/webgpu";
 import { SPLAT_TEX_WIDTH } from "../../data/defines.js";
 import { packAccumulator } from "../tsl/AccumulatorCodec.js";
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { makeWebGLGenerateUniforms } from "../uniforms.js";
 import sortMetric from "../webgl/shaders/sortMetric.glsl";
+import { triangle } from "../webgl/textureUtils.js";
 
 const splatSortMetric = N.glslFn(sortMetric);
 
@@ -15,10 +16,13 @@ const splatSortMetric = N.glslFn(sortMetric);
  */
 export class WebGLFallbackAccumulatorGenerator {
   constructor(needsSeeds, modifierProgram = null) {
+    this.pendingProgram = modifierProgram;
     this.uniforms = makeWebGLGenerateUniforms();
-    this.material = new NodeMaterial();
-    this.quad = new QuadMesh(this.material);
-    this.material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
+    const material = new NodeMaterial();
+    material.name = "Splats / Generate";
+    this.mesh = new THREE.Mesh(triangle, material);
+    material.vertexNode = N.vec4(N.positionGeometry.xy, 0, 1);
+
     const targetBase = uniformBinding(this.uniforms, "targetBase", "int");
     const generate = createGenerateProgram({
       uniforms: this.uniforms,
@@ -37,35 +41,29 @@ export class WebGLFallbackAccumulatorGenerator {
       );
       const accumulatorA = N.uvec4(0).toVar();
       second.assign(N.uvec4(0));
-      const writeDepth = (center) =>
+      const writeSortData = (center, stochasticSeed) => {
         depth.assign(
           N.floatBitsToUint(splatSortMetric(center, direction, radial)),
         );
+        if (needsSeeds) seed.assign(stochasticSeed);
+      };
       const emit = (splat) => {
         const packed = packAccumulator(splat);
         accumulatorA.assign(packed.first);
         second.assign(packed.second);
       };
-      const stochasticSeed = generate(index, emit, writeDepth);
-      if (needsSeeds) seed.assign(stochasticSeed);
+      generate(index, emit, writeSortData);
       return accumulatorA;
     })();
-    this.material.fragmentNode = needsSeeds
+    material.fragmentNode = needsSeeds
       ? N.outputStruct(first, second, depth, seed)
       : N.outputStruct(first, second, depth);
-    this.material.depthTest = false;
-    this.material.depthWrite = false;
-    this.material.blending = THREE.NoBlending;
-    this.material.toneMapped = false;
+    material.depthTest = false;
+    material.depthWrite = false;
+    material.blending = THREE.NoBlending;
+    material.toneMapped = false;
   }
   dispose() {
-    this.material.dispose();
+    this.mesh.material.dispose();
   }
-}
-/** A modifier program's generator for one output format. */
-export function getFallbackModifierGenerator(needsSeeds, program) {
-  return program.resource(
-    `fallback-${Number(needsSeeds)}`,
-    () => new WebGLFallbackAccumulatorGenerator(needsSeeds, program),
-  );
 }

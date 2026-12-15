@@ -13,7 +13,6 @@ import {
 import {
   N,
   cacheTexCoord,
-  load2D,
   loadArray,
   textureBinding,
   uniformBinding,
@@ -74,7 +73,7 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
         sample.x,
         sample.y.add(vStochasticOffset.shiftRight(10).mul(32)),
       );
-      const randomValue = N.float(load2D(stochasticNoise, coord).r)
+      const randomValue = N.float(stochasticNoise.load(coord).r)
         .add(0.5)
         .div(32768);
       if (coverage) coverage(alpha, randomValue);
@@ -230,7 +229,7 @@ export function createSplatNodeMaterial({
       }
     };
     const view = splatViewUniforms(uniforms, camera);
-    const { project } = createProjectionProgram(uniforms, view);
+    const { project } = createProjectionProgram(uniforms);
     const index = N.uint(N.instanceIndex)
       .mul(SPLATS_PER_INSTANCE)
       .add(N.uint(N.positionGeometry.z))
@@ -244,14 +243,14 @@ export function createSplatNodeMaterial({
         texel.div(N.uint(ORDERING_TEXTURE_WIDTH)),
       );
       splatIndex.assign(
-        load2D(accumulator.ordering, coord).element(index.bitAnd(3)),
+        accumulator.ordering.load(coord).element(index.bitAnd(3)),
       );
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
       const layout = uniformBinding(uniforms, "splatLayout", "uvec4");
       const texCoord = cacheTexCoord(splatIndex, layout).toVar();
       const source = readAccumulator(accumulator, texCoord);
-      const projected = project(source);
+      const projected = project(view, source);
       N.If(projected.valid, () => {
         const { xy, uv, radiusSquared } = splatCorner(
           projected,

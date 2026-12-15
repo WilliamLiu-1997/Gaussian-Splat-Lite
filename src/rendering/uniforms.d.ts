@@ -93,3 +93,4 @@ export declare function makeSplatUniforms(): {
 };
 export declare function makeWebGLGenerateUniforms(): Uniforms;
 export declare function makeGenerateUniforms(): Uniforms;
+export declare function resetGenerateTextures(uniforms: Uniforms): boolean;

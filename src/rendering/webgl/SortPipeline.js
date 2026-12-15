@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { compileMaterials } from "../compileModifierMaterials.js";
 import { SplatAccumulator } from "../SplatAccumulator.js";
 import { getSplatCapacity } from "../splatLayout.js";
 import { SPLATS_PER_ORDERING_ROW, emptyOrdering } from "../uniforms.js";
@@ -24,8 +25,28 @@ export class WebGLSortPipeline {
     this.waitingForDraw = false;
     this.channel = new MessageChannel();
     this.channel.port1.onmessage = () => this.resume();
-    this.updatePromise = null;
     this.queuedUpdate = null;
+
+    // Three skips draws with a pending pipeline. Queue updates until it is ready.
+    this.updatePromise = this.warmup()
+      .catch((error) => {
+        if (!owner.disposed) owner.reportRenderError(error);
+      })
+      .then(() => this.drainUpdates());
+  }
+
+  async warmup() {
+    const { owner } = this;
+    const { base } = owner.modifierPrograms;
+    const sorter = new RadixSort(owner.renderer, this.maxCapacity);
+    try {
+      await base.compileOnce(() =>
+        compileMaterials(owner.renderer, base, sorter),
+      );
+    } finally {
+      if (owner.disposed) sorter.dispose();
+      else this.sorter = sorter;
+    }
   }
 
   dispose() {

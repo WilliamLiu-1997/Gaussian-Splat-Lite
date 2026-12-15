@@ -6,7 +6,6 @@ import type { ProjectionCache } from "./ProjectionCache.js";
 /** Builds a projection graph from bindings owned by ProjectedSplats. */
 export declare function createProjectionKernel({
   uniforms,
-  eyeCount,
   modifierProgram,
   keys,
   seeds,
@@ -15,7 +14,6 @@ export declare function createProjectionKernel({
   cache,
 }: {
   uniforms: Uniforms;
-  eyeCount: number;
   modifierProgram?: SplatModifierProgram;
   keys: StorageBufferNode<"uint">;
   seeds: StorageBufferNode<"uint">;

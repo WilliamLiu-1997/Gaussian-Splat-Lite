@@ -1,4 +1,5 @@
-import type { NodeMaterial, QuadMesh } from "three/webgpu";
+import type { BufferGeometry, Mesh } from "three";
+import type { NodeMaterial } from "three/webgpu";
 import type { SplatModifierProgram } from "../SplatModifierPrograms.js";
 import type { Uniforms } from "../uniforms.js";
 
@@ -7,17 +8,12 @@ import type { Uniforms } from "../uniforms.js";
  * into integer textures.
  */
 export declare class WebGLFallbackAccumulatorGenerator {
+  pendingProgram: SplatModifierProgram | null;
   readonly uniforms: Uniforms;
-  readonly material: NodeMaterial;
-  readonly quad: QuadMesh;
+  readonly mesh: Mesh<BufferGeometry, NodeMaterial>;
   constructor(
     needsSeeds: boolean,
     modifierProgram?: SplatModifierProgram | null,
   );
   dispose(): void;
 }
-/** A modifier program's generator for one output format. */
-export declare function getFallbackModifierGenerator(
-  needsSeeds: boolean,
-  program: SplatModifierProgram,
-): WebGLFallbackAccumulatorGenerator;

@@ -1,20 +1,23 @@
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
+import { encodeProjectedRgb, packProjection } from "../tsl/ProjectionCodec.js";
 import { createProjectionProgram } from "../tsl/ProjectionProgram.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { INVALID_SORT_KEY, RADIX_SORT_MODE_IDS } from "./RadixSort.js";
 
 const WORKGROUP_SIZE = 256;
 
-function visibleInAnyEye(eyes) {
-  return eyes
-    .slice(1)
-    .reduce((any, eye) => any.or(eye.visible), eyes[0].visible);
+// An eye that misses a shared slot starts with zero alpha and a collapsed quad.
+function eyeOutput() {
+  return {
+    geometry: N.uvec4(0, N.floatBitsToUint(N.float(-1)), 0, 0).toVar(),
+    kernel: N.uint(0).toVar(),
+    visible: N.bool(false).toVar(),
+  };
 }
 
 /** Builds a projection graph from bindings owned by ProjectedSplats. */
 export function createProjectionKernel({
   uniforms,
-  eyeCount,
   modifierProgram,
   keys,
   seeds,
@@ -29,22 +32,27 @@ export function createProjectionKernel({
     language: "wgsl",
   });
   const base = u("targetBase", "uint");
-  const focalAdjustment = u("focalAdjustment", "float");
-  // Eye 0 reads the unsuffixed uniforms; later eyes append their index.
-  const eyes = Array.from({ length: eyeCount }, (_, eye) =>
-    eye ? `${eye}` : "",
-  ).map((suffix) => {
+  const stereo = u("stereo", "bool");
+  const {
+    projectCenter,
+    projectShape,
+    prepareShape,
+    visibleAlpha,
+    maxStdDev,
+    minAlpha,
+    clipXY,
+    focalAdjustment,
+  } = createProjectionProgram(uniforms);
+  const eyes = ["", "1"].map((suffix) => {
     const renderSize = u(`renderSize${suffix}`, "vec2");
     return {
-      ...createProjectionProgram(uniforms, {
-        projectionMatrix: u(`projectionMatrix${suffix}`, "mat4"),
-        renderToViewQuat: u(`renderToViewQuat${suffix}`, "vec4"),
-        renderToViewPos: u(`renderToViewPos${suffix}`, "vec3"),
-        renderToViewScale: u(`renderToViewScale${suffix}`, "float"),
-        near: u(`near${suffix}`, "float"),
-        far: u(`far${suffix}`, "float"),
-        renderSize,
-      }),
+      projectionMatrix: u(`projectionMatrix${suffix}`, "mat4"),
+      renderToViewQuat: u(`renderToViewQuat${suffix}`, "vec4"),
+      renderToViewPos: u(`renderToViewPos${suffix}`, "vec3"),
+      renderToViewScale: u(`renderToViewScale${suffix}`, "float"),
+      near: u(`near${suffix}`, "float"),
+      far: u(`far${suffix}`, "float"),
+      renderSize,
       pixelScale: renderSize.mul(focalAdjustment).mul(0.5),
     };
   });
@@ -54,72 +62,84 @@ export function createProjectionKernel({
   const radial = u("sortRadial", "bool");
   const sortMode = u("sortMode", "uint");
   const front = sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.front));
-  const centerRange = u("clipXY", "float").abs().max(1).mul(1.000001);
-  const minAlpha = u("minAlpha", "float");
-  const maxStdDev = u("maxStdDev", "float");
+  const centerRange = clipXY.abs().max(1).mul(1.000001);
+
   return N.Fn(() => {
     const index = N.uint(N.instanceIndex);
     const mappingIndex = base.add(index).toVar();
     // Hidden ranges and deleted splats still occupy their mapping indices.
     const sortKey = N.uint(INVALID_SORT_KEY).toVar();
 
+    const discard = () => {
+      keys.element(mappingIndex).assign(sortKey);
+      N.Return();
+    };
+
     let centers;
     const cull = (center) => {
-      centers = eyes.map(({ projectCenter }) => projectCenter(center));
-      N.If(visibleInAnyEye(centers).not(), () => {
-        keys.element(mappingIndex).assign(sortKey);
-        N.Return();
-      });
+      const left = projectCenter(eyes[0], center);
+      const right = projectCenter(eyes[1], center, stereo);
+      centers = [left, right];
+      N.If(left.visible.or(right.visible).not(), discard);
     };
 
     const emit = (splat) => {
-      const source = {
-        center: splat.center,
-        lnScales: splat.lnScales,
-        quaternion: splat.quaternion,
-        rgb: splat.rgba.rgb,
-        alphaShape: N.vec2(splat.rgba.a, splat.shapeAmount),
-      };
-      const projected = eyes.map(({ project }, eye) => {
-        const projection = project(source, centers?.[eye]);
-        const extent = projection.axis1.abs().add(projection.axis2.abs());
-        const ndc = projection.clipCenter.xy.div(projection.clipCenter.w);
-        // Reject only quads wholly outside the viewport; clipXY and every
-        // existing visual cutoff remain part of the shared projection math.
-        const onscreen = N.all(ndc.abs().lessThanEqual(extent.add(1)));
-        return { projection, ndc, visible: projection.valid.and(onscreen) };
-      });
-      N.If(visibleInAnyEye(projected), () => {
-        const rgb = splat.finishColor?.().max(0).toVar();
+      N.If(visibleAlpha(splat.rgba.a).not(), discard);
+      const shape = prepareShape(splat, splat.rgba.a, splat.shapeAmount);
+      const left = eyeOutput();
+      const right = eyeOutput();
 
+      const projectEye = (eye, output) => {
+        const view = eyes[eye];
+        const center = centers?.[eye] ?? projectCenter(view, splat.center);
+        N.If(center.visible, () => {
+          projectShape(view, center, shape, (result) => {
+            const ndc = center.clipCenter.xy.div(center.clipCenter.w).toVar();
+            const axis1 = result.axis1.toVar();
+            const axis2 = result.axis2.toVar();
+            // Reject only quads wholly outside the viewport.
+            const extent = axis1.abs().add(axis2.abs());
+            N.If(N.all(ndc.abs().lessThanEqual(extent.add(1))), () => {
+              const packed = packProjection(
+                {
+                  ...result,
+                  axis1,
+                  axis2,
+                  kernelPower: shape.kernelPower,
+                  ndc,
+                },
+                view.pixelScale,
+                centerRange,
+                minAlpha,
+                maxStdDev,
+              );
+              output.geometry.assign(packed.geometry);
+              output.kernel.assign(packed.kernel);
+              output.visible.assign(true);
+            });
+          });
+        });
+      };
+
+      projectEye(0, left);
+      N.If(stereo, () => {
+        projectEye(1, right);
+      });
+
+      N.If(left.visible.or(right.visible), () => {
         // Compact survivors and their stable seeds into the same slots.
         const slot = N.atomicAdd(counter.element(0), N.uint(1)).toVar();
-        projected.forEach(({ projection, ndc, visible: eyeVisible }, eye) => {
-          const cacheIndex = viewStride.mul(eye).add(slot);
-          const write = () => {
-            if (rgb) projection.rgba.rgb.assign(rgb);
-            cache.write(
-              cacheIndex,
-              projection,
-              ndc,
-              eyes[eye].pixelScale,
-              centerRange,
-              minAlpha,
-              maxStdDev,
-            );
-          };
-          if (eyeCount > 1) {
-            N.If(eyeVisible, write).Else(() => {
-              cache.writeHidden(cacheIndex);
-            });
-          } else {
-            write();
-          }
+        const color = splat.finishColor?.() ?? splat.rgba.rgb;
+        const rgb = encodeProjectedRgb(color.max(0)).toVar();
+        cache.write(slot, left, rgb);
+        N.If(stereo, () => {
+          cache.write(viewStride.add(slot), right, rgb);
         });
+
         N.If(front, () => {
           seeds.element(slot).assign(splat.stochasticSeed);
         });
-        const center = source.center.add(sortOffset);
+        const center = splat.center.add(sortOffset);
         const metric = N.float().toVar();
         N.If(radial, () => {
           metric.assign(center.length());
@@ -166,9 +186,5 @@ export function createProjectionKernel({
     keys.element(mappingIndex).assign(sortKey);
   })()
     .compute(1, [WORKGROUP_SIZE])
-    .setName(
-      eyeCount > 1
-        ? `Splat project compact ${eyeCount} eyes`
-        : "Splat project compact",
-    );
+    .setName("Splat project compact");
 }

@@ -20,5 +20,5 @@ export declare function createGenerateProgram({
     shapeAmount: Node<"float">;
     stochasticSeed: Node<"uint">;
   }) => void,
-  onCenter?: (center: Node<"vec3">) => void,
-) => Node<"uint">;
+  onCenter?: (center: Node<"vec3">, stochasticSeed: Node<"uint">) => void,
+) => void;

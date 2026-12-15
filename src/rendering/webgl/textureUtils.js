@@ -1,3 +1,8 @@
+import { QuadMesh } from "three/webgpu";
+
+// Share the fullscreen triangle and camera without QuadMesh.render replacing the vertex node.
+export const { geometry: triangle, camera: passCamera } = new QuadMesh(null);
+
 // "Identity" vertex shader that just passes through the position.
 export const IDENT_VERTEX_SHADER = `
 precision highp float;

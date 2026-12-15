@@ -10,14 +10,10 @@ import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
-import { ProjectionSlots } from "./ProjectionSlots.js";
+import { ProjectionSlots, assertCompiled } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
-import { resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
-import { StereoProjection } from "./StereoProjection.js";
+import { makeBufferRef, resizeGpuUintBuffer } from "./resizeGpuUintBuffer.js";
 
-function buffer(name) {
-  return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
-}
 /**
  * Stores in `jitter` the NDC translation that `jittered` adds to `base`, as
  * sub-pixel view offsets do. Returns false for any other difference.
@@ -45,9 +41,21 @@ function getProjectionJitter(jittered, base, jitter) {
 function bindBuffer(ref) {
   // Stable binding names let projection slots share the same WGSL program.
   return N.storage(ref.value, "uint")
-    .setName(ref.name)
+    .setName(ref.value.name)
     .onObjectUpdate(() => ref.value);
 }
+function eyeUniforms(suffix) {
+  return {
+    [`projectionMatrix${suffix}`]: { value: new THREE.Matrix4() },
+    [`renderToViewQuat${suffix}`]: { value: new THREE.Quaternion() },
+    [`renderToViewPos${suffix}`]: { value: new THREE.Vector3() },
+    [`renderToViewScale${suffix}`]: { value: 1 },
+    [`near${suffix}`]: { value: 0.1 },
+    [`far${suffix}`]: { value: 1000 },
+    [`renderSize${suffix}`]: { value: new THREE.Vector2() },
+  };
+}
+
 /** Fixed compute graph. Source mappings and storage may change without rebuilding shaders. */
 export class ProjectedSplats {
   constructor(renderer, uniforms) {
@@ -55,11 +63,13 @@ export class ProjectedSplats {
     this.uniforms = uniforms;
     // The GPU writes index and instance counts for the active draw mode.
     this.indirect = new IndirectStorageBufferAttribute(new Uint32Array(5), 1);
+    this.indirect.name = "gslDrawIndirect";
     this.error = null;
     this.cache = new ProjectionCache();
     this.visibleCount = new StorageBufferAttribute(new Uint32Array(1), 1);
-    this.keys = buffer("gslProjectionKeys");
-    this.seeds = buffer("gslProjectionSeeds");
+    this.visibleCount.name = "gslVisibleCount";
+    this.keys = makeBufferRef("gslProjectionKeys");
+    this.seeds = makeBufferRef("gslProjectionSeeds");
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -77,13 +87,9 @@ export class ProjectedSplats {
     this.limits = renderer.backend.device.limits;
     this.state = {
       ...uniforms,
-      projectionMatrix: { value: new THREE.Matrix4() },
-      renderToViewQuat: { value: new THREE.Quaternion() },
-      renderToViewPos: { value: new THREE.Vector3() },
-      renderToViewScale: { value: 1 },
-      near: { value: 0.1 },
-      far: { value: 1000 },
-      renderSize: { value: new THREE.Vector2() },
+      ...eyeUniforms(""),
+      ...eyeUniforms("1"),
+      stereo: { value: false },
       // Projected records of each eye start one capacity after the last.
       viewStride: { value: 1 },
       sortDirection: { value: new THREE.Vector3() },
@@ -135,7 +141,6 @@ export class ProjectedSplats {
     })()
       .compute(1, [1])
       .setName("Splat visible draw arguments");
-    this.ensureEyeUniforms(2);
     this.slots = new ProjectionSlots(
       () => this.createBindings(),
       (node) => {
@@ -144,32 +149,17 @@ export class ProjectedSplats {
     );
     this.nodes = [this.resetCount, this.finish, ...this.sorter.nodes];
     this.initialized = false;
+    const startup = [...this.nodes, ...this.slots.base.map(({ node }) => node)];
     this.ready = renderer
-      .compileComputeAsync([
-        ...this.nodes,
-        ...this.slots.views[0].map(({ node }) => node),
-      ])
+      .compileComputeAsync(startup)
       .then(() => {
+        assertCompiled(renderer, startup);
         this.initialized = true;
       })
       .catch((error) => {
         this.error = error;
       });
     this.kernelWork = this.ready;
-    this.stereo = new StereoProjection(
-      (program) =>
-        this.queueCompile(() =>
-          program
-            ? this.slots.prepareModifierProgram(renderer, program, 2)
-            : this.slots.prepareStereo(renderer),
-        ),
-      () => {
-        if (!this.disposed && renderer.xr.isPresenting) this.onViewsChanged?.();
-      },
-    );
-    this.onSessionStart = () => this.stereo.start(this.slots.programs.keys());
-    renderer.xr.addEventListener("sessionstart", this.onSessionStart);
-    if (renderer.xr.isPresenting) this.onSessionStart();
     renderer.xr.addEventListener("sessionend", this.onSessionEnd);
   }
 
@@ -192,34 +182,14 @@ export class ProjectedSplats {
       cache: this.cache,
     };
   }
-  /** Projection uniforms of the precompiled eyes after the first. */
-  ensureEyeUniforms(eyeCount) {
-    for (let eye = 1; eye < eyeCount; eye++) {
-      Object.assign(this.state, {
-        [`projectionMatrix${eye}`]: { value: new THREE.Matrix4() },
-        [`renderToViewQuat${eye}`]: { value: new THREE.Quaternion() },
-        [`renderToViewPos${eye}`]: { value: new THREE.Vector3() },
-        [`renderToViewScale${eye}`]: { value: 1 },
-        [`near${eye}`]: { value: 0.1 },
-        [`far${eye}`]: { value: 1000 },
-        [`renderSize${eye}`]: { value: new THREE.Vector2() },
-      });
-    }
-  }
-  queueCompile(compile) {
+  compileModifierProgram(program) {
     const ready = this.kernelWork.then(() => {
       if (this.error) throw this.error;
       if (this.disposed) throw new Error("Splat renderer is disposed");
-      return compile();
+      return this.slots.prepareModifierProgram(this.renderer, program);
     });
     this.kernelWork = ready.catch(() => {});
     return ready;
-  }
-
-  compileModifierProgram(program) {
-    return this.queueCompile(() =>
-      this.slots.prepareModifierProgram(this.renderer, program, 1),
-    );
   }
 
   /** Compact storage and refresh existing bindings without compiling or stopping draws. */
@@ -350,16 +320,13 @@ export class ProjectedSplats {
     const multiView = cameras[0] !== camera;
     // WebXR eyes share one generated, culled, compacted and sorted set, like
     // one head; each eye still gets its exact projection.
-    if (
-      this.disposed ||
-      !this.initialized ||
-      (cameras.length === 2 &&
-        (!this.stereo.started || !this.stereo.ready(null)))
-    ) {
+    if (this.disposed || !this.initialized) {
       geometry.setIndirect(null);
       geometry.instanceCount = 0;
       return false;
     }
+    if (cameras.length > 2)
+      throw new RangeError("WebGPU Splat projection supports one or two views");
     this.resize(accumulator.numSplats, cameras.length);
     const { uniforms } = this;
     const stochastic = uniforms.stochastic.value;
@@ -432,25 +399,27 @@ export class ProjectedSplats {
       return true;
     // A failed or partially submitted update must not reuse the old snapshot.
     this.projectedInputs.length = 0;
-    if (
-      cameras.length === 2 &&
-      !this.stereo.modifiersReady(accumulator, cameras)
-    ) {
-      geometry.setIndirect(null);
-      geometry.instanceCount = 0;
-      return false;
-    }
+    this.state.stereo.value = cameras.length === 2;
     cameras.forEach((view, eye) => {
       this.setEye(eye, view, monoProjection, accumulator);
     });
     this.setSortPose(poseViews, accumulator);
     const pending = [this.resetCount];
+    const { inspector } = this.renderer;
+    const profiling = inspector.isRendererInspector && inspector.enabled;
+    if (profiling) pending.name = "Splats / Projection";
     this.slots.dispatch(this.renderer, accumulator, cameras, pending);
-    pending.push(
-      this.finish,
-      ...this.sorter.prepare(accumulator.numSplats, sortMode),
-    );
-    this.renderer.compute(pending);
+    pending.push(this.finish);
+    const sort = this.sorter.prepare(accumulator.numSplats, sortMode);
+    if (profiling) {
+      // The Inspector times one compute call at a time.
+      sort.name = "Splats / Radix sort";
+      this.renderer.compute(pending);
+      this.renderer.compute(sort);
+    } else {
+      pending.push(...sort);
+      this.renderer.compute(pending);
+    }
     this.pendingInputs = this.projectedInputs;
     this.projectedInputs = inputs;
     return true;
@@ -492,13 +461,13 @@ export class ProjectedSplats {
     );
   }
   dispose() {
-    if (this.disposed) return;
+    if (this.disposed) return this.kernelWork;
     this.disposed = true;
     this.projectedInputs.length = 0;
     this.pendingInputs.length = 0;
-    this.renderer.xr.removeEventListener("sessionstart", this.onSessionStart);
     this.renderer.xr.removeEventListener("sessionend", this.onSessionEnd);
-    void this.kernelWork.then(() => this.disposeResources());
+    this.kernelWork = this.kernelWork.then(() => this.disposeResources());
+    return this.kernelWork;
   }
   disposeResources() {
     this.slots.dispose();

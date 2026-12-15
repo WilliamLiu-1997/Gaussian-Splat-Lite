@@ -1,6 +1,8 @@
 import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatModifierProgram } from "./SplatModifierPrograms.js";
-export declare function compileModifierMaterials(
+import type { RadixSort } from "./webgl/RadixSort.js";
+export declare function compileMaterials(
   renderer: GaussianSplatCompatibleRenderer,
   program: SplatModifierProgram,
+  sorter?: RadixSort,
 ): Promise<void>;

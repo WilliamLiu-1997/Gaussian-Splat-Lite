@@ -236,7 +236,9 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
    */
   releaseShaderModifiers(modifiers: readonly SplatModifier[]): void;
   /** @internal */ readonly modifierPrograms: SplatModifierPrograms;
-  dispose(): void;
+  private disposal?;
+  /** Stops updates immediately. Await this before disposing the Three.js renderer. */
+  dispose(): Promise<void>;
   /** Only native WebGPU guarantees a fresh order before every draw. */
   get synchronousSort(): boolean;
   setDirty(): void;

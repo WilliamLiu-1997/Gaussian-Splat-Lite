@@ -6,7 +6,7 @@ import {
 } from "../utils/cameraViews.js";
 import { resolveTimer } from "../utils/three.js";
 import { configureSplatOutput, createSplatBackend } from "./backend.js";
-import { compileModifierMaterials } from "./compileModifierMaterials.js";
+import { compileMaterials } from "./compileModifierMaterials.js";
 import { MaterialState } from "./MaterialState.js";
 import { SplatPicker } from "./picking/SplatPicker.js";
 import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
@@ -19,6 +19,7 @@ import { WebGLSortPipeline } from "./webgl/SortPipeline.js";
 const renderToViewScaleTmp = new THREE.Vector3();
 const renderToViewMatrixTmp = new THREE.Matrix4();
 const renderTranslationTmp = new THREE.Matrix4();
+const pendingDisposals = new WeakMap();
 const UNSUPPORTED_CAMERA =
   "GaussianSplatRenderer draws ArrayCamera only for WebXR; render other views with separate cameras";
 /**
@@ -139,7 +140,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
       projection.ready.then(() => {
         if (!this.disposed) this.setDirty();
       });
-      // XR warmup and session end can require a new draw.
+      // Release the second view's storage on the next draw after XR ends.
       projection.onViewsChanged = () => {
         if (!this.disposed) this.setDirty();
       };
@@ -151,19 +152,12 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.display = new SplatAccumulator(this.modifierPrograms, limits);
     this.current = this.display;
   }
-  async prepareShaderModifiers(modifiers) {
-    const program = await this.modifierPrograms.prepare(modifiers, (program) =>
+  prepareShaderModifiers(modifiers) {
+    return this.modifierPrograms.prepare(modifiers, (program) =>
       this.backend.kind === "webgpu"
         ? this.backend.projection.compileModifierProgram(program)
-        : compileModifierMaterials(this.renderer, program),
+        : compileMaterials(this.renderer, program),
     );
-    if (
-      program &&
-      this.backend.kind === "webgpu" &&
-      this.renderer.xr.isPresenting &&
-      !program.disposed
-    )
-      await this.backend.projection.stereo.prepare(program);
   }
   getCachedShaderModifiers() {
     return this.modifierPrograms.getCachedModifiers();
@@ -188,7 +182,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     return makeSplatUniforms();
   }
   dispose() {
-    if (this.disposed) return;
+    if (this.disposed) return this.disposal;
     this.disposed = true;
     this.setModifierScene(null);
     clearTimeout(this.updateTimeoutId);
@@ -200,11 +194,20 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.maxSplats = 0;
     this.activeSplats = 0;
     // Programs release their nodes before the backend frees shared storage.
-    this.modifierPrograms.dispose();
-    this.backend.dispose();
+    const programs = this.modifierPrograms.dispose();
+    const backend = this.backend.dispose();
     this.uniforms.stochasticNoise.value.dispose();
     this.display.dispose();
     for (const geometry of this.geometries) geometry.dispose();
+
+    // Offscreen passes can share the Three.js renderer with the main view.
+    this.disposal = Promise.all([
+      pendingDisposals.get(this.renderer),
+      programs,
+      backend,
+    ]).then(() => {});
+    pendingDisposals.set(this.renderer, this.disposal);
+    return this.disposal;
   }
   /** Only native WebGPU guarantees a fresh order before every draw. */
   get synchronousSort() {

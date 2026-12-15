@@ -1,17 +1,18 @@
-import type { RenderTarget, Texture } from "three";
+import type * as THREE from "three";
 import type { GaussianSplatCompatibleRenderer } from "../rendererUtils.js";
 
 export declare class SortPass {
-  readonly bindings: { value: Texture | number }[];
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  readonly bindings: { value: THREE.Texture | number }[];
   constructor(
     renderer: GaussianSplatCompatibleRenderer,
     source: string,
-    inputs: Record<string, Texture | number>,
+    inputs: Record<string, THREE.Texture | number>,
     masks?: boolean,
   );
   draw(
-    target: RenderTarget,
-    values: (Texture | number)[],
+    target: THREE.RenderTarget,
+    values: (THREE.Texture | number)[],
     layer?: number,
   ): void;
   dispose(): void;

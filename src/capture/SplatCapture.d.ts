@@ -62,6 +62,7 @@ export declare class SplatCapture {
   /** The caller owns the result; texture.dispose() also releases its render target. */
   renderEnvMap(options: SplatCaptureEnvOptions): Promise<THREE.Texture>;
   recurseSetEnvMap(root: THREE.Object3D, envMap: THREE.Texture): void;
-  dispose(): void;
+  /** Await this before disposing the shared Three.js renderer. */
+  dispose(): Promise<void>;
 }
 export {};

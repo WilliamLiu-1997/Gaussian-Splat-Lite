@@ -30,10 +30,6 @@ export declare function textureBinding(
   name: string,
   rawCoordinates?: boolean,
 ): TextureNode<"uvec4">;
-export declare function load2D<T extends TextureNode<unknown>>(
-  binding: T,
-  coord: Node<"ivec2">,
-): T;
 export declare function loadArray<T extends TextureNode<unknown>>(
   binding: T,
   coord: Node<"ivec3">,

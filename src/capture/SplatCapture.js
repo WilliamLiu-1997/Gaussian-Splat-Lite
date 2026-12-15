@@ -385,9 +385,9 @@ export class SplatCapture {
     });
   }
   dispose() {
-    if (this.disposed) return;
+    const done = this.captureRenderer.dispose();
+    if (this.disposed) return done;
     this.disposed = true;
-    this.captureRenderer.dispose();
     this.capturePass.dispose();
     this.target?.dispose();
     this.backTarget?.dispose();
@@ -400,5 +400,6 @@ export class SplatCapture {
     this.cubeRenders.clear();
     this.lastCube = null;
     this.pmrem = null;
+    return done;
   }
 }

@@ -1,34 +1,43 @@
-import { BufferGeometry, Mesh, OrthographicCamera, Scene } from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { Mesh, Scene } from "three";
 import { isWebGPURenderer } from "./rendererUtils.js";
-import { makeGenerateUniforms } from "./uniforms.js";
+import { resetGenerateTextures } from "./uniforms.js";
 import {
   createWebGLAccumulatorTarget,
-  getWebGLGenerateMaterial,
+  getWebGLGenerator,
 } from "./webgl/AccumulatorGenerator.js";
-import { withWebGLTarget } from "./webgl/textureUtils.js";
-import { getFallbackModifierGenerator } from "./webgl-fallback/AccumulatorGenerator.js";
-import { compileFallbackMaterial } from "./webgl-fallback/compileMaterials.js";
+import { watchShaderErrors } from "./webgl/shaderErrors.js";
+import { passCamera, triangle, withWebGLTarget } from "./webgl/textureUtils.js";
 
-const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const geometry = new BufferGeometry();
 const emptyScene = new Scene();
-const pending = new WeakMap();
 
-// Three keeps one active render compilation state per WebGPURenderer.
-function schedule(renderer, build) {
-  if (!isWebGPURenderer(renderer)) return build();
-  const previous = pending.get(renderer) ?? Promise.resolve();
-  const ready = previous.then(build);
-  pending.set(
-    renderer,
-    ready.catch(() => {}),
-  );
-  return ready;
+async function compilePasses(renderer, generators, sortPasses) {
+  const passes = [...generators, ...sortPasses];
+  if (!isWebGPURenderer(renderer)) {
+    renderer.setRenderTarget(generators[0][1]);
+    const materials = passes.map(([pass]) => pass.mesh.material);
+    const mesh = new Mesh(triangle, materials);
+    return renderer.compileAsync(mesh, passCamera, emptyScene);
+  }
+
+  for (const [{ uniforms }] of generators) prepareWarmup(uniforms);
+
+  // TSL needs each output layout, including both RG and RGBA for Gather.
+  const work = passes.map(([{ mesh }, output]) => {
+    renderer.setRenderTarget(output);
+    return renderer.compileAsync(mesh, passCamera, emptyScene);
+  });
+
+  // Keep all targets alive until the last compile finishes.
+  const results = await Promise.allSettled(work);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
 }
 
-export function compileModifierMaterials(renderer, program) {
-  return schedule(renderer, () => compileGenerateMaterials(renderer, program));
+function prepareWarmup(uniforms) {
+  // Three binds textures even for a zero-count draw. The last mesh may be disposed.
+  resetGenerateTextures(uniforms);
+  uniforms.targetCount.value = 0;
+  uniforms.modifierParameters.value = null;
 }
 
 async function waitForDraws(gl) {
@@ -48,53 +57,48 @@ async function waitForDraws(gl) {
   }
 }
 
-async function compileGenerateMaterials(renderer, program) {
-  const fallback = isWebGPURenderer(renderer);
-  const gl = renderer.getContext();
-  const defaults = makeGenerateUniforms();
+async function warmup(renderer, program, generators, sortPasses, check) {
+  try {
+    await withWebGLTarget(renderer, () =>
+      compilePasses(renderer, generators, sortPasses),
+    );
 
-  // Three binds textures even for a zero-count draw. The last mesh may be disposed.
-  function prepareWarmup(uniforms) {
-    for (const name in defaults) {
-      const { value } = defaults[name];
-      if (value?.isTexture) uniforms[name].value = value;
-    }
-    uniforms.targetCount.value = 0;
-    uniforms.modifierParameters.value = null;
-  }
-
-  for (const seeds of [false, true]) {
-    const target = createWebGLAccumulatorTarget(1, 1, 1, seeds);
-    try {
-      const generator = fallback
-        ? getFallbackModifierGenerator(seeds, program)
-        : null;
-      const material =
-        generator?.material ?? getWebGLGenerateMaterial(seeds, program);
-      if (generator) {
-        prepareWarmup(generator.uniforms);
-        await compileFallbackMaterial(renderer, generator.quad, target);
-      } else {
-        await withWebGLTarget(renderer, () => {
-          renderer.setRenderTarget(target);
-          return renderer.compileAsync(
-            new Mesh(geometry, material),
-            camera,
-            emptyScene,
-          );
-        });
-      }
-
-      // A regular draw can change the bindings while compilation is pending.
-      withWebGLTarget(renderer, () => {
+    if (check?.error) throw check.error;
+    if (program.disposed) return;
+    // A regular draw can change the bindings while compilation is pending.
+    withWebGLTarget(renderer, () => {
+      for (const [{ mesh, uniforms }, target] of generators) {
         renderer.setRenderTarget(target);
-        prepareWarmup(generator?.uniforms ?? material.uniforms);
-        if (generator) renderer.render(generator.quad, generator.quad.camera);
-        else new FullScreenQuad(material).render(renderer);
-      });
-    } finally {
-      target.dispose();
-    }
+        prepareWarmup(uniforms);
+        renderer.render(mesh, passCamera);
+      }
+      for (const [pass, output] of sortPasses) pass.draw(output, []);
+    });
+    check?.finish();
+  } finally {
+    check?.dispose();
+    for (const [, target] of generators) target.dispose();
   }
-  await waitForDraws(gl);
+}
+
+export async function compileMaterials(renderer, program, sorter) {
+  if (program.disposed) return;
+  const generate = (seeds) => [
+    getWebGLGenerator(renderer, seeds, program),
+    createWebGLAccumulatorTarget(1, 1, 1, seeds),
+  ];
+
+  if (sorter) {
+    const passes = sorter.warmupPasses();
+    return warmup(renderer, program, [generate(false), generate(true)], passes);
+  }
+
+  // Validate custom shaders one variant at a time so an error stops preparation.
+  for (const seeds of [false, true]) {
+    const pass = generate(seeds);
+    const check = watchShaderErrors(renderer, pass[0]);
+    await warmup(renderer, program, [pass], [], check);
+    if (program.disposed) return;
+  }
+  await waitForDraws(renderer.getContext());
 }

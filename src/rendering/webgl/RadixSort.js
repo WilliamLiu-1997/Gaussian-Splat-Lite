@@ -26,15 +26,23 @@ const targetOptions = {
   type: THREE.UnsignedIntType,
 };
 
-function target(options) {
-  return new THREE.WebGLRenderTarget(1, 1, { ...targetOptions, ...options });
+function target(name, options) {
+  const output = new THREE.WebGLRenderTarget(1, 1, {
+    ...targetOptions,
+    ...options,
+  });
+  output.texture.name = `SplatRadix.${name}`;
+  return output;
 }
 
-function pairTarget() {
-  return new THREE.WebGLArrayRenderTarget(1, 1, 1, {
+function pairTarget(name) {
+  // tileIndex needs one column of 16 texels even for a zero-count warmup.
+  const output = new THREE.WebGLArrayRenderTarget(16, 1, 1, {
     ...targetOptions,
     format: THREE.RGIntegerFormat,
   });
+  output.texture.name = `SplatRadix.${name}`;
+  return output;
 }
 
 function bandHeight(width, count, band) {
@@ -50,8 +58,10 @@ function treeDepth(count) {
   return Math.max(2, Math.ceil(Math.log2(count / 128) / 2));
 }
 
-function pass(renderer, kernel, inputs, masks) {
-  return new SortPass(renderer, `${layout}\n${kernel}`, inputs, masks);
+function pass(renderer, name, kernel, inputs, masks) {
+  const pass = new SortPass(renderer, `${layout}\n${kernel}`, inputs, masks);
+  pass.mesh.material.name = `Splat sort / ${name}`;
+  return pass;
 }
 
 /** Stable four-bit radix passes. The output rank selects its input through a
@@ -62,37 +72,45 @@ export class RadixSort {
     this.capacity = 0;
     this.fallback = isWebGPURenderer(renderer);
 
-    this.a = pairTarget();
-    this.b = pairTarget();
-    this.histogram = target({ count: 2 });
-    this.ordering = target();
-    this.leaves = target();
-    this.ranges = target();
+    this.a = pairTarget("pairsA");
+    this.b = pairTarget("pairsB");
+    this.histogram = target("histogram", { count: 2 });
+    this.histogram.textures[1].name = "SplatRadix.masks";
+    this.ordering = target("ordering");
+    this.leaves = target("leaves");
+    this.ranges = target("ranges");
     this.levels = [];
-    this.digits = target();
+    this.digits = target("digits");
     this.digits.setSize(5, 1);
 
     const pairs = this.a.texture;
-    this.keys = pass(renderer, keys, {
+    this.keys = pass(renderer, "Keys", keys, {
       rowBase: 0,
       depths: emptySeedTexture,
-      width: 0,
+      width: this.a.width,
       count: 0,
       front: 0,
       flip: Number(this.fallback),
     });
-    this.count = pass(renderer, histogram, { pairs, shift: 0, count: 0 }, true);
-    this.reduce = pass(renderer, reduce, {
+    this.count = pass(
+      renderer,
+      "Histogram",
+      histogram,
+      { pairs, shift: 0, count: 0 },
+      true,
+    );
+    this.reduce = pass(renderer, "Reduce", reduce, {
       children: this.histogram.texture,
       stride: 0,
       count: 0,
     });
-    this.pack = pass(renderer, pack, { pairs, count: 0 });
+    this.pack = pass(renderer, "Pack", pack, { pairs, count: 0 });
 
     const inputs = {
       rowBase: 0,
       pairs,
-      ranges: this.ranges.texture,
+      // Gather also writes ranges during warmup, so it cannot sample that target.
+      ranges: this.digits.texture,
       count: 0,
       buildRanges: 0,
       masks: this.histogram.textures[1],
@@ -122,8 +140,21 @@ export class RadixSort {
           .reverse()
           .join("\n        "),
       );
-    this.gather = pass(renderer, kernel, inputs);
+    this.gather = pass(renderer, "Gather", kernel, inputs);
     this.levelBindings = this.gather.bindings.slice(-depth);
+  }
+
+  warmupPasses() {
+    this.renderer.initRenderTarget(this.digits);
+    const passes = [
+      [this.keys, this.a],
+      [this.count, this.histogram],
+      [this.reduce, this.leaves],
+      [this.gather, this.b],
+      [this.pack, this.ordering],
+    ];
+    if (this.fallback) passes.push([this.gather, this.ranges]);
+    return passes;
   }
 
   reserve(count, limits) {
@@ -152,7 +183,7 @@ export class RadixSort {
         !this.fallback && i < 4
           ? THREE.UnsignedShortType
           : THREE.UnsignedIntType;
-      this.levels[i] ??= target({ type });
+      this.levels[i] ??= target(`level${i}`, { type });
       resizeRows(this.levels[i], Math.ceil(groups / 16) * 256);
       i++;
     }
