@@ -177,19 +177,13 @@ vec4 decodeSplatRgba(uvec4 data, float alpha) {
 }
 
 vec3 decodeSplatShRgb(uint encoded) {
-    uint biasedBase = (encoded >> 27u) & 0x1fu;
-    // Re-bias the exponent from the packed bias of 15 to float32's bias of 127,
-    // then construct the exact power of two directly (127 - 15 = 112).
-    float divisor = uintBitsToFloat((biasedBase + 112u) << 23u) / 255.0;
-
-    vec3 rgb = vec3(uvec3(encoded & 0xffu, (encoded >> 8u) & 0xffu, (encoded >> 16u) & 0xffu));
-    rgb *= divisor;
-
-    return vec3(
-        ((encoded & 0x1000000u) != 0u) ? -rgb.r : rgb.r,
-        ((encoded & 0x2000000u) != 0u) ? -rgb.g : rgb.g,
-        ((encoded & 0x4000000u) != 0u) ? -rgb.b : rgb.b
-    );
+    // Add the packed exponent to 2^-15 / 255 to scale all three bytes.
+    const float base = 1.0 / (32768.0 * 255.0);
+    float scale = uintBitsToFloat(floatBitsToUint(base) + ((encoded >> 27u) << 23u));
+    uvec3 bytes = uvec3(encoded, encoded >> 8u, encoded >> 16u) & 0xffu;
+    vec3 rgb = vec3(bytes) * scale;
+    uvec3 signs = uvec3(encoded) & uvec3(0x1000000u, 0x2000000u, 0x4000000u);
+    return mix(rgb, -rgb, notEqual(signs, uvec3(0u)));
 }
 
 // Rotate vector v by quaternion q

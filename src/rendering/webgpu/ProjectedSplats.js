@@ -90,9 +90,7 @@ export class ProjectedSplats {
       ...uniforms,
       ...eyeUniforms(""),
       ...eyeUniforms("1"),
-      stereo: { value: false },
-      // Projected records of each eye start one capacity after the last.
-      viewStride: { value: 1 },
+      viewCount: { value: 1 },
       sortDirection: { value: new THREE.Vector3() },
       sortOffset: { value: new THREE.Vector3() },
       sortRadial: { value: false },
@@ -225,11 +223,8 @@ export class ProjectedSplats {
     if (refresh.size) await this.renderer.compileComputeAsync([...refresh]);
   }
   vertexData(camera, stochastic) {
-    const multiView = getViews(camera)[0] !== camera;
-    const eye = multiView ? N.cameraIndex : N.uint(0);
-    const stride = uniformBinding(this.state, "viewStride", "uint");
-    // Compute the eye offset before looking up its order.
-    const base = eye.mul(stride).toVar();
+    const views = getViews(camera);
+    const multiView = views[0] !== camera;
     const i = N.uint(N.instanceIndex)
       .mul(SPLATS_PER_INSTANCE)
       .add(N.uint(N.positionGeometry.z));
@@ -265,8 +260,11 @@ export class ProjectedSplats {
       stochasticSeed?.assign(
         bindBuffer(this.seeds).toReadOnly().element(cacheIndex),
       );
+      const coord = this.cache.coord(cacheIndex);
+      if (views.length === 2)
+        coord.y.assign(coord.y.mul(2).add(N.int(N.cameraIndex)));
       const projected = this.cache.read(
-        base.add(cacheIndex),
+        coord,
         pixelScale,
         centerRange,
         uniformBinding(this.state, "projectionJitter", "vec2"),
@@ -299,7 +297,7 @@ export class ProjectedSplats {
     return resizeGpuUintBuffer(
       this.renderer.backend,
       this.seeds.value,
-      this.uniforms.stochastic.value ? this.state.viewStride.value : 1,
+      this.uniforms.stochastic.value ? this.keys.value.count : 1,
     );
   }
 
@@ -312,15 +310,19 @@ export class ProjectedSplats {
       return false;
 
     // Empty bindings need one element, which must not count toward growth.
-    const stride = Math.max(1, capacity);
-    const size = getSplatTextureSize(stride * viewCapacity, this.limits);
+    const slots = Math.max(1, capacity);
+    const size = getSplatTextureSize(
+      slots,
+      this.limits,
+      undefined,
+      viewCapacity,
+    );
     this.projectedInputs.length = 0;
-    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, stride);
-    this.sorter.resize(stride, shrink);
-    this.cache.resize(size);
+    resizeGpuUintBuffer(this.renderer.backend, this.keys.value, slots);
+    this.sorter.resize(slots, shrink);
+    this.cache.resize(size, viewCapacity);
     this.capacity = capacity;
     this.viewCapacity = viewCapacity;
-    this.state.viewStride.value = stride;
     return true;
   }
   render(accumulator, camera, geometry, radial, fastSort, poseViews) {
@@ -408,7 +410,7 @@ export class ProjectedSplats {
       return true;
     // A failed or partially submitted update must not reuse the old snapshot.
     this.projectedInputs.length = 0;
-    this.state.stereo.value = cameras.length === 2;
+    this.state.viewCount.value = cameras.length;
     cameras.forEach((view, eye) => {
       this.setEye(eye, view, monoProjection, accumulator);
     });

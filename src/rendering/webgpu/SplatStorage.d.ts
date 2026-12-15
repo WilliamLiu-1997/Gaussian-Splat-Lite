@@ -13,7 +13,7 @@ export declare class SplatStorage {
   readonly textures: StorageArrayTexture[];
   readonly size: THREE.Vector4;
   private readonly dimensions;
-  resize(size: ReturnType<typeof getSplatTextureSize>): void;
+  resize(size: ReturnType<typeof getSplatTextureSize>, views: number): void;
   coord(index: Node<"uint">): Node<"ivec3">;
   dispose(): void;
 }

@@ -90,7 +90,7 @@ function makeHistogramTask({
 function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
   const items = storage(itemsBuffer, "gslPrefixItems");
   const blockSums = storage(blockSumsBuffer, "gslPrefixBlockSums");
-  const temp = N.workgroupArray("uint", PREFIX_ITEMS_PER_WORKGROUP).setName(
+  const temp = N.workgroupArray("uint", WORKGROUP_SIZE).setName(
     "gslPrefixTemp",
   );
   return N.Fn(() => {
@@ -98,43 +98,38 @@ function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
     const workgroup = workgroupIndex();
     const first = workgroup.mul(PREFIX_ITEMS_PER_WORKGROUP).add(tid.mul(2));
     const second = first.add(1);
-    temp.element(tid.mul(2)).assign(0);
-    temp.element(tid.mul(2).add(1)).assign(0);
+
+    // Scan one sum per pair. The first value stays local for the second offset.
+    const left = N.uint(0).toVar();
+    const right = N.uint(0).toVar();
     N.If(first.lessThan(elementCount), () => {
-      temp.element(tid.mul(2)).assign(items.element(first));
+      left.assign(items.element(first));
     });
     N.If(second.lessThan(elementCount), () => {
-      temp.element(tid.mul(2).add(1)).assign(items.element(second));
+      right.assign(items.element(second));
     });
+    temp.element(tid).assign(left.add(right));
+
     // Expand the fixed scan levels while building the shader.
-    for (
-      let distance = PREFIX_ITEMS_PER_WORKGROUP >> 1, offset = 1;
-      distance > 0;
-      distance >>= 1, offset <<= 1
-    ) {
+    for (let offset = 1; offset < WORKGROUP_SIZE; offset <<= 1) {
       N.workgroupBarrier();
-      N.If(tid.lessThan(distance), () => {
-        const a = tid.mul(2).add(1).mul(offset).sub(1);
-        const b = tid.mul(2).add(2).mul(offset).sub(1);
+      N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+        const a = tid.mul(2 * offset).add(offset - 1);
+        const b = a.add(offset);
         temp.element(b).addAssign(temp.element(a));
       });
     }
     N.workgroupBarrier();
     N.If(tid.equal(0), () => {
-      blockSums
-        .element(workgroup)
-        .assign(temp.element(N.uint(PREFIX_ITEMS_PER_WORKGROUP - 1)));
-      temp.element(N.uint(PREFIX_ITEMS_PER_WORKGROUP - 1)).assign(0);
+      const total = temp.element(N.uint(WORKGROUP_SIZE - 1));
+      blockSums.element(workgroup).assign(total);
+      total.assign(0);
     });
-    for (
-      let distance = 1, offset = PREFIX_ITEMS_PER_WORKGROUP >> 1;
-      distance < PREFIX_ITEMS_PER_WORKGROUP;
-      distance <<= 1, offset >>= 1
-    ) {
+    for (let offset = WORKGROUP_SIZE >> 1; offset > 0; offset >>= 1) {
       N.workgroupBarrier();
-      N.If(tid.lessThan(distance), () => {
-        const a = tid.mul(2).add(1).mul(offset).sub(1);
-        const b = tid.mul(2).add(2).mul(offset).sub(1);
+      N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+        const a = tid.mul(2 * offset).add(offset - 1);
+        const b = a.add(offset);
         const value = temp.element(a).toVar();
         temp.element(a).assign(temp.element(b));
         temp.element(b).addAssign(value);
@@ -142,10 +137,11 @@ function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
     }
     N.workgroupBarrier();
     N.If(first.lessThan(elementCount), () => {
-      items.element(first).assign(temp.element(tid.mul(2)));
-    });
-    N.If(second.lessThan(elementCount), () => {
-      items.element(second).assign(temp.element(tid.mul(2).add(1)));
+      const offset = temp.element(tid).toVar();
+      items.element(first).assign(offset);
+      N.If(second.lessThan(elementCount), () => {
+        items.element(second).assign(offset.add(left));
+      });
     });
   })()
     .computeKernel([WORKGROUP_SIZE])
@@ -194,10 +190,12 @@ function makeReorderTask({
   const outputValues = storage(outputValuesAttribute, "gslRadixOutputValues");
   const prefix = storage(prefixAttribute, "gslRadixPrefix").toReadOnly();
   const bitOffsetNode = N.uint(bitOffset);
-  // Shared masks use [word][bucket] for the parallel bucket scan.
   const digitMasks = N.workgroupArray("uint", RADIX_BUCKETS * 8)
     .toAtomic()
     .setName("gslRadixDigitMasks");
+  // XOR permutes the eight 32-bucket groups in each row, keeping lanes adjacent.
+  const mask = (word, digit) =>
+    digitMasks.element(word.mul(RADIX_BUCKETS + 32).bitXor(digit));
   const digitOffsets = N.workgroupArray("uint", RADIX_BUCKETS).setName(
     "gslRadixDigitOffsets",
   );
@@ -238,10 +236,7 @@ function makeReorderTask({
         N.If(valid, () => {
           digit.assign(key.shiftRight(bitOffsetNode).bitAnd(RADIX_BUCKETS - 1));
           value.assign(inputValues.element(index));
-          N.atomicOr(
-            digitMasks.element(word.mul(RADIX_BUCKETS).add(digit)),
-            N.uint(1).shiftLeft(bit),
-          );
+          N.atomicOr(mask(word, digit), N.uint(1).shiftLeft(bit));
         });
         N.workgroupBarrier();
         N.If(valid, () => {
@@ -255,23 +250,13 @@ function makeReorderTask({
             },
             ({ i: precedingWord }) => {
               sortedIndex.addAssign(
-                N.countOneBits(
-                  N.atomicLoad(
-                    digitMasks.element(
-                      precedingWord.mul(RADIX_BUCKETS).add(digit),
-                    ),
-                  ),
-                ),
+                N.countOneBits(N.atomicLoad(mask(precedingWord, digit))),
               );
             },
           );
           const lowerBits = N.uint(1).shiftLeft(bit).sub(1);
           sortedIndex.addAssign(
-            N.countOneBits(
-              N.atomicLoad(
-                digitMasks.element(word.mul(RADIX_BUCKETS).add(digit)),
-              ).bitAnd(lowerBits),
-            ),
+            N.countOneBits(N.atomicLoad(mask(word, digit)).bitAnd(lowerBits)),
           );
           // Boolean cases are resolved while building the shader.
           if (lastPass === false) {
@@ -295,10 +280,9 @@ function makeReorderTask({
               condition: "<",
             },
             ({ i: maskWord }) => {
-              const maskIndex = maskWord.mul(RADIX_BUCKETS).add(tid);
               count.addAssign(
                 N.countOneBits(
-                  N.atomicExchange(digitMasks.element(maskIndex), N.uint(0)),
+                  N.atomicExchange(mask(maskWord, tid), N.uint(0)),
                 ),
               );
             },

@@ -32,7 +32,8 @@ export function createProjectionKernel({
     language: "wgsl",
   });
   const base = u("targetBase", "uint");
-  const stereo = u("stereo", "bool");
+  const viewCount = u("viewCount", "int");
+  const stereo = viewCount.equal(2);
   const {
     projectCenter,
     projectShape,
@@ -56,7 +57,6 @@ export function createProjectionKernel({
       pixelScale: renderSize.mul(focalAdjustment).mul(0.5),
     };
   });
-  const viewStride = u("viewStride", "uint");
   const direction = u("sortDirection", "vec3");
   const sortOffset = u("sortOffset", "vec3");
   const radial = u("sortRadial", "bool");
@@ -131,9 +131,11 @@ export function createProjectionKernel({
         const slot = N.atomicAdd(counter.element(0), N.uint(1)).toVar();
         const color = splat.finishColor?.() ?? splat.rgba.rgb;
         const rgb = encodeProjectedRgb(color.max(0)).toVar();
-        cache.write(slot, left, rgb);
+        const coord = cache.coord(slot);
+        coord.y.mulAssign(viewCount);
+        cache.write(coord, left, rgb);
         N.If(stereo, () => {
-          cache.write(viewStride.add(slot), right, rgb);
+          cache.write(coord.add(N.ivec3(0, 1, 0)), right, rgb);
         });
 
         N.If(front, () => {

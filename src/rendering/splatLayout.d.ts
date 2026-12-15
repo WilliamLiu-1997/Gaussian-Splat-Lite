@@ -12,6 +12,7 @@ export declare function getSplatTextureSize(
   count: number,
   limits: TextureLimits,
   fixedWidth?: number,
+  views?: number,
 ): {
   width: number;
   height: number;

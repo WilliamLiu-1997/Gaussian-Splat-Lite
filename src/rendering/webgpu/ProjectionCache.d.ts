@@ -5,12 +5,12 @@ import { SplatStorage } from "./SplatStorage.js";
 /** Screen-space records, 24 bytes per slot and eye. */
 export declare class ProjectionCache extends SplatStorage {
   write(
-    index: Node<"uint">,
+    coord: Node<"ivec3">,
     projection: PackedProjection,
     rgb: Node<"uvec2">,
   ): void;
   read(
-    index: Node<"uint">,
+    coord: Node<"ivec3">,
     pixelScale: Node<"vec2">,
     centerRange: Node<"float">,
     /** NDC translation from the cached projection to the drawn one. */

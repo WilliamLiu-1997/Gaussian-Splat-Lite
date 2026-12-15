@@ -28,10 +28,10 @@ export class SplatStorage {
     this.dimensions = N.uniform(this.size, "uvec4");
   }
 
-  resize(size) {
+  resize({ width, height, depth }, views) {
     for (const texture of this.textures)
-      texture.setSize(size.width, size.height, size.depth);
-    this.size.set(size.width, size.height, size.depth, Math.log2(size.width));
+      texture.setSize(width, height * views, depth);
+    this.size.set(width, height, depth, Math.log2(width));
   }
 
   coord(index) {
