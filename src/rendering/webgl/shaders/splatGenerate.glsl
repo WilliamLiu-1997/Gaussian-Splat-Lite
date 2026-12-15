@@ -537,9 +537,14 @@ void produceSplat(int index) {
     quaternion = quatQuat(objectQuaternion, quaternion);
 
     rgba.rgb = shadeRgb(coord, center, rgba.rgb);
-    float opacityScale = recolor.a * blockOpacity;
-    bool semanticOpacityDecoded = applySdfEdits(sourceIndex, editPosition, rgba, shapeAmount);
+
+    bool semanticOpacityDecoded = false;
+    if (numEdits > 0) {
+        semanticOpacityDecoded = applySdfEdits(sourceIndex, editPosition, rgba, shapeAmount);
+    }
+
     rgba.rgb *= recolor.rgb;
+    float opacityScale = recolor.a * blockOpacity;
 
     if (!semanticOpacityDecoded && opacityScale >= 1.0) {
         // Neither SDFs nor the mesh opacity changed opacity, so preserve the

@@ -656,6 +656,16 @@ export function createGenerateProgram({
           const rgba = decodeRgba(sourceB, alphaShape.x).toVar();
           const shapeAmount = alphaShape.y.toVar();
 
+          const lnScales = decodeLnScales(sourceB).add(objectLnScale).toVar();
+          const sourceQuaternion = decodeQuatSmallestThree32(sourceB.w).toVar();
+          N.If(objectReflected, () => {
+            sourceQuaternion.yz.negateAssign();
+          });
+          const quaternion = quatQuat(
+            objectQuaternion,
+            sourceQuaternion,
+          ).toVar();
+
           // Edits and modifiers consume the shaded color. Otherwise WebGPU
           // can wait until at least one eye actually needs it.
           const shade = () => addShColor(rgba.rgb, coord, relative);
@@ -723,16 +733,6 @@ export function createGenerateProgram({
               shapeAmount.assign(encodeWideSemanticOpacity(semanticOpacity));
             });
           });
-
-          const lnScales = decodeLnScales(sourceB).add(objectLnScale).toVar();
-          const sourceQuaternion = decodeQuatSmallestThree32(sourceB.w).toVar();
-          N.If(objectReflected, () => {
-            sourceQuaternion.yz.negateAssign();
-          });
-          const quaternion = quatQuat(
-            objectQuaternion,
-            sourceQuaternion,
-          ).toVar();
 
           const center = sortCenter ?? relative.toVar();
           if (modify) {
