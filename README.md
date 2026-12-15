@@ -206,7 +206,9 @@ const sourceId = streaming.addSource({ url: "/assets/scene/meta.lcc2" });
 - [SplatFileType](docs/SplatFileType.md) — PLY, SPZ, SOG, and RAD formats.
 - [postDecode](docs/PostDecode.md) — Change Splats while a model loads.
 - [SplatEdit](docs/SplatEdit.md) — Recolor, fade, or hide parts of a model.
-- [SplatEditBlind](docs/SplatEditBlind.md) — Select SOG v3 Blind fields to recolor, fade, or hide Gaussians.
+- [SplatEditSdf](docs/SplatEditSdf.md) — Define a shape and the color or opacity to apply inside it.
+- [SplatEditBlind](docs/SplatEditBlind.md) — Recolor, fade, or hide Gaussians using SOG v3 Blind fields.
+- [SplatEditBlindField](docs/SplatEditBlindField.md) — Select a field by an exact value or an inclusive range.
 - [Splats](docs/Splats.md) — Read a loaded model's data.
 - [ProceduralSplats](docs/ProceduralSplats.md) — Build a model from your own arrays.
 

@@ -2,7 +2,9 @@
 
 [Back to documentation](../README.md#documentation)
 
-Build a model from your own arrays or generate its attributes in a worker. Pass `ProceduralSplats` to a `SplatMesh` like any other [Splats](Splats.md) object. Transforms, [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md), and [picking](SplatMesh.md#raycasting) work as they do for loaded models.
+`ProceduralSplats` creates [Splats](Splats.md "Extends") data from your own arrays or from a worker. Pass the result to `new SplatMesh({ splats })`.
+
+Transforms, [SDF edits](SplatEdit.md), [shader modifiers](SplatModifiers.md) and [picking](SplatMesh.md#raycasting) work as they do for loaded models.
 
 ```js
 import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";
@@ -16,6 +18,20 @@ const mesh = new SplatMesh({ splats });
 scene.add(mesh);
 await mesh.initialized;
 ```
+
+## Constructor
+
+| Signature                                         | Description                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `new ProceduralSplats(data)`                      | Pass the [input arrays](#input-arrays) as one object. The constructor takes ownership of their buffers |
+| `new ProceduralSplats(createWorker, parameters?)` | Pass a `() => Worker` factory and an optional message for the [worker](#generating-in-a-worker)        |
+
+## Reading Splats
+
+| Method                             | Description                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `getSplat(index)`                  | Read one Splat by its original array index, or `undefined` if unavailable                          |
+| `forEachSplat(callback, options?)` | Visit the generated Splats with the same [sampling options](Splats.md#sampling-splats) as `Splats` |
 
 ## Input arrays
 

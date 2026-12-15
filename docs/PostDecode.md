@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Changes every Splat of a model while it loads: move it, scale it, rotate it, or adjust its opacity. Describe the change once with `postDecode.define()`, then pass the result as the `postDecode` option of `SplatMesh` or `Splats`. It works for PLY, SPZ, SOG, and RAD files.
+Use `postDecode.define()` to move, scale, rotate or change the opacity of each Splat while a model loads. Pass the result as the `postDecode` option of [Splats](Splats.md "postDecode option") or `SplatMesh`. It works with PLY, SPZ, SOG and RAD files.
 
 ```ts
 import { postDecode, SplatFileType, SplatMesh } from "gaussian-splat-lite";
@@ -33,7 +33,13 @@ After loading, use [SplatMesh properties](SplatMesh.md#properties), [SDF edits](
 
 ## Splat fields
 
-Read these from `splat`:
+The callback to `postDecode.define()` receives one object.
+
+| Callback input       | Description                                                     |
+| -------------------- | --------------------------------------------------------------- |
+| `splat`              | Read the original Splat fields below                            |
+| `op`                 | Build a calculation with the [operations](#operations)          |
+| `attribute(options)` | Read [external data](#external-data) in the original file order |
 
 | Field              | Type         | Description                                          |
 | ------------------ | ------------ | ---------------------------------------------------- |
@@ -46,9 +52,17 @@ These are the only Splat fields available to `postDecode`. Color, independent al
 
 ## Returning changes
 
-Return any of `position`, `scale`, `quaternion`, or `opacity`. Fields you leave out stay as they are. Unsupported output fields throw from `define()`.
+Return an object with any of these fields. Unsupported fields throw from `define()`.
 
-Add `when` to change only the Splats that match a condition. Splats that do not match stay exactly as loaded:
+| Output       | Type         | Default  | Description                                         |
+| ------------ | ------------ | -------- | --------------------------------------------------- |
+| `when`       | `bool`       | `true`   | Apply the changes only where this condition is true |
+| `position`   | `vec3`       | Original | New center in model coordinates                     |
+| `scale`      | `vec3`       | Original | Size along each axis                                |
+| `quaternion` | `quaternion` | Original | Rotation in XYZW order                              |
+| `opacity`    | `float`      | Original | New opacity                                         |
+
+For example, change opacity only below `y = 0`.
 
 ```ts
 const transform = postDecode.define(({ splat, op }) => ({
@@ -78,17 +92,38 @@ const weights = attribute({
 });
 ```
 
-- `data` accepts any `ArrayBufferView`, including `DataView`; `byteOffset` is relative to that view.
-- `components` can be 1 to 4. Formats: `f32`, `f16`, `u8`, `unorm8`, `i8`, `snorm8`, `u16`, `unorm16`, `i16`, `snorm16`, `u32`, `i32`.
+| Attribute option | Type              | Default            | Description                                                                                      |
+| ---------------- | ----------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `data`           | `ArrayBufferView` | Required           | Typed array or `DataView` containing per-Splat data                                              |
+| `format`         | `string`          | Required           | `f32`, `f16`, `u8`, `unorm8`, `i8`, `snorm8`, `u16`, `unorm16`, `i16`, `snorm16`, `u32` or `i32` |
+| `count`          | `number`          | Required           | Number of records, a nonnegative integer                                                         |
+| `components`     | `number`          | `1`                | Number of values per record, from `1` to `4`                                                     |
+| `byteOffset`     | `number`          | `0`                | Byte offset from the start of the supplied view                                                  |
+| `byteStride`     | `number`          | Packed record size | Bytes between records, at least the size of one record                                           |
+
 - Order the data like the Splats in the original file, for RAD files too. If it is shorter than the model, only the Splats it covers are changed.
 - The data is read when a load starts. Changing it afterwards affects only later loads.
 
 ## Operations
 
-- **Arithmetic:** `add`, `sub`, `mul`, `div`, `min`, `max`, `pow`, `clamp`, `mix`, `neg`, `abs`, `sqrt`, `log`, `exp`, `floor`, `ceil`, `round`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`
-- **Conditions:** `isFinite`, `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `and`, `or`, `not`, `select`
-- **Vectors:** `vec2`, `vec3`, `vec4`, `component`, `length`, `normalize`, `dot`, `cross`, `maxComponentIndex`
-- **Rotations:** `quaternion`, `quatMul`, `rotateVector`
+| Operation on `op`                                                            | Description                                                                |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `add(a, ...rest)`, `mul(a, ...rest)`                                         | Sum or product                                                             |
+| `sub(a, b)`, `div(a, b)`, `pow(a, b)`                                        | Difference, quotient or power                                              |
+| `min(a, b)`, `max(a, b)`, `clamp(x, low, high)`                              | Compare or limit values                                                    |
+| `mix(a, b, amount)`                                                          | Interpolate from `a` to `b`                                                |
+| `neg(x)`, `abs(x)`, `sqrt(x)`, `log(x)`, `exp(x)`                            | Negation, absolute value, square root, natural logarithm or exponential    |
+| `floor(x)`, `ceil(x)`, `round(x)`                                            | Round down, up or to the nearest integer                                   |
+| `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` | Trigonometric functions in radians                                         |
+| `isFinite(x)`, `eq(a, b)`, `ne(a, b)`                                        | Test finiteness, equality or inequality                                    |
+| `lt(a, b)`, `lte(a, b)`, `gt(a, b)`, `gte(a, b)`                             | Compare numbers                                                            |
+| `and(a, ...rest)`, `or(a, ...rest)`, `not(x)`                                | Combine or negate conditions                                               |
+| `select(condition, whenTrue, whenFalse)`                                     | Choose between two values                                                  |
+| `vec2(x, y)`, `vec3(x, y, z)`, `vec4(x, y, z, w)`                            | Build a vector                                                             |
+| `component(value, index)`, `maxComponentIndex(value)`                        | Read a component by zero-based index or find the largest component’s index |
+| `length(v)`, `normalize(v)`                                                  | Measure length or scale to unit length                                     |
+| `dot(a, b)`, `cross(a, b)`                                                   | Dot product or 3D cross product                                            |
+| `quaternion(x, y, z, w)`, `quatMul(a, b)`, `rotateVector(q, v)`              | Construct a quaternion, compose rotations or rotate a 3D vector            |
 
 Things to know:
 

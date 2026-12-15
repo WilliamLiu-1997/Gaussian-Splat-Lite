@@ -25,7 +25,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Browse the [documentation](https://gaussian-splat-lite.vercel.app/docs/) alongside the viewer, converter, and examples.
+- Browse the [documentation](https://gaussian-splat-lite.vercel.app/docs/) alongside the viewer, converter, and examples. Explore the [component map](https://gaussian-splat-lite.vercel.app/docs/ComponentMap.html) to see how components connect and which options to use.
 - Switch between light and dark modes across the site.
 - Save scenes larger than 4 GiB or with more than 65,535 files as ZIP64 archives in the converter and open them in the viewer.
 - For [manual rendering](docs/GaussianSplatRenderer.md#methods) on WebGL2, pass `waitForSort: false` to `update()` to spread sorting across frames.

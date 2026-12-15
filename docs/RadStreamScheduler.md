@@ -2,7 +2,9 @@
 
 [Back to documentation](../README.md#documentation)
 
-Shows large RAD scenes by loading only the detail the camera needs, and updating it as the camera moves. It supports RAD version 1 files with levels of detail (LOD), either as a single `.rad` file or split into a header and `.radc` pages. It works on WebGPU and WebGL2.
+Stream a large RAD scene at the detail level the camera needs. Pass the `.rad` URL to `addSource()`, then call `getSource(id)` to access that input's [StreamSource](StreamSource.md "getSource(id)").
+
+The scheduler supports RAD version 1 files with levels of detail (LOD), either as a single `.rad` file or split into a header and `.radc` pages. It works on WebGPU and WebGL2.
 
 To convert your own models, see [Building RAD files](BuildRad.md).
 
@@ -126,32 +128,35 @@ renderer.setAnimationLoop(() => {
 
 ## Options
 
-| Option                 | Default                        | Description                                                                                                                                                                |
-| ---------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `splatBudget`          | 1.5M mobile / 2.5M desktop     | Target number of Splats. Higher values show more detail and use more memory                                                                                                |
-| `lodBehindPenalty`     | `5`                            | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
-| `maxSh`                | `3`                            | Maximum SH degree to decode and store, an integer from `0` to `3`. Set at creation; `0` keeps only the base color                                                          |
-| `splatBudgetTolerance` | `0.1`                          | Allowed fractional overshoot of `splatBudget`. `0.1` allows up to 10% extra Splats; `0` keeps each new selection within `splatBudget`. Must be finite and nonnegative      |
-| `maxResidentCpuBytes`  | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
-| `maxResidentGpuBytes`  | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
-| `fadeDurationMs`       | `200`                          | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly                                                                          |
-| `cooldownMs`           | `0`                            | How long to retain unused detail, in milliseconds. `0` allows immediate release. Memory pressure can shorten the delay                                                     |
-| `maxConcurrentLoads`   | `4`                            | Maximum number of simultaneous loads                                                                                                                                       |
-| `onChange`             | —                              | Called when the scene needs a redraw                                                                                                                                       |
-| `onError`              | Logs to the console            | Called when loading fails: `(error, url)`                                                                                                                                  |
+| Option                 | Type                                    | Default                        | Description                                                                                                                                                                |
+| ---------------------- | --------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `splatBudget`          | `number`                                | 1.5M mobile / 2.5M desktop     | Target number of Splats. Higher values show more detail and use more memory                                                                                                |
+| `lodBehindPenalty`     | `number`                                | `5`                            | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
+| `maxSh`                | `number`                                | `3`                            | Maximum SH degree to decode and store, an integer from `0` to `3`. Set at creation; `0` keeps only the base color                                                          |
+| `splatBudgetTolerance` | `number`                                | `0.1`                          | Allowed fractional overshoot of `splatBudget`. `0.1` allows up to 10% extra Splats; `0` keeps each new selection within `splatBudget`. Must be finite and nonnegative      |
+| `maxResidentCpuBytes`  | `number`                                | 512 MiB mobile / 2 GiB desktop | CPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
+| `maxResidentGpuBytes`  | `number`                                | 256 MiB mobile / 1 GiB desktop | GPU memory budget for cached data, in bytes. Set a positive integer when creating the scheduler                                                                            |
+| `fadeDurationMs`       | `number`                                | `200`                          | Fade time in milliseconds for the first view and detail changes. Must be finite and nonnegative. Use `0` to switch instantly                                               |
+| `cooldownMs`           | `number`                                | `0`                            | Time to keep unused detail, in milliseconds. Must be finite and nonnegative. `0` allows immediate release. Memory pressure can shorten the delay                           |
+| `maxConcurrentLoads`   | `number`                                | `4`                            | Maximum simultaneous loads, a positive integer                                                                                                                             |
+| `onChange`             | `() => void`                            | —                              | Called when the scene needs a redraw                                                                                                                                       |
+| `onError`              | `(error: unknown, url: string) => void` | Logs to the console            | Called when loading fails                                                                                                                                                  |
 
-Each `addSource()` call accepts:
+### addSource() options
 
-| Option                              | Default                       | Description                                                                                                                                    |
-| ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `url` / `file` / `fileBytes`        | One required                  | URL, `Blob`/`File`, or complete `Uint8Array`/`ArrayBuffer`                                                                                     |
-| `transform`                         | Identity                      | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4`                                                            |
-| `shaderModifiers`                   | `[]`                          | Ordered shader modifiers for this input, including meshes loaded later                                                                         |
-| `edits`                             | `[]`                          | SDF edit groups for this input                                                                                                                 |
-| `lodBehindPenalty`                  | Scheduler value               | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1`                                      |
-| `resolveFile`                       | Relative URLs                 | Supply the `.radc` pages of a split scene yourself: `(filename, signal) => URL \| Blob \| Uint8Array \| ArrayBuffer`, directly or as a promise |
-| `manager`                           | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers                                                                                          |
-| `requestHeader` / `withCredentials` | `{}` / `false`                | Request settings. Sensitive settings are not sent to other origins                                                                             |
+| Option             | Type                                       | Default                       | Description                                                                                               |
+| ------------------ | ------------------------------------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `url`              | `string`                                   | One input required            | Remote RAD file. Provide exactly one of `url`, `file` or `fileBytes`                                      |
+| `file`             | `Blob`                                     | —                             | Local RAD file or Blob                                                                                    |
+| `fileBytes`        | `Uint8Array \| ArrayBuffer`                | —                             | Complete RAD file in memory                                                                               |
+| `transform`        | `THREE.Matrix4`                            | Identity                      | Place the input in the group's coordinates. The matrix must be finite and invertible                      |
+| `shaderModifiers`  | `readonly SplatModifier[]`                 | `[]`                          | Ordered shader modifiers for this input, including meshes loaded later                                    |
+| `edits`            | `readonly (SplatEdit \| SplatEditBlind)[]` | `[]`                          | Use SDF edits for RAD. Blind selections require SOG v3 fields                                             |
+| `lodBehindPenalty` | `number`                                   | Scheduler value               | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1` |
+| `resolveFile`      | `SplatFileResolver`                        | Relative URLs                 | Supply the `.radc` pages of a split scene. See [local split files](SplatLoader.md#local-split-files)      |
+| `manager`          | `THREE.LoadingManager`                     | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers                                                     |
+| `requestHeader`    | `Record<string, string>`                   | `{}`                          | Request headers. Sensitive settings are not sent to other origins                                         |
+| `withCredentials`  | `boolean`                                  | `false`                       | Include credentials for requests to the input’s origin                                                    |
 
 Detail already on screen stays visible while its replacement loads, if both memory budgets allow. At the limit, the scene may temporarily show less detail. During a fade, old and new detail overlap, so the visible count can briefly exceed the selection limit. Use both `splatBudgetTolerance: 0` and `fadeDurationMs: 0` to keep new selections and their transitions within `splatBudget`.
 

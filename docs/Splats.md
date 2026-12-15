@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-`Splats` holds the data of a loaded model. Every `SplatMesh` has one as `mesh.splats`. Use it to read individual Splats, or to share one model's data between meshes.
+`Splats` holds the data of a model. Read it from `mesh.splats` on a [SplatMesh](SplatMesh.md "mesh.splats"), or pass the same data to several meshes as `new SplatMesh({ splats })`.
 
 Wait for loading to finish before reading:
 
@@ -48,6 +48,7 @@ To build a model from your own arrays instead of a file, use [ProceduralSplats](
 | `getByteLength()`                            | Estimated CPU memory used by the model in bytes                                                                                                             |
 | `getTextureByteLength()`                     | Estimated GPU memory used by the model's textures in bytes                                                                                                  |
 | `getSplat(index, includeSh?, includeBlind?)` | Read one Splat by its [index](#indices), or `undefined` if unavailable. Both flags default to `true`. Pass `false` to skip `sh` or `blind`                  |
+| `blindFields`                                | Read-only SOG v3 Blind field definitions grouped as in the file                                                                                             |
 | `extra`                                      | Application-defined JSON from the current SOG file, or `undefined` when absent                                                                              |
 | `sceneExtra`                                 | Application-defined JSON from the owning streamed SOG scene, or `undefined` when absent                                                                     |
 | `forEachCenter(callback)`                    | Visit each Splat's center as `(index, x, y, z)`                                                                                                             |
@@ -58,7 +59,18 @@ Calling `initialize()` again or `dispose()` cancels a load still in progress; it
 
 ### Sampling Splats
 
-Set `step` to a positive integer (default `1`) and unwanted attributes to `false`. This example reads the position and color of every tenth Splat. The order may differ from the file.
+Use these options with `forEachSplat(callback, options)` on `Splats`, `SplatMesh` or `StreamSource`. Set unwanted attributes to `false`.
+
+| forEachSplat option | Type      | Default | Description                                                 |
+| ------------------- | --------- | ------- | ----------------------------------------------------------- |
+| `step`              | `number`  | `1`     | Visit every nth Splat. Use a positive integer               |
+| `center`            | `boolean` | `true`  | Include the center as a `THREE.Vector3`                     |
+| `scales`            | `boolean` | `true`  | Include the sizes along all three axes as a `THREE.Vector3` |
+| `quaternion`        | `boolean` | `true`  | Include rotation as a `THREE.Quaternion`                    |
+| `opacity`           | `boolean` | `true`  | Include opacity as a number                                 |
+| `color`             | `boolean` | `true`  | Include the base color as a `THREE.Color`                   |
+
+This example reads the position and color of every tenth Splat. The order may differ from the file.
 
 ```js
 splats.forEachSplat(

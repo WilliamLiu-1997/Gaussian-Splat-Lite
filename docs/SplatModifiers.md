@@ -2,9 +2,9 @@
 
 [Back to documentation](../README.md#documentation)
 
-A shader modifier can move, resize, rotate, or recolor each Splat before it is drawn without changing the model's data.
+Call `setShaderModifiers(modifiers)` on a [SplatMesh](SplatMesh.md "setShaderModifiers([wave])") or a [StreamSource](StreamSource.md "setShaderModifiers([wave])") to move, resize, rotate or recolor Splats as they are drawn. Each `SplatModifier` runs in list order and leaves the model's data intact.
 
-Give a [SplatMesh](SplatMesh.md) an ordered list with `mesh.setShaderModifiers(modifiers)`. For a streaming input, pass `shaderModifiers` to `addSource()` or call `setShaderModifiers()` on its [StreamSource](StreamSource.md). Pass `[]` to clear the list.
+For a streaming input, you can also pass `shaderModifiers` to `addSource()`. Pass `[]` to clear the list.
 
 Meshes and streaming inputs can share the same modifier and set their own uniform values.
 
@@ -42,14 +42,14 @@ The shader code is the body of a function. It reads and assigns the [Splat field
 
 ## Options
 
-`new SplatModifier(options)` takes:
+Pass at least one of `glsl`, `wgsl` or `tsl` to `new SplatModifier(options)`.
 
-| Option     | Type                          | Description                                                 |
-| ---------- | ----------------------------- | ----------------------------------------------------------- |
-| `glsl`     | `string`                      | Shader code for WebGL2                                      |
-| `wgsl`     | `string`                      | Shader code for WebGPU                                      |
-| `tsl`      | `(splat, uniforms) => void`   | Callback for `WebGPURenderer`, on WebGPU and WebGL2 alike   |
-| `uniforms` | `{ [name]: { type, value } }` | Uniform types and default values; see [uniforms](#uniforms) |
+| Option     | Type                          | Default     | Description                                                 |
+| ---------- | ----------------------------- | ----------- | ----------------------------------------------------------- |
+| `glsl`     | `string`                      | `undefined` | Shader code for WebGL2                                      |
+| `wgsl`     | `string`                      | `undefined` | Shader code for WebGPU                                      |
+| `tsl`      | `(splat, uniforms) => void`   | `undefined` | Callback for `WebGPURenderer`, on WebGPU and WebGL2 alike   |
+| `uniforms` | `{ [name]: { type, value } }` | `{}`        | Uniform types and default values; see [uniforms](#uniforms) |
 
 ### Shader languages
 

@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Convert PLY or SPZ models into RAD files with levels of detail (LOD), ready for [RAD streaming](RadStreamScheduler.md).
+Use `gsl-build-rad` to convert PLY or SPZ models into RAD files with levels of detail (LOD). Pass the resulting `.rad` URL to `addSource()` on a [RadStreamScheduler](RadStreamScheduler.md ".rad file").
 
 ## Command line
 
@@ -25,7 +25,7 @@ From a repository checkout, follow the [development setup](../CONTRIBUTING.md#de
 
 ## Inputs and output
 
-Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
+Use SPZ or uncompressed binary little-endian PLY files. Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
 
 ```sh
 # Convert each input to its own output.
@@ -132,9 +132,24 @@ const entry = await directory.getFileHandle(entryPath);
 
 For `scene.ply`, the new output folder contains `scene-lod.rad`.
 
-- `memoryBudget` is the CLI’s `--memory-budget` in GiB (default `4`). Pass format-specific [CLI options](#options) in `flags` without the leading `--`, for example `flags: { "rad-chunked": true }`.
-- Use `onProgress` for progress updates, logs, and cleanup warnings.
-- Call `pause()`, `resume()`, or `abort()` on the controller. Share it across conversions or pass `signal` for per-call cancellation. Cancellation removes unfinished output and keeps completed scenes.
+| convertFile(file, options) | Type                               | Default     | Description                                                                                        |
+| -------------------------- | ---------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `file`                     | `File`                             | Required    | First argument, an SPZ or uncompressed binary little-endian PLY file                               |
+| `format`                   | `"rad"`                            | Required    | Output format                                                                                      |
+| `workingDirectory`         | `FileSystemDirectoryHandle`        | Required    | Writable folder for temporary files and the output directory                                       |
+| `memoryBudget`             | `number`                           | `4`         | Memory target in GiB, at least `1`                                                                 |
+| `flags`                    | `object`                           | `{}`        | Format-specific settings listed below                                                              |
+| `onProgress`               | `(event: ConversionEvent) => void` | `undefined` | Receive phase, progress, thread count and log events, including cleanup warnings (`level: "warn"`) |
+| `signal`                   | `AbortSignal`                      | `undefined` | Cancel this conversion                                                                             |
+| `controller`               | `ConversionController`             | `undefined` | Pause, resume or cancel one or more conversions                                                    |
+
+| Key in `flags`                                    | Type      | Description                                                    |
+| ------------------------------------------------- | --------- | -------------------------------------------------------------- |
+| `lod-base`, `max-sh`, `sh-codebook`, `cluster-sh` | `number`  | Use the same units and defaults as the [CLI options](#options) |
+| `within-dist`                                     | `string`  | Sphere in input coordinates, written as `"x,y,z,radius"`       |
+| `rad-chunked`                                     | `boolean` | Write separate RAD pages                                       |
+
+For example, pass `flags: { "rad-chunked": true }`. Call `pause()`, `resume()` or `abort()` on the controller. Cancellation removes unfinished output and keeps completed scenes.
 
 Serve the page and workers from the same origin over HTTPS or localhost and set both response headers.
 

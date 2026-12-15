@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-`SplatLoader` works like other Three.js loaders. It loads a model as [Splats](Splats.md) data, and `parse()` turns that data into a `SplatMesh` for your scene. The format is detected automatically.
+Call `loader.loadAsync(url)` to load a model as [Splats](Splats.md "loader.loadAsync(url)") data. The loader detects the format automatically. Pass the result to `loader.parse(splats)` to create a `SplatMesh` for your scene.
 
 ```js
 import { SplatLoader } from "gaussian-splat-lite";
@@ -15,8 +15,6 @@ const decoded = await loader.loadAsync("/assets/model.spz", (event) => {
 const splat = loader.parse(decoded);
 scene.add(splat);
 ```
-
-Set `loader.maxSh` before loading to limit decoded and stored SH to degree `0`–`4` (default `4`). Set `loader.blindData = false` to skip SOG v3 [Blind data](SplatEditBlind.md).
 
 The callback form matches the usual Three.js pattern:
 
@@ -34,6 +32,36 @@ Without `onError`, `load()` does not report loading errors. To handle them with 
 If you do not need the loader API, `new SplatMesh({ url })` loads a model in one step; see [SplatMesh](SplatMesh.md).
 
 For large RAD scenes with levels of detail, use [RadStreamScheduler](RadStreamScheduler.md). For SOG `lod-meta.json` scenes, use [SogStreamScheduler](SogStreamScheduler.md). For `.lcc2` scenes, use [Lcc2StreamScheduler](Lcc2StreamScheduler.md).
+
+## Loader settings
+
+Pass `manager` to `new SplatLoader(manager)`. Set the other properties before loading.
+
+| Setting           | Type                     | Default                       | Description                                                       |
+| ----------------- | ------------------------ | ----------------------------- | ----------------------------------------------------------------- |
+| `manager`         | `THREE.LoadingManager`   | `THREE.DefaultLoadingManager` | Track loads and resolve URLs                                      |
+| `path`            | `string`                 | `""`                          | Prefix added to each model URL                                    |
+| `requestHeader`   | `Record<string, string>` | `{}`                          | Headers for requests                                              |
+| `withCredentials` | `boolean`                | `false`                       | Include credentials on cross-origin requests                      |
+| `maxSh`           | `number`                 | `4`                           | Maximum SH degree to decode and store, an integer from `0` to `4` |
+| `blindData`       | `boolean`                | `true`                        | Load SOG v3 [Blind data](SplatEditBlind.md)                       |
+
+## Methods
+
+| Method                                      | Description                                              |
+| ------------------------------------------- | -------------------------------------------------------- |
+| `loadAsync(url, onProgress?, signal?)`      | Return a promise for the decoded [Splats](Splats.md)     |
+| `load(url, onLoad?, onProgress?, onError?)` | Load with callbacks                                      |
+| `parse(splats)`                             | Create a [SplatMesh](SplatMesh.md) from the decoded data |
+| `abort()`                                   | Cancel all current loads                                 |
+
+| Load argument | Type                                  | Default     | Description                                         |
+| ------------- | ------------------------------------- | ----------- | --------------------------------------------------- |
+| `url`         | `string`                              | Required    | Model URL                                           |
+| `onLoad`      | `(splats: Splats) => void`            | `undefined` | `load()` only. Receives the decoded model           |
+| `onProgress`  | `(event: SplatProgressEvent) => void` | `undefined` | Report [progress](#loading-progress) for each stage |
+| `onError`     | `(error: unknown) => void`            | `undefined` | `load()` only. Receives loading errors              |
+| `signal`      | `AbortSignal`                         | `undefined` | `loadAsync()` only. Cancel this load                |
 
 ## Cancel loading
 

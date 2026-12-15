@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Draws every visible `SplatMesh` in a scene. Add one to the scene; a single instance displays all your models.
+Add one `GaussianSplatRenderer` to your Three.js scene to draw every visible [SplatMesh](SplatMesh.md), including streamed models. Enable [stochastic rendering](StochasticRendering.md "stochastic: true") for sampled transparency or pass the Splat renderer to [SplatCapture](SplatCapture.md "splatRenderer option") for offscreen images.
 
 ```js
 import { GaussianSplatRenderer } from "gaussian-splat-lite";
@@ -125,7 +125,18 @@ Automatic and background update errors are logged once per message. Waiting upda
 
 Use `pick()` with a world-space ray or `pickPoints()` with multiple points in one view. Both methods account for edits and [shader modifiers](SplatModifiers.md). Call them after rendering or awaiting `update()`.
 
-GPU picking estimates where accumulated opacity along each ray first reaches `pickOpacity` (default `0.3`). The threshold must be greater than `0` and at most `1`. If the opacity never reaches it, the result for that ray is `null`.
+GPU picking estimates where accumulated opacity along each ray first reaches `pickOpacity`. If the opacity never reaches it, the result for that ray is `null`.
+
+| Picking option | Type                                      | Default             | Description                                                                       |
+| -------------- | ----------------------------------------- | ------------------- | --------------------------------------------------------------------------------- |
+| `ray`          | `THREE.Ray`                               | Required            | `pick()` only. World-space ray with a nonzero direction                           |
+| `near`         | `number`                                  | `0`                 | `pick()` only. Closest distance along the ray                                     |
+| `far`          | `number`                                  | `Infinity`          | `pick()` only. Farthest distance along the ray                                    |
+| `camera`       | `PerspectiveCamera \| OrthographicCamera` | Required            | `pickPoints()` only. Use a single camera without a custom viewport                |
+| `points`       | `readonly { x: number, y: number }[]`     | Required            | `pickPoints()` only. Normalized device coordinates with positive Y up             |
+| `pickOpacity`  | `number`                                  | `0.3`               | Accumulated opacity threshold for either method, greater than `0` and at most `1` |
+| `filter`       | `(mesh: SplatMesh) => boolean`            | All eligible meshes | Use `mesh => mesh === model` to pick one model. Skipped meshes do not block hits  |
+| `includeSplat` | `boolean`                                 | `false`             | Populate `hit.splat` with the selected Splat's attributes                         |
 
 To construct a ray from a camera, pass `pointer` in normalized device coordinates to `setFromCamera()`. The top left is `(-1, 1)` and the bottom right is `(1, -1)`.
 
@@ -137,12 +148,9 @@ const hit = await splatRenderer.pick({ ray: raycaster.ray });
 if (hit) console.log(hit.object, hit.point);
 ```
 
-A hit gives you the model (`hit.object`) and the world position on the ray (`hit.point`). With `pick()`, use `near` and `far` to limit the distance along the ray. They default to `0` and `Infinity`.
+A hit gives you the model (`hit.object`) and the world position on the ray (`hit.point`).
 
-Both methods let you filter models and request more details.
-
-- Use `filter: (mesh) => mesh === model` to pick only from one model. Excluded models do not block hits.
-- Set `includeSplat: true` to read the Splat's [index](Splats.md#indices), `blind` fields (if loaded), `color`, `opacity`, and `shapeAmount` from `hit.splat`. Its `center`, `scales`, and `quaternion` are in world space. The center can differ from `hit.point`.
+When requested, `hit.splat` contains the [index](Splats.md#indices), `blind` fields (if loaded), `color`, `opacity` and `shapeAmount`. Its `center`, `scales` and `quaternion` are in world space. The center can differ from `hit.point`.
 
 Set `mesh.raycastable = false` to exclude a model from GPU picking and [Three.js raycasting](SplatMesh.md#raycasting). Only Three.js raycasting uses `mesh.minRaycastOpacity`.
 

@@ -24,6 +24,7 @@
 - Use `#gsl/*` imports for platform services in shared conversion code. Node resolves them through `package.json` and browser builds use `scripts/converter-aliases.js`. Node implementations live in `bin/cli/` and browser ones in `converter/runtime/`. A new service needs both.
 - Register each gallery example in `examples/catalog.js`. Vite uses the ID to locate `examples/examples/<id>/index.html`. Keep example-specific code, assets, and instructions together. Put helpers shared with the viewer in `examples/shared/` and gallery page helpers in `examples/examples/shared/`.
 - Keep `README.md` focused on setup and capabilities. Document API behavior in `docs/` and user-visible changes under `Unreleased` in `CHANGELOG.md`. Leave published entries unchanged. Write all three for library users, without implementation detail.
+- The component map connects pages linked in the opening paragraph. A Markdown link title labels the arrow from this page to the linked component, e.g. `[SplatEdit](SplatEdit.md "edit.add(sdf)")`. Put other references later. Link to `Page.md#section` from a table cell to include that section's tables in the map panel.
 - Edit source files and keep generated output out of commits, including `dist/`, `site-dist/`, `bin/decoder/`, `rust/target/`, and `rust/gaussian-splat-rs/pkg/`.
 
 ## Development and validation

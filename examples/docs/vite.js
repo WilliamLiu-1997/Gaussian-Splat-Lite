@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { normalizePath } from "vite";
+import { renderComponentMap } from "./componentMap.js";
 import { renderMarkdown } from "./markdown.js";
 
 const template = "examples/docs/index.html";
@@ -15,6 +16,13 @@ function catalog() {
       title: "Quick start",
       id: "index",
       source: `# Quick start\n\n${start.replace("## Quick start\n", "").replaceAll("### ", "## ")}`,
+    },
+    {
+      group: "Getting started",
+      title: "Component map",
+      id: "ComponentMap",
+      keywords: "diagram connections mind map",
+      render: renderComponentMap,
     },
   ];
 
@@ -33,6 +41,7 @@ function catalog() {
   }
 
   for (const page of pages) {
+    if (page.render) continue;
     // Include section titles and API names from the first column of tables.
     const terms = page.source.matchAll(/^(?:#{1,3} (.+)|\| `([^`]+)`)/gm);
     page.keywords = [page.id, ...Array.from(terms, (m) => m[1] ?? m[2])]
@@ -46,7 +55,9 @@ function catalog() {
 
 function renderPage(pages, id) {
   const page = pages.find((item) => item.id === id);
-  const { article, outline } = renderMarkdown(page.source);
+  const { article, outline } = page.render
+    ? page.render(pages)
+    : renderMarkdown(page.source);
   const navigation = Object.entries(
     Object.groupBy(pages, (item) => item.group),
   ).map(([group, items]) => {
@@ -98,9 +109,12 @@ export function docsPages() {
         if (!url.startsWith(`${base}docs/`)) return next();
         const input =
           url === `${base}docs/` ? "docs/index.html" : url.slice(base.length);
-        if (!inputs.includes(input)) return next();
+        const id = input.match(/^docs\/(\w+)\.html$/)?.[1];
+        if (!id) return next();
 
-        const html = renderPage(catalog(), path.basename(input, ".html"));
+        const current = catalog();
+        if (!current.some((page) => page.id === id)) return next();
+        const html = renderPage(current, id);
         res.setHeader("Content-Type", "text/html");
         res.end(await server.transformIndexHtml(url, html));
       });

@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-A Splat model in your scene. `SplatMesh` is a `THREE.Object3D`, so position, rotation, scale, visibility, layers, and children work as usual.
+Add a `SplatMesh` to a scene with a [GaussianSplatRenderer](GaussianSplatRenderer.md "Drawn by"). Pass a file or existing [Splats](Splats.md) data to the constructor. The mesh is a `THREE.Object3D`, so position, rotation, scale, visibility, layers and children work as usual.
 
 ```js
 import { SplatMesh } from "gaussian-splat-lite";
@@ -46,7 +46,7 @@ For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [Sog
 | `onProgress`        | `(event: SplatProgressEvent) => void` | `undefined`                | [Loading progress](SplatLoader.md#loading-progress) callback                                                                              |
 | `onLoad`            | `(mesh) => void \| Promise<void>`     | `undefined`                | Called when loading completes                                                                                                             |
 | `onFrame`           | `({ mesh, time, deltaTime }) => void` | `undefined`                | Called before each update of the model; use it for animation                                                                              |
-| `editable`          | `boolean`                             | `true`                     | Allow [SDF edits](SplatEdit.md) to affect this model                                                                                      |
+| `editable`          | `boolean`                             | `true`                     | Allow [SDF](SplatEdit.md) and [Blind](SplatEditBlind.md) edits                                                                            |
 | `raycastable`       | `boolean`                             | `true`                     | Include this model in Three.js raycasting and GPU picking                                                                                 |
 | `minRaycastOpacity` | `number`                              | `0.1`                      | Minimum opacity per Splat for [Three.js raycasting](#raycasting)                                                                          |
 
@@ -71,17 +71,17 @@ Changes to the transform, `recolor`, `opacity`, and edits are picked up automati
 
 ## Methods
 
-| Method                                  | Description                                                                                                                                                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getBoundingBox(centersOnly?, target?)` | Box around the Splat centers; pass `false` to also cover each Splat's size and shape. See [Bounding box](#bounding-box)                                                                           |
-| `forEachSplat(callback, options?)`      | Visit each Splat as an object with its [file index](Splats.md#indices) and `storageIndex`. All five attributes default to enabled. Use the same field and sampling options as [Splats](Splats.md) |
-| `setShaderModifiers(modifiers)`         | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them                                                                                                        |
-| `setParameter(name, value)`             | Set a [modifier uniform](SplatModifiers.md#uniforms) for this mesh                                                                                                                                |
-| `getParameter(name)`                    | Read the value set here, or `undefined`                                                                                                                                                           |
-| `deleteParameter(name)`                 | Remove the override for this uniform                                                                                                                                                              |
-| `updateVersion(options?)`               | Refresh the model and sort it again; rarely needed, see [Forcing an update](#forcing-an-update)                                                                                                   |
-| `updateMappingVersion()`                | Refresh after the Splat count changed; rarely needed                                                                                                                                              |
-| `dispose()`                             | Release the mesh and its `Splats`; see [Disposing](#disposing)                                                                                                                                    |
+| Method                                  | Description                                                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getBoundingBox(centersOnly?, target?)` | Box around the Splat centers; pass `false` to also cover each Splat's size and shape. See [Bounding box](#bounding-box)                                                              |
+| `forEachSplat(callback, options?)`      | Visit each Splat as an object with its [file index](Splats.md#indices) and `storageIndex`. All five attributes default to enabled. See [sampling options](Splats.md#sampling-splats) |
+| `setShaderModifiers(modifiers)`         | Replace this mesh's ordered [shader modifiers](SplatModifiers.md). Pass `[]` to clear them                                                                                           |
+| `setParameter(name, value)`             | Set a [modifier uniform](SplatModifiers.md#uniforms) for this mesh                                                                                                                   |
+| `getParameter(name)`                    | Read the value set here, or `undefined`                                                                                                                                              |
+| `deleteParameter(name)`                 | Remove the override for this uniform                                                                                                                                                 |
+| `updateVersion({ sort }?)`              | Refresh and sort by default. Pass `{ sort: false }` to refresh appearance only. See [Forcing an update](#forcing-an-update)                                                          |
+| `updateMappingVersion()`                | Refresh after the Splat count changed; rarely needed                                                                                                                                 |
+| `dispose()`                             | Release the mesh and its `Splats`; see [Disposing](#disposing)                                                                                                                       |
 
 Shader modifiers run in array order. Repeated modifiers run once, at their first position.
 

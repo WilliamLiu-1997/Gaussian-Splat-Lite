@@ -2,7 +2,9 @@
 
 [Back to documentation](../README.md#documentation)
 
-The model formats you can load:
+Set `fileType` on [Splats](Splats.md "fileType option") when a file name does not identify the format. For example, use `SplatFileType.SPZ` to decode SPZ bytes without a file extension.
+
+## File formats
 
 | Name                | Value   | Files                                        |
 | ------------------- | ------- | -------------------------------------------- |
