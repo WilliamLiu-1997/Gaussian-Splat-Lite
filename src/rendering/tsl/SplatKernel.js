@@ -17,9 +17,15 @@ export function fragmentParameters(uniforms) {
   });
 }
 
-export function splatCoverage(vSplat, vSplatUv, fragmentParams) {
+export function stochasticValue(noise) {
+  return N.float(noise).add(0.5).div(32768);
+}
+
+export function splatCoverage(vSplat, vSplatUv, fragmentParams, noise) {
   const z2 = vSplatUv.dot(vSplatUv);
-  z2.greaterThan(N.uintBitsToFloat(vSplat.w)).discard();
+  const outside = z2.greaterThan(N.uintBitsToFloat(vSplat.w));
+  if (!noise) outside.discard();
+
   const blueKernelPower = N.unpackHalf2x16(vSplat.y);
   const kernelPower = blueKernelPower.y;
   const kernelAlpha = z2.mul(-0.5).exp().toVar();
@@ -38,7 +44,16 @@ export function splatCoverage(vSplat, vSplatUv, fragmentParams) {
     fade.assign(peakAlpha.mul(fragmentParams.x).sub(fragmentParams.y).max(0));
   });
   const alpha = peakAlpha.add(fade).mul(kernelAlpha).sub(fade).toVar();
-  alpha.lessThan(fragmentParams.z).discard();
+  const faint = alpha.lessThan(fragmentParams.z);
+  if (noise) {
+    // Keep noise conversion in the last condition so it can short-circuit.
+    outside
+      .or(faint)
+      .or(stochasticValue(noise).greaterThanEqual(alpha))
+      .discard();
+  } else {
+    faint.discard();
+  }
   return { alpha, blue: blueKernelPower.x };
 }
 

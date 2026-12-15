@@ -9,6 +9,7 @@ import {
   fragmentParameters,
   splatCorner,
   splatCoverage,
+  stochasticValue,
 } from "./SplatKernel.js";
 import {
   N,
@@ -53,7 +54,7 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
     ? N.varyingProperty("uint", "gslStochasticOffset")
     : null;
   const fragmentNode = N.Fn(() => {
-    const { alpha, blue } = splatCoverage(vSplat, vSplatUv, fragmentParams);
+    let noise;
     if (stochasticNoise && vStochasticOffset) {
       // Stagger blocks per Splat, then vary their spatial offset quadratically.
       // The offset stays fixed over time, preserving each pixel's STBN sequence.
@@ -73,12 +74,17 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
         sample.x,
         sample.y.add(vStochasticOffset.shiftRight(10).mul(32)),
       );
-      const randomValue = N.float(stochasticNoise.load(coord).r)
-        .add(0.5)
-        .div(32768);
-      if (coverage) coverage(alpha, randomValue);
-      else randomValue.greaterThanEqual(alpha).discard();
+      noise = stochasticNoise.load(coord).r;
     }
+
+    const { alpha, blue } = splatCoverage(
+      vSplat,
+      vSplatUv,
+      fragmentParams,
+      coverage ? undefined : noise,
+    );
+    if (coverage) coverage(alpha, stochasticValue(noise));
+
     // Decode color only after the fragment survives coverage tests.
     return N.vec4(
       N.unpackHalf2x16(vSplat.x),

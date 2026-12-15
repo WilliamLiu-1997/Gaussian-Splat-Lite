@@ -6,13 +6,21 @@ out vec4 fragColor;
 uniform highp usampler2D stochasticNoise;
 // Noise tile offset: x in bits 0-4, y from bit 5.
 flat in uint vStochasticOffset;
+
+float stochasticValue(uint noise) {
+    return (float(noise) + 0.5) / 32768.0;
+}
 #endif
 
 #include <logdepthbuf_pars_fragment>
 
 void main() {
+    #if GSL_STOCHASTIC && !defined(GSL_COVERAGE_SAMPLES)
+    float z2 = dot(vSplatUv, vSplatUv);
+    vec2 blueAlpha = splatKernel(z2);
+    #else
     vec2 blueAlpha = splatCoverage(vSplatUv);
-    float alpha = blueAlpha.y;
+    #endif
 
     #if GSL_STOCHASTIC
     // Match TSL: quadratic block offsets break short spatial repetitions
@@ -23,19 +31,21 @@ void main() {
     uvec2 shift = ((tile * (tile + 1u)) >> 1u) + tile.x * tile.y + tile.yx;
     ivec2 coord = ivec2((pixel + shift) & uvec2(31u));
     coord.y += int(vStochasticOffset >> 10u) * 32;
-    float randomValue = (float(texelFetch(stochasticNoise, coord, 0).r) + 0.5) / 32768.0;
+    uint noise = texelFetch(stochasticNoise, coord, 0).r;
+
     #ifdef GSL_COVERAGE_SAMPLES
     // Matches the four stratified decisions in tsl/stochasticCoverage.js.
+    float randomValue = stochasticValue(noise);
     int mask = 0;
     for (int sampleIndex = 0; sampleIndex < 4; sampleIndex++) {
-        if (fract(randomValue + float(sampleIndex) * 0.25) < alpha) mask |= 1 << sampleIndex;
+        if (fract(randomValue + float(sampleIndex) * 0.25) < blueAlpha.y) mask |= 1 << sampleIndex;
     }
     if (mask == 0) discard;
     gl_SampleMask[0] = mask;
     #else
-    if (randomValue >= alpha) {
-        discard;
-    }
+    // Keep noise conversion in the last condition so it can short-circuit.
+    if (z2 > uintBitsToFloat(vSplat.w) || blueAlpha.y < minAlpha ||
+        stochasticValue(noise) >= blueAlpha.y) discard;
     #endif
     #endif
 
