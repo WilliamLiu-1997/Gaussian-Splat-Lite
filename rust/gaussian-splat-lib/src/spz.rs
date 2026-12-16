@@ -1,7 +1,7 @@
 use flate2::{Decompress, FlushDecompress, Status};
 use std::{array, sync::LazyLock};
 use zrip_decode::{
-    frame::{header::parse_frame_header, MAX_BLOCK_SIZE as MAX_ZSTD_BLOCK_SIZE},
+    frame::{header::parse_frame_header, MAX_BLOCK_SIZE as MAX_ZSTD_BLOCK_SIZE, ZSTD_MAGIC},
     push::{PushDecoder, Status as ZstdStatus},
 };
 
@@ -315,7 +315,6 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                         decoder.decoder.reset();
                         decoder.compressed_received = 0;
                         decoder.decoded_size = 0;
-                        decoder.header_validated = false;
                         self.v4_stage = V4Stage::NeedStream {
                             streams,
                             next_stream,
@@ -334,15 +333,6 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 (*remaining).min(usize::MAX as u64) as usize
             }
             V4Stage::NeedToc(header) => header.num_streams * TOC_ENTRY_SIZE - self.raw.len(),
-            // Only the frame header is staged; try_decode_v4 takes the rest.
-            V4Stage::NeedStream {
-                streams,
-                next_stream,
-                decoder,
-            } if !decoder.header_validated => (streams[*next_stream].compressed_size
-                - decoder.compressed_received)
-                .min((MAX_ZSTD_FRAME_HEADER_SIZE - self.raw.len()) as u64)
-                as usize,
             V4Stage::NeedStream { .. } | V4Stage::Done => 0,
         }
     }
@@ -367,12 +357,38 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 *remaining -= take as u64;
             } else {
                 self.raw.extend_from_slice(&bytes[..take]);
-                if let V4Stage::NeedStream { decoder, .. } = &mut self.v4_stage {
-                    decoder.compressed_received += take as u64;
-                }
             }
             bytes = &bytes[take..];
         }
+    }
+
+    fn check_v4_frame(&mut self, remaining: u64) -> anyhow::Result<()> {
+        // PushDecoder skips extension frames and rejects invalid magic.
+        if !self.raw.starts_with(&ZSTD_MAGIC.to_le_bytes()) {
+            return Ok(());
+        }
+        let header = parse_frame_header(&self.raw)?;
+        let window = header.window_size;
+        if header
+            .frame_content_size
+            .is_some_and(|size| size > remaining)
+        {
+            return Err(anyhow::anyhow!(
+                "v4 ZSTD frame exceeds remaining stream size"
+            ));
+        }
+        if window <= MAX_ZSTD_WINDOW_SIZE {
+            // zrip retains at most two windows plus one block of history.
+            // Growth keeps the old buffer briefly.
+            let history = 2 * window as usize + MAX_ZSTD_BLOCK_SIZE;
+            let bytes = header
+                .frame_content_size
+                .unwrap_or(u64::MAX)
+                .min(history as u64);
+            self.window_memory = self.window_memory.max(2 * bytes as usize);
+            self.reserve_memory(self.compressed.capacity())?;
+        }
+        Ok(())
     }
 
     fn decode_v4_stream(
@@ -382,69 +398,6 @@ impl<T: SplatReceiver> SpzDecoder<T> {
         stream_decoder: &mut V4StreamDecoder,
         input: &mut &[u8],
     ) -> anyhow::Result<bool> {
-        if !stream_decoder.header_validated {
-            let input_complete = stream_decoder.compressed_received == stream.compressed_size;
-            if self.raw.len() < MAX_ZSTD_FRAME_HEADER_SIZE && !input_complete {
-                return Ok(false);
-            }
-            let header = parse_frame_header(&self.raw)?;
-            let window = header.window_size;
-            if header
-                .frame_content_size
-                .is_some_and(|size| size != stream.uncompressed_size)
-            {
-                return Err(anyhow::anyhow!(
-                    "v4 ZSTD frame content size differs from TOC"
-                ));
-            }
-            if window <= MAX_ZSTD_WINDOW_SIZE {
-                // zrip retains at most two windows plus one block of history.
-                // Growth keeps the old buffer briefly.
-                let history = 2 * window as usize + MAX_ZSTD_BLOCK_SIZE;
-                let bytes = header
-                    .frame_content_size
-                    .unwrap_or(u64::MAX)
-                    .min(history as u64);
-                self.window_memory = self.window_memory.max(2 * bytes as usize);
-                self.reserve_memory(self.compressed.capacity())?;
-            }
-            stream_decoder.header_validated = true;
-            // Oversized windows are rejected by the decoder before allocation.
-            let header = std::mem::take(&mut self.raw);
-            let finished = self.feed_v4_stream(stream, stream_decoder, &header);
-            self.raw = header;
-            self.raw.clear();
-            if finished? {
-                return Ok(true);
-            }
-        }
-
-        let remaining = stream.compressed_size - stream_decoder.compressed_received;
-        let (bytes, rest) = input.split_at(remaining.min(input.len() as u64) as usize);
-        *input = rest;
-        stream_decoder.compressed_received += bytes.len() as u64;
-        if self.feed_v4_stream(stream, stream_decoder, bytes)? {
-            return Ok(true);
-        }
-        if stream_decoder.compressed_received == stream.compressed_size {
-            return Err(anyhow::anyhow!(
-                "v4 ZSTD stream {} ended before its frame was complete",
-                stream_index
-            ));
-        }
-        Ok(false)
-    }
-
-    /// Decodes `input`, the next bytes of the stream, into `buffer` and hands
-    /// each full output chunk to the section parser. zrip holds back at most
-    /// one block of input or output, so memory stays bounded however much
-    /// input arrives at once. Returns whether the frame ended.
-    fn feed_v4_stream(
-        &mut self,
-        stream: V4StreamInfo,
-        stream_decoder: &mut V4StreamDecoder,
-        mut input: &[u8],
-    ) -> anyhow::Result<bool> {
         let num_splats = self.state.as_ref().unwrap().num_splats;
         // walk_v4_toc already validated count × record width.
         let bytes_per_item = (stream.uncompressed_size / num_splats as u64) as usize;
@@ -453,16 +406,41 @@ impl<T: SplatReceiver> SpzDecoder<T> {
             // Zeroed once per stream; chunks are decoded in place after that.
             self.buffer.resize(max_chunk_size, 0);
         }
+
+        let remaining = stream.compressed_size - stream_decoder.compressed_received;
+        let (mut bytes, rest) = input.split_at(remaining.min(input.len() as u64) as usize);
+        *input = rest;
+        stream_decoder.compressed_received += bytes.len() as u64;
+        let input_complete = stream_decoder.compressed_received == stream.compressed_size;
+
         loop {
-            let start = stream_decoder.output_len;
             let output_remaining = stream.uncompressed_size - stream_decoder.decoded_size;
+            if !stream_decoder.header_validated {
+                let take = bytes.len().min(MAX_ZSTD_FRAME_HEADER_SIZE - self.raw.len());
+                self.raw.extend_from_slice(&bytes[..take]);
+                bytes = &bytes[take..];
+                if self.raw.len() < MAX_ZSTD_FRAME_HEADER_SIZE && !input_complete {
+                    return Ok(false);
+                }
+                self.check_v4_frame(output_remaining)?;
+                stream_decoder.header_validated = true;
+            }
+
+            let start = stream_decoder.output_len;
             // Room for one extra byte detects output beyond the declared size.
             let end = (max_chunk_size as u64).min(start as u64 + output_remaining + 1) as usize;
+            let staged = !self.raw.is_empty();
+            let source = if staged { &self.raw[..] } else { bytes };
             let progress = stream_decoder
                 .decoder
-                .decode(input, &mut self.buffer[start..end])
+                .decode(source, &mut self.buffer[start..end])
                 .map_err(|error| anyhow::anyhow!("v4 ZSTD decompress failed: {}", error))?;
-            input = &input[progress.consumed..];
+            if staged {
+                // A short frame can end inside the staged header bytes.
+                self.raw.drain(..progress.consumed);
+            } else {
+                bytes = &bytes[progress.consumed..];
+            }
             stream_decoder.output_len += progress.produced;
             stream_decoder.decoded_size += progress.produced as u64;
             if stream_decoder.decoded_size > stream.uncompressed_size {
@@ -477,33 +455,34 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 stream_decoder.output_len = 0;
             }
 
-            match progress.status {
-                ZstdStatus::NeedsInput => return Ok(false),
-                ZstdStatus::NeedsOutput => {}
-                ZstdStatus::Finished => {
-                    let trailing = input.len() as u64 + stream.compressed_size
-                        - stream_decoder.compressed_received;
-                    if trailing > 0 {
-                        return Err(anyhow::anyhow!(
-                            "trailing bytes in v4 ZSTD stream: {}",
-                            trailing
-                        ));
-                    }
-                    if stream_decoder.decoded_size != stream.uncompressed_size {
-                        return Err(anyhow::anyhow!(
-                            "v4 ZSTD size mismatch: expected {}, got {}",
-                            stream.uncompressed_size,
-                            stream_decoder.decoded_size
-                        ));
-                    }
-                    if stream_decoder.output_len > 0 {
-                        self.consume_v4_output_chunk(stream_decoder.output_len);
-                        stream_decoder.output_len = 0;
-                    }
-                    return Ok(true);
+            if progress.status == ZstdStatus::Finished {
+                stream_decoder.header_validated = false;
+                if input_complete && bytes.is_empty() && self.raw.is_empty() {
+                    break;
                 }
+            } else if progress.status == ZstdStatus::NeedsInput && bytes.is_empty() {
+                if input_complete {
+                    return Err(anyhow::anyhow!(
+                        "v4 ZSTD stream {} ended before its frame was complete",
+                        stream_index
+                    ));
+                }
+                return Ok(false);
             }
         }
+
+        if stream_decoder.decoded_size != stream.uncompressed_size {
+            return Err(anyhow::anyhow!(
+                "v4 ZSTD size mismatch: expected {}, got {}",
+                stream.uncompressed_size,
+                stream_decoder.decoded_size
+            ));
+        }
+        if stream_decoder.output_len > 0 {
+            self.consume_v4_output_chunk(stream_decoder.output_len);
+            stream_decoder.output_len = 0;
+        }
+        Ok(true)
     }
 
     /// Parses the first `len` bytes of `buffer`; the rest is decode room.
