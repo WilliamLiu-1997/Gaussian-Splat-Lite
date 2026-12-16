@@ -97,22 +97,24 @@ export class Splats extends MergeTree {
       lnScale: [7, 3],
       quat: [10, 4],
     }[name];
-    for (let i = 0; i < values.length / dims; i++) {
-      const index = (base + i) * 16 + field;
-      const page = this.records.page(index, true);
-      const offset = index & this.records.mask;
-      for (let d = 0; d < dims; d++) {
-        const value =
-          name === "scale"
-            ? Math.log(values[i * dims + d])
-            : values[i * dims + d];
-        page[offset + d] = field === 0 ? value : half(value);
+    const { records } = this;
+    const count = values.length / dims;
+    for (let i = 0; i < count; ) {
+      this.workspace.check();
+      const index = (base + i) * 16;
+      const page = records.page(index, true);
+      let offset = index & records.mask;
+      const end = Math.min(count, i + (records.items - offset) / 16);
+      for (; i < end; i++, offset += 16) {
+        const at = i * dims;
+        for (let d = 0; d < dims; d++) {
+          let value = values[at + d];
+          if (name === "scale") value = Math.log(value);
+          page[offset + field + d] = field === 0 ? value : half(value);
+        }
       }
     }
-    this.arrived(
-      name === "lnScale" ? "scale" : name,
-      base + values.length / dims,
-    );
+    this.arrived(name === "lnScale" ? "scale" : name, base + count);
   }
 
   // Skips empty splats and counts invalid ones in `invalid`: NaN or infinite
