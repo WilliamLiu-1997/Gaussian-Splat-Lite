@@ -3,7 +3,10 @@ export declare function packRgbCodes(
   codes: Node<"uvec3">,
   range: Node<"uint">,
 ): Node<"uvec2">;
-export declare function unpackRgbCodes(second: Node<"uvec4">): Node<"uvec3">;
+export declare function unpackRgbCodes(
+  low: Node<"uint">,
+  high: Node<"uint">,
+): Node<"uvec3">;
 /**
  * Camera-relative 24-byte WebGL accumulator record. Only `xy` of `second` is stored.
  */
@@ -23,11 +26,11 @@ export declare const decodeAccumulatorAlphaShape: (
 ) => Node<"vec2">;
 export declare const decodeAccumulatorLnScales: (
   first: Node<"uvec4">,
-  second: Node<"uvec4">,
 ) => Node<"vec3">;
 export declare const decodeAccumulatorRgb: (
+  first: Node<"uvec4">,
   second: Node<"uvec4">,
 ) => Node<"vec3">;
 export declare function decodeAccumulatorQuaternion(
-  first: Node<"uvec4">,
+  second: Node<"uvec4">,
 ): Node<"vec4">;

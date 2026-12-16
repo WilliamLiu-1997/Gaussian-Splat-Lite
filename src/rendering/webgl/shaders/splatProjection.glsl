@@ -18,11 +18,7 @@
         return;
     }
 
-    // The second record is only needed by splats whose centers survive the
-    // view-frustum checks above.
-    uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
-    vec3 scales = exp(decodeAccumulatorLnScales(splat1, splat2));
-    vec4 quaternion = decodeQuatSmallestThree32(splat1.z);
+    vec3 scales = exp(decodeAccumulatorLnScales(splat1));
     if (all(equal(scales, vec3(0.0)))) {
         return;
     }
@@ -50,7 +46,9 @@
     if (outsideCrop(clipCenter, scales, maximumSupportRadius)) return;
     #endif
 
-    // Compute view space quaternion of splat
+    // Picking can reject the cropped-out splats before this second fetch.
+    uvec2 splat2 = texelFetch(splats2, texCoord, 0).xy;
+    vec4 quaternion = decodeQuatSmallestThree32(splat2.y);
     vec4 viewQuaternion = quatQuat(renderToViewQuat, quaternion);
 
     // Compute the scaled rotation basis of the splat.

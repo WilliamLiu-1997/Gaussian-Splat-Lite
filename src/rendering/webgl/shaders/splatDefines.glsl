@@ -53,10 +53,10 @@ vec3 decodeSplatCenter(uvec4 splatData) {
 
 // Camera-relative 24-byte accumulator record. `first` holds everything culling
 // reads: 20-bit center axes x, y and z followed by the low 4 bits of their
-// exponent in x and y, the quaternion in z, and in w alpha (11), shape (10),
-// reserved (1), center exponent high (2) and ln scale z high
-// (8). `second` holds RGB (3 x 11), the RGB range (3) and ln scales (3 x 12,
-// -20..20). Unused records have zero alpha.
+// exponent in x and y, the high RGB bit, range (3) and low 28 ln scale bits
+// in z, and in w alpha (11), shape (10), reserved (1), center exponent high
+// (2) and ln scale z high (8). `second` holds the low 32 RGB bits and the
+// quaternion. Unused records have zero alpha.
 
 // Three 20-bit sign-magnitude axes in xyz and their shared 6-bit exponent in
 // w: integers times 2^(exponent - 39), so steps of 2^-39 below 2^-20 and
@@ -120,13 +120,13 @@ void encodeMeshSplat(
     first = uvec4(
         axes.x | (axes.y << 20u),
         (axes.y >> 12u) | (axes.z << 8u) | (axes.w << 28u),
-        encodeQuatSmallestThree32(quaternion),
+        (rgb.z >> 10u) | (rgb.w << 1u) | (lnX << 4u) | (lnY << 16u) | (lnZ << 28u),
         alphaShape.x | (alphaShape.y << 11u)
             | ((axes.w >> 4u) << 22u) | ((lnZ >> 4u) << 24u)
     );
     second = uvec2(
         rgb.x | (rgb.y << 11u) | (rgb.z << 22u),
-        (rgb.z >> 10u) | (rgb.w << 1u) | (lnX << 4u) | (lnY << 16u) | (lnZ << 28u)
+        encodeQuatSmallestThree32(quaternion)
     );
 }
 
@@ -143,24 +143,24 @@ vec2 decodeAccumulatorAlphaShape(uvec4 first) {
         * vec2(1.0 / 2047.0, 1.0 / 1023.0);
 }
 
-vec3 decodeAccumulatorLnScales(uvec4 first, uvec2 second) {
+vec3 decodeAccumulatorLnScales(uvec4 first) {
     uvec3 codes = uvec3(
-        second.y >> 4u,
-        second.y >> 16u,
-        (second.y >> 28u) | ((first.w >> 24u) << 4u)
+        first.z >> 4u,
+        first.z >> 16u,
+        (first.z >> 28u) | ((first.w >> 24u) << 4u)
     ) & 0xfffu;
     // Code 0 is a zero scale: a finite value that exp() takes to zero.
     return (vec3(codes) - 1.0) * (1.0 / 102.35) - 20.0
         - vec3(equal(codes, uvec3(0u))) * 1000.0;
 }
 
-vec3 decodeAccumulatorRgb(uvec2 second) {
-    uint range = (second.y >> 1u) & 7u;
+vec3 decodeAccumulatorRgb(uvec4 first, uvec2 second) {
+    uint range = (first.z >> 1u) & 7u;
     float step = uintBitsToFloat(((max(range, 1u) << 1u) + 116u) << 23u);
     return (vec3(uvec3(
         second.x,
         second.x >> 11u,
-        (second.x >> 22u) | (second.y << 10u)
+        (second.x >> 22u) | (first.z << 10u)
     ) & 0x7ffu) - float(min(range, 1u)) * 1024.0) * step;
 }
 

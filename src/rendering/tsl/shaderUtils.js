@@ -39,6 +39,22 @@ export function textureBinding(uniforms, name, rawCoordinates = false) {
 export function loadArray(binding, coord) {
   return binding.load(coord.xy).depth(coord.z);
 }
+
+// Chris Wellons' prospector mix. The noise atlas needs five bits per axis.
+export const stochasticHash = N.Fn(([seed]) => {
+  const value = N.uint(seed).toVar();
+  value.bitXorAssign(value.shiftRight(16));
+  value.mulAssign(N.uint(0x7feb352d));
+  value.bitXorAssign(value.shiftRight(15));
+  value.mulAssign(N.uint(0x846ca68b));
+  value.bitXorAssign(value.shiftRight(16));
+  return value.bitAnd(0x7fff);
+}).setLayout({
+  name: "gslStochasticHash",
+  type: "uint",
+  inputs: [{ name: "seed", type: "uint" }],
+});
+
 export const cacheTexCoord = N.Fn(([index, size]) => {
   const value = N.uint(index);
   const row = value.shiftRight(size.w).toVar();

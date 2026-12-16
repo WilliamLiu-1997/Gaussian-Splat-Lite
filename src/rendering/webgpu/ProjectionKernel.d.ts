@@ -8,7 +8,6 @@ export declare function createProjectionKernel({
   uniforms,
   modifierProgram,
   keys,
-  seeds,
   sortValues,
   counter,
   cache,
@@ -16,7 +15,6 @@ export declare function createProjectionKernel({
   uniforms: Uniforms;
   modifierProgram?: SplatModifierProgram;
   keys: StorageBufferNode<"uint">;
-  seeds: StorageBufferNode<"uint">;
   sortValues: StorageBufferNode<"uint">;
   counter: StorageBufferNode<"uint">;
   cache: ProjectionCache;

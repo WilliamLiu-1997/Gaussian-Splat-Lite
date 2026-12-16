@@ -48,9 +48,21 @@ uniform bool sortRadial;
 layout(location = 0) out uvec4 target;
 layout(location = 1) out uvec2 target2;
 layout(location = 2) out uint targetDepth;
-#if GSL_STOCHASTIC_SEEDS
-layout(location = 3) out uint targetSeed;
-#endif
+
+uint sortDepth(vec3 center, uint sourceIndex) {
+    uint depth = floatBitsToUint(splatSortMetric(center, sortDirection, sortRadial));
+    #if GSL_STOCHASTIC_SEEDS
+    // Front-to-back sorting uses only the high 16 bits. Match TSL's stochasticHash.
+    uint value = sourceIndex ^ stochasticSeedBase;
+    value ^= value >> 16u;
+    value *= 0x7feb352du;
+    value ^= value >> 15u;
+    value *= 0x846ca68bu;
+    value ^= value >> 16u;
+    depth = (depth & 0xffff0000u) | (value & 0x7fffu);
+    #endif
+    return depth;
+}
 
 // Match WebGPU's finite sentinel for empty/unbounded SDFs. Smooth ALL shapes
 // must not evaluate exp(inf - inf).
@@ -488,9 +500,6 @@ uint readSourceIndex(uint index) {
 #define GSL_MODIFIER_HOOK
 void produceSplat(int index) {
     uint sourceIndex = readSourceIndex(uint(index));
-    #if GSL_STOCHASTIC_SEEDS
-    targetSeed = sourceIndex ^ stochasticSeedBase;
-    #endif
     float blockOpacity = 1.0;
     if (sourceBlockBits < 32u) {
         // RAD packs sixteen two-bit groups per texel; SOG keeps one ID per block.
@@ -521,7 +530,7 @@ void produceSplat(int index) {
 
     // Incoming RAD records start transparent but already belong to this order.
     if (blockOpacity <= 0.0) {
-        targetDepth = floatBitsToUint(splatSortMetric(center, sortDirection, sortRadial));
+        targetDepth = sortDepth(center, sourceIndex);
         return;
     }
 
@@ -576,7 +585,7 @@ void produceSplat(int index) {
     rgba = modified[3];
 #endif
 
-    targetDepth = floatBitsToUint(splatSortMetric(center, sortDirection, sortRadial));
+    targetDepth = sortDepth(center, sourceIndex);
     encodeMeshSplat(target, target2, center, lnScales, quaternion, rgba, shapeAmount);
 }
 
@@ -586,9 +595,6 @@ void main() {
 
     target = uvec4(0u);
     target2 = uvec2(0u);
-    #if GSL_STOCHASTIC_SEEDS
-    targetSeed = 0u;
-    #endif
     targetDepth = 0xffffffffu;
     produceSplat(index);
 }

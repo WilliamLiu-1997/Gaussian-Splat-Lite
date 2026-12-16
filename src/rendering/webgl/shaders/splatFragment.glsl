@@ -28,7 +28,7 @@ void main() {
     uvec2 offset = uvec2(vStochasticOffset, vStochasticOffset >> 5u) & uvec2(31u);
     uvec2 pixel = uvec2(gl_FragCoord.xy) + offset;
     uvec2 tile = pixel >> 5u;
-    uvec2 shift = ((tile * (tile + 1u)) >> 1u) + tile.x * tile.y + tile.yx;
+    uvec2 shift = ((tile + 1u) * (tile + 2u * tile.yx)) >> 1u;
     ivec2 coord = ivec2((pixel + shift) & uvec2(31u));
     coord.y += int(vStochasticOffset >> 10u) * 32;
     uint noise = texelFetch(stochasticNoise, coord, 0).r;

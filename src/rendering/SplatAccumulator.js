@@ -36,6 +36,7 @@ export class SplatAccumulator {
     this.viewDirection = new THREE.Vector3();
     this.numSplats = 0;
     this.target = null;
+    this.hasStochasticSeeds = false;
     this.sortRadial = false;
     this.mapping = [];
     this.version = -1;
@@ -74,6 +75,7 @@ export class SplatAccumulator {
   disposeStorage() {
     this.target?.dispose();
     this.target = null;
+    this.hasStochasticSeeds = false;
   }
   get maxSplats() {
     const target = this.target;
@@ -81,9 +83,6 @@ export class SplatAccumulator {
   }
   get sortDepth() {
     return this.target?.textures[2] ?? null;
-  }
-  get hasStochasticSeeds() {
-    return !!this.target?.textures[3];
   }
   swapStorage(other) {
     const { target } = this;
@@ -98,7 +97,7 @@ export class SplatAccumulator {
     }
     uniforms.splats.value = textures?.[0] ?? emptySplatTexture;
     uniforms.splats2.value = textures?.[1] ?? emptySplatTexture2;
-    uniforms.stochasticSeeds.value = textures?.[3] ?? emptySeedTexture;
+    uniforms.stochasticSeeds.value = this.sortDepth ?? emptySeedTexture;
   }
   generateAll(
     { renderer, shrinkResources },
@@ -114,12 +113,12 @@ export class SplatAccumulator {
     }
 
     this.sortRadial = sortRadial;
-    if (
-      stochasticSeeds !== this.hasStochasticSeeds ||
-      (shrinkResources && !this.numSplats)
-    )
-      this.disposeStorage();
-    if (!this.numSplats) return;
+    if (!this.numSplats) {
+      if (shrinkResources) this.disposeStorage();
+      return;
+    }
+
+    this.hasStochasticSeeds = stochasticSeeds;
 
     // Match source rows even when several meshes share the accumulator.
     const { width, height, depth } = getSplatTextureSize(
@@ -128,13 +127,7 @@ export class SplatAccumulator {
       SPLAT_TEX_WIDTH,
     );
     if (this.target) this.target.setSize(width, height, depth);
-    else
-      this.target = createWebGLAccumulatorTarget(
-        width,
-        height,
-        depth,
-        stochasticSeeds,
-      );
+    else this.target = createWebGLAccumulatorTarget(width, height, depth);
 
     const sameView =
       reused &&

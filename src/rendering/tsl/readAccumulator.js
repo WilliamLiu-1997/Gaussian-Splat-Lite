@@ -15,8 +15,8 @@ export function readAccumulator(textures, texCoord) {
   return {
     alphaShape,
     center: decodeAccumulatorCenter(first),
-    lnScales: decodeAccumulatorLnScales(first, second),
-    quaternion: decodeAccumulatorQuaternion(first),
-    rgb: decodeAccumulatorRgb(second),
+    lnScales: decodeAccumulatorLnScales(first),
+    quaternion: decodeAccumulatorQuaternion(second),
+    rgb: decodeAccumulatorRgb(first, second),
   };
 }

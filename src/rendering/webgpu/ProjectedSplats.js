@@ -64,7 +64,6 @@ export class ProjectedSplats {
     this.cache = new ProjectionCache();
     this.visibleCount = makeUintBuffer("gslVisibleCount");
     this.keys = makeUintBuffer("gslProjectionKeys");
-    this.seeds = makeUintBuffer("gslProjectionSeeds");
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
@@ -161,7 +160,6 @@ export class ProjectedSplats {
     return {
       uniforms: this.state,
       keys: bindBuffer(this.keys),
-      seeds: bindBuffer(this.seeds),
       sortValues: bindBuffer(this.sorter.inputValues, "gslSortInputValues"),
       counter: bindBuffer(this.visibleCount).toAtomic(),
       cache: this.cache,
@@ -194,9 +192,7 @@ export class ProjectedSplats {
     // startup slots compile.
     const { xr } = this.renderer;
     const views = xr.isPresenting ? getViews(xr.getCamera()).length : 1;
-    const resized = this.resize(accumulator.numSplats, views, true);
-    const seedsResized = this.resizeSeeds();
-    const buffersChanged = resized || seedsResized;
+    const buffersChanged = this.resize(accumulator.numSplats, views, true);
     const refresh = new Set(buffersChanged ? this.nodes : []);
     this.slots.compact(refresh, buffersChanged, this.renderer.backend);
     if (buffersChanged) this.projectedInputs.length = 0;
@@ -239,8 +235,9 @@ export class ProjectedSplats {
         .toReadOnly()
         .element(i)
         .toVar();
+      // The two front-to-back passes return the keys in draw order.
       stochasticSeed?.assign(
-        bindBuffer(this.seeds).toReadOnly().element(cacheIndex),
+        bindBuffer(this.keys).toReadOnly().element(i).shiftRight(16),
       );
       const coord = this.cache.coord(cacheIndex);
       if (views.length === 2)
@@ -273,14 +270,6 @@ export class ProjectedSplats {
       );
     }
     return getSplatCapacity(count, this.capacity, limit, shrink);
-  }
-
-  resizeSeeds() {
-    return resizeGpuUintBuffer(
-      this.renderer.backend,
-      this.seeds,
-      this.uniforms.stochastic.value ? this.keys.count : 1,
-    );
   }
 
   resize(count, views, shrink = false) {
@@ -323,8 +312,6 @@ export class ProjectedSplats {
     this.resize(accumulator.numSplats, cameras.length);
     const { uniforms } = this;
     const stochastic = uniforms.stochastic.value;
-    // Only stochastic draws read seeds; sorted rendering keeps one entry.
-    this.resizeSeeds();
     const sortMode = stochastic ? "front" : fastSort ? "fast" : "full";
     this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
     this.state.sortRadial.value = radial;
@@ -471,7 +458,6 @@ export class ProjectedSplats {
     this.cache.dispose();
     this.visibleCount.dispose();
     this.keys.dispose();
-    this.seeds.dispose();
     this.indirect.dispose();
   }
 }

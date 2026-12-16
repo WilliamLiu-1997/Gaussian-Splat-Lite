@@ -37,7 +37,7 @@ export const encodeProjectedRgb = N.Fn(([rgb]) => {
 const decodeProjectedRgb = (second) => {
   const range = second.y.shiftRight(1).bitAnd(7);
   const step = N.uintBitsToFloat(rgbStepExponent(range).shiftLeft(23));
-  return N.vec3(unpackRgbCodes(second)).mul(step);
+  return N.vec3(unpackRgbCodes(second.x, second.y)).mul(step);
 };
 
 /**

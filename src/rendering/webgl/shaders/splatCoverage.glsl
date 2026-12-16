@@ -28,8 +28,7 @@ vec2 splatKernel(float z2) {
 
 vec2 splatCoverage(vec2 uv) {
     float z2 = dot(uv, uv);
-    if (z2 > uintBitsToFloat(vSplat.w)) discard;
     vec2 blueAlpha = splatKernel(z2);
-    if (blueAlpha.y < minAlpha) discard;
+    if (any(bvec2(z2 > uintBitsToFloat(vSplat.w), blueAlpha.y < minAlpha))) discard;
     return blueAlpha;
 }

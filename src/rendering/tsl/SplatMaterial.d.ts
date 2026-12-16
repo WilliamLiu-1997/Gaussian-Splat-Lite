@@ -6,7 +6,7 @@ export type ProjectedVertexData = {
   /** Half RGB/kernel power and float32 alpha/squared support radius. */
   packedSplat: Node<"uvec4">;
   splatUv: Node<"vec2">;
-  /** Stochastic variant only. */
+  /** Low 15 bits of the source hash, for stochastic draws only. */
   stochasticSeed?: Node<"uint">;
   viewportOrigin: Node<"vec2">;
 };

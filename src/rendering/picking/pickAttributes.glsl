@@ -29,9 +29,9 @@ void main() {
     vec2 alphaShape = decodeAccumulatorAlphaShape(first);
     mat4 attributes = mat4(
         vec4(decodeAccumulatorCenter(first), alphaShape.y),
-        vec4(exp(decodeAccumulatorLnScales(first, second)), alphaShape.x),
-        decodeQuatSmallestThree32(first.z),
-        vec4(decodeAccumulatorRgb(second), 0.0)
+        vec4(exp(decodeAccumulatorLnScales(first)), alphaShape.x),
+        decodeQuatSmallestThree32(second.y),
+        vec4(decodeAccumulatorRgb(first, second), 0.0)
     );
     int lane = word - 2;
     uint bits = floatBitsToUint(attributes[lane / 4][lane % 4]);

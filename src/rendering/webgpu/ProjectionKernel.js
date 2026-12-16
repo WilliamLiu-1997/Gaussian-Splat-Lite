@@ -1,7 +1,7 @@
 import { createGenerateProgram } from "../tsl/GenerateProgram.js";
 import { encodeProjectedRgb, packProjection } from "../tsl/ProjectionCodec.js";
 import { createProjectionProgram } from "../tsl/ProjectionProgram.js";
-import { N, uniformBinding } from "../tsl/shaderUtils.js";
+import { N, stochasticHash, uniformBinding } from "../tsl/shaderUtils.js";
 import { INVALID_SORT_KEY, RADIX_SORT_MODE_IDS } from "./RadixSort.js";
 
 const WORKGROUP_SIZE = 256;
@@ -20,7 +20,6 @@ export function createProjectionKernel({
   uniforms,
   modifierProgram,
   keys,
-  seeds,
   sortValues,
   counter,
   cache,
@@ -127,7 +126,7 @@ export function createProjectionKernel({
       });
 
       N.If(left.visible.or(right.visible), () => {
-        // Compact survivors and their stable seeds into the same slots.
+        // Compact the visible projections into the cache.
         const slot = N.atomicAdd(counter.element(0), N.uint(1)).toVar();
         const color = splat.finishColor?.() ?? splat.rgba.rgb;
         const rgb = encodeProjectedRgb(color.max(0)).toVar();
@@ -138,9 +137,6 @@ export function createProjectionKernel({
           cache.write(coord.add(N.ivec3(0, 1, 0)), right, rgb);
         });
 
-        N.If(front, () => {
-          seeds.element(slot).assign(splat.stochasticSeed);
-        });
         const center = splat.center.add(sortOffset);
         const metric = N.float().toVar();
         N.If(radial, () => {
@@ -166,19 +162,16 @@ export function createProjectionKernel({
             );
           },
         );
-        // Discard low mantissa bits before storing the key: front keys keep
-        // 16 bits and fast keys 24. Projection/depth cache precision is
-        // independent of this sorting approximation.
-        const shift = N.select(
-          front,
-          N.uint(16),
-          N.select(
-            sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.fast)),
-            N.uint(8),
-            N.uint(0),
-          ),
-        );
-        sortKey.assign(key.shiftRight(shift));
+
+        N.If(front, () => {
+          // Only the low 16 bits participate in sorting. The 15-bit hash
+          // leaves bit 31 clear so the packed key cannot be INVALID_SORT_KEY.
+          const hash = stochasticHash(splat.stochasticSeed);
+          sortKey.assign(key.shiftRight(16).bitOr(hash.shiftLeft(16)));
+        }).Else(() => {
+          const fast = sortMode.equal(N.uint(RADIX_SORT_MODE_IDS.fast));
+          sortKey.assign(N.select(fast, key.shiftRight(8), key));
+        });
         sortValues.element(mappingIndex).assign(slot);
       });
     };

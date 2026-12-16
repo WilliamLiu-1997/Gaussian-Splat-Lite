@@ -38,7 +38,10 @@ export function createWebGLSplatMaterial(
 
 /** Shares the existing Splat shader and uniforms, adding four-sample coverage. */
 function createCoverageVariant(source) {
-  const material = source.clone();
+  // ShaderMaterial.copy would try to clone the bound render target textures.
+  const template = Object.create(source);
+  template.uniforms = {};
+  const material = new THREE.RawShaderMaterial().copy(template);
   material.uniforms = source.uniforms;
   material.defines.GSL_COVERAGE_SAMPLES = 4;
   material.fragmentShader = `#extension GL_OES_sample_variables : require\n${source.fragmentShader}`;

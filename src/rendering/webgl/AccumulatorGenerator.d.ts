@@ -15,9 +15,8 @@ export declare function createWebGLAccumulatorTarget(
   width: number,
   height: number,
   depth: number,
-  needsSeeds: boolean,
 ): THREE.WebGLArrayRenderTarget;
-/** Warmup and both accumulators share a generator for each output format. */
+/** Warmup and both accumulators share a generator for each mode. */
 export declare function getWebGLGenerator(
   renderer: GaussianSplatCompatibleRenderer,
   needsSeeds: boolean,

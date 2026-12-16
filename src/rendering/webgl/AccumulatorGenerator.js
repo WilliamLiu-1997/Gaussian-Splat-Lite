@@ -7,11 +7,11 @@ import { WebGLFallbackAccumulatorGenerator } from "../webgl-fallback/Accumulator
 import splatGenerate from "./shaders/splatGenerate.glsl";
 import { getShaders } from "./shaders.js";
 
-// Default generate programs, keyed by their output attachments.
+// Default generate programs, keyed by whether the depth carries a seed.
 const defaultGenerators = [];
 let webGLUniforms = null;
 
-export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
+export function createWebGLAccumulatorTarget(width, height, depth) {
   const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
     depthBuffer: false,
     stencilBuffer: false,
@@ -23,7 +23,7 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   });
   target.scissorTest = true;
   target.texture.name = "SplatAccumulator.dataA";
-  // Two textures hold the 24-byte 3D record. Sorting uses a separate float32 depth.
+  // Two textures hold the 24-byte 3D record. The third holds depth and optional seed.
   const second = target.texture.clone();
   second.name = "SplatAccumulator.dataB";
   second.format = THREE.RGIntegerFormat;
@@ -31,11 +31,6 @@ export function createWebGLAccumulatorTarget(width, height, depth, needsSeeds) {
   depths.format = THREE.RedIntegerFormat;
   depths.name = "SplatAccumulator.sortDepth";
   target.textures.push(second, depths);
-  if (needsSeeds) {
-    const seeds = depths.clone();
-    seeds.name = "SplatAccumulator.stochasticSeeds";
-    target.textures.push(seeds);
-  }
   return target;
 }
 
@@ -61,7 +56,7 @@ function createClassicGenerator(index, program) {
   };
 }
 
-/** Warmup and both accumulators share a generator for each output format. */
+/** Warmup and both accumulators share a generator for each mode. */
 export function getWebGLGenerator(renderer, needsSeeds, program) {
   const index = Number(needsSeeds);
   const modifiers = program.items.length ? program : null;

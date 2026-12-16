@@ -17,16 +17,6 @@ bool isPerspectiveMatrix( mat4 m ) {
 
 #include <logdepthbuf_pars_vertex>
 
-// Chris Wellons' "prospector" mix, constant across each Splat's fragments.
-uint hashU32(uint value) {
-    value ^= value >> 16u;
-    value *= 0x7feb352du;
-    value ^= value >> 15u;
-    value *= 0x846ca68bu;
-    value ^= value >> 16u;
-    return value;
-}
-
 bool outsideDepth(vec3 viewCenter, vec4 clipCenter) {
     return (isPerspectiveMatrix(projectionMatrix) && viewCenter.z >= 0.0)
         || abs(clipCenter.z) >= clipCenter.w;
@@ -44,18 +34,17 @@ void main() {
     #include <splatProjection>
 
     #if GSL_STOCHASTIC
-    // Fetch stable coverage seeds only after all projection cutoffs pass.
+    // Only the low 15 bits of the packed depth feed the atlas offset.
     // Keep XY fixed so consecutive samples follow the same STBN time sequence.
     // Independent per-Splat XYZ offsets decorrelate overlapping coverage tests.
-    uint seed = texelFetch(stochasticSeeds, texCoord, 0).r;
-    uint hash = hashU32(seed);
+    uint hash = texelFetch(stochasticSeeds, texCoord, 0).r;
     uvec2 offset = uvec2(hash, hash >> 5u) - uvec2(viewportOrigin);
     uint phase = ((hash >> 10u) + stochasticSample) & 31u;
     vStochasticOffset = (offset.x & 31u) | ((offset.y & 31u) << 5u) | (phase << 10u);
     #endif
 
     // RGB is constant across the quad, so convert before rasterization.
-    vec3 rgb = max(decodeAccumulatorRgb(splat2), vec3(0.0));
+    vec3 rgb = max(decodeAccumulatorRgb(splat1, splat2), vec3(0.0));
     if (encodeLinear) {
         rgb = srgbToLinear(rgb);
     }

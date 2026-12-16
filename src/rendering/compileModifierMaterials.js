@@ -39,7 +39,7 @@ export async function compileMaterials(
 ) {
   const generate = (seeds) => [
     getWebGLGenerator(renderer, seeds, program),
-    createWebGLAccumulatorTarget(1, 1, 1, seeds),
+    createWebGLAccumulatorTarget(1, 1, 1),
   ];
 
   async function warmup(generators, check) {

@@ -22,11 +22,11 @@ export function packRgbCodes(codes, range) {
   );
 }
 
-export function unpackRgbCodes(second) {
+export function unpackRgbCodes(low, high) {
   return N.uvec3(
-    second.x,
-    second.x.shiftRight(11),
-    second.x.shiftRight(22).bitOr(second.y.shiftLeft(10)),
+    low,
+    low.shiftRight(11),
+    low.shiftRight(22).bitOr(high.shiftLeft(10)),
   ).bitAnd(0x7ff);
 }
 
@@ -138,11 +138,10 @@ const encodeRgb = N.Fn(([rgb]) => {
 /**
  * Camera-relative 24-byte WebGL accumulator record. `first` holds everything culling reads:
  *   x, y  20-bit center axes x, y and z, then the low 4 exponent bits
- *   z     smallest-three quaternion
+ *   z     high RGB bit, RGB range (3), ln scales x, y (12 each), ln scale z low (4)
  *   w     alpha (11), shape (10), reserved (1), center exponent
  *         high (2), ln scale z high (8)
- * `second` holds RGB (3 x 11), the RGB range (3) and ln scales (3 x 12,
- * -20..20).
+ * `second` holds the low 32 RGB bits and the smallest-three quaternion.
  * Unused records have zero alpha.
  */
 export function packAccumulator(generated) {
@@ -163,7 +162,10 @@ export function packAccumulator(generated) {
       .shiftRight(12)
       .bitOr(center.z.shiftLeft(8))
       .bitOr(center.w.shiftLeft(28)),
-    encodeQuatSmallestThree32(generated.quaternion),
+    rgb.y
+      .bitOr(lnX.shiftLeft(4))
+      .bitOr(lnY.shiftLeft(16))
+      .bitOr(lnZ.shiftLeft(28)),
     alphaShape.x
       .bitOr(alphaShape.y.shiftLeft(11))
       .bitOr(center.w.shiftRight(4).shiftLeft(22))
@@ -171,10 +173,7 @@ export function packAccumulator(generated) {
   );
   const second = N.uvec4(
     rgb.x,
-    rgb.y
-      .bitOr(lnX.shiftLeft(4))
-      .bitOr(lnY.shiftLeft(16))
-      .bitOr(lnZ.shiftLeft(28)),
+    encodeQuatSmallestThree32(generated.quaternion),
     0,
     0,
   );
@@ -217,11 +216,11 @@ export const decodeAccumulatorAlphaShape = N.Fn(([first]) => {
   inputs: [{ name: "first", type: "uvec4" }],
 });
 
-export const decodeAccumulatorLnScales = N.Fn(([first, second]) => {
+export const decodeAccumulatorLnScales = N.Fn(([first]) => {
   const codes = N.uvec3(
-    second.y.shiftRight(4),
-    second.y.shiftRight(16),
-    second.y.shiftRight(28).bitOr(first.w.shiftRight(24).shiftLeft(4)),
+    first.z.shiftRight(4),
+    first.z.shiftRight(16),
+    first.z.shiftRight(28).bitOr(first.w.shiftRight(24).shiftLeft(4)),
   )
     .bitAnd(0xfff)
     .toVar();
@@ -234,25 +233,25 @@ export const decodeAccumulatorLnScales = N.Fn(([first, second]) => {
 }).setLayout({
   name: "gslDecodeAccumulatorLnScales",
   type: "vec3",
+  inputs: [{ name: "first", type: "uvec4" }],
+});
+
+export const decodeAccumulatorRgb = N.Fn(([first, second]) => {
+  const range = first.z.shiftRight(1).bitAnd(7).toVar();
+  const step = N.uintBitsToFloat(
+    range.max(N.uint(1)).shiftLeft(1).add(N.uint(116)).shiftLeft(23),
+  );
+  return N.vec3(unpackRgbCodes(second.x, first.z))
+    .sub(N.float(range.min(N.uint(1))).mul(RGB_BIAS))
+    .mul(step);
+}).setLayout({
+  name: "gslDecodeAccumulatorRgb",
+  type: "vec3",
   inputs: [
     { name: "first", type: "uvec4" },
     { name: "second", type: "uvec4" },
   ],
 });
 
-export const decodeAccumulatorRgb = N.Fn(([second]) => {
-  const range = second.y.shiftRight(1).bitAnd(7).toVar();
-  const step = N.uintBitsToFloat(
-    range.max(N.uint(1)).shiftLeft(1).add(N.uint(116)).shiftLeft(23),
-  );
-  return N.vec3(unpackRgbCodes(second))
-    .sub(N.float(range.min(N.uint(1))).mul(RGB_BIAS))
-    .mul(step);
-}).setLayout({
-  name: "gslDecodeAccumulatorRgb",
-  type: "vec3",
-  inputs: [{ name: "second", type: "uvec4" }],
-});
-
-export const decodeAccumulatorQuaternion = (first) =>
-  decodeQuatSmallestThree32(first.z);
+export const decodeAccumulatorQuaternion = (second) =>
+  decodeQuatSmallestThree32(second.y);

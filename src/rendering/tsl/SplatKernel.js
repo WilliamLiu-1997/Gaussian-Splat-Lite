@@ -24,7 +24,6 @@ export function stochasticValue(noise) {
 export function splatCoverage(vSplat, vSplatUv, fragmentParams, noise) {
   const z2 = vSplatUv.dot(vSplatUv);
   const outside = z2.greaterThan(N.uintBitsToFloat(vSplat.w));
-  if (!noise) outside.discard();
 
   const blueKernelPower = N.unpackHalf2x16(vSplat.y);
   const kernelPower = blueKernelPower.y;
@@ -52,7 +51,7 @@ export function splatCoverage(vSplat, vSplatUv, fragmentParams, noise) {
       .or(stochasticValue(noise).greaterThanEqual(alpha))
       .discard();
   } else {
-    faint.discard();
+    N.any(N.bvec2(outside, faint)).discard();
   }
   return { alpha, blue: blueKernelPower.x };
 }

@@ -34,6 +34,7 @@ export declare function loadArray<T extends TextureNode<unknown>>(
   binding: T,
   coord: Node<"ivec3">,
 ): T;
+export declare const stochasticHash: TSL.FnNode<[Node<"uint">], Node<"uint">>;
 export declare const cacheTexCoord: TSL.FnNode<
   [Node<"uint">, Node<"uvec4">],
   Node<"ivec3">

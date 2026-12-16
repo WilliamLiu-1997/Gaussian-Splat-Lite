@@ -30,25 +30,17 @@ class UnclampedNodeMaterial extends NodeMaterial {
     return super.setupOutput(builder, N.diffuseColor);
   }
 }
-const stochasticHash = N.Fn(([seed]) => {
-  const value = N.uint(seed).toVar();
-  value.bitXorAssign(value.shiftRight(16));
-  value.mulAssign(N.uint(0x7feb352d));
-  value.bitXorAssign(value.shiftRight(15));
-  value.mulAssign(N.uint(0x846ca68b));
-  value.bitXorAssign(value.shiftRight(16));
-  return value;
-}).setLayout({
-  name: "gslStochasticHash",
-  type: "uint",
-  inputs: [{ name: "seed", type: "uint" }],
-});
-function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
+
+function createSplatFragment(
+  fragmentParams,
+  stochasticNoise,
+  vSplatUv,
+  coverage,
+) {
   // Per-Splat constants share one flat varying: RGB and kernel power as
   // halves, alpha and squared support radius as float32 bits. See
   // packSplatVarying and ProjectionCodec.
   const vSplat = N.varyingProperty("uvec4", "gslSplat");
-  const vSplatUv = N.varyingProperty("vec2", "gslSplatUv");
   // Atlas offset: x in bits 0-4, y in 5-9, time in 10-14. See stochasticTileOffset.
   const vStochasticOffset = stochasticNoise
     ? N.varyingProperty("uint", "gslStochasticOffset")
@@ -65,10 +57,9 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
       const pixel = N.uvec2(N.screenCoordinate.xy).add(seedOffset).toVar();
       const tile = pixel.shiftRight(N.uvec2(5)).toVar();
       const shift = tile
-        .mul(tile.add(1))
-        .shiftRight(N.uvec2(1))
-        .add(tile.x.mul(tile.y))
-        .add(tile.yx);
+        .add(1)
+        .mul(tile.add(tile.yx.mul(2)))
+        .shiftRight(N.uvec2(1));
       const sample = pixel.add(shift).bitAnd(31).toVar();
       const coord = N.ivec2(
         sample.x,
@@ -94,15 +85,13 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
   })();
   return {
     vSplat,
-    vSplatUv,
     vStochasticOffset,
     fragmentNode,
   };
 }
 // Keep XY fixed while advancing the STBN time axis. Independent per-Splat XYZ
 // offsets decorrelate overlapping coverage tests without translating the field.
-const stochasticTileOffset = N.Fn(([seed, sampleIndex, viewportOrigin]) => {
-  const hash = stochasticHash(seed).toVar();
+const stochasticTileOffset = N.Fn(([hash, sampleIndex, viewportOrigin]) => {
   const origin = N.uvec2(viewportOrigin);
   const x = hash.sub(origin.x);
   const y = hash.shiftRight(5).sub(origin.y);
@@ -115,7 +104,7 @@ const stochasticTileOffset = N.Fn(([seed, sampleIndex, viewportOrigin]) => {
   name: "gslStochasticTileOffset",
   type: "uint",
   inputs: [
-    { name: "seed", type: "uint" },
+    { name: "hash", type: "uint" },
     { name: "sampleIndex", type: "uint" },
     { name: "viewportOrigin", type: "vec2" },
   ],
@@ -171,9 +160,24 @@ export function createSplatNodeMaterial({
   const stochasticNoise = stochastic
     ? textureBinding(uniforms, "stochasticNoise", true)
     : null;
+  // All corners share clip-space w. WebGL2 lacks noperspective interpolation.
+  const vSplatUv = vertexData
+    ? N.varying(N.vec2(0), "gslSplatUv").setInterpolation("linear")
+    : N.varyingProperty("vec2", "gslSplatUv");
   const fragment = (coverage) =>
-    createSplatFragment(fragmentParams, stochasticNoise, coverage);
-  const { vSplat, vSplatUv, vStochasticOffset, fragmentNode } = fragment();
+    createSplatFragment(fragmentParams, stochasticNoise, vSplatUv, coverage);
+  const { vSplat, vStochasticOffset, fragmentNode } = fragment();
+
+  function assignVaryings(packed, { splatUv, stochasticSeed, viewportOrigin }) {
+    vSplat.assign(packed);
+    vSplatUv.assign(splatUv);
+    if (vStochasticOffset && stochasticSample && stochasticSeed) {
+      vStochasticOffset.assign(
+        stochasticTileOffset(stochasticSeed, stochasticSample, viewportOrigin),
+      );
+    }
+  }
+
   function buildVertex(builder) {
     const camera = builder.camera;
     if (vertexData) {
@@ -192,18 +196,7 @@ export function createSplatNodeMaterial({
             .bitOr(N.packHalf2x16(N.vec2(rgb.b, 0))),
         );
       });
-      vSplat.assign(packed);
-      vSplatUv.assign(data.splatUv);
-      if (vStochasticOffset && stochasticSample && data.stochasticSeed) {
-        // Coverage uses the same offset across every fragment of this Splat.
-        vStochasticOffset.assign(
-          stochasticTileOffset(
-            data.stochasticSeed,
-            stochasticSample,
-            data.viewportOrigin,
-          ),
-        );
-      }
+      assignVaryings(packed, data);
       return data.clipPosition;
     }
     const clipPosition = N.vec4(0, 0, 2, 1).toVar();
@@ -219,20 +212,10 @@ export function createSplatNodeMaterial({
         rgba.rgb.assign(N.sRGBTransferEOTF(rgba.rgb));
       });
       clipPosition.assign(data.clipPosition);
-      vSplat.assign(
+      assignVaryings(
         packSplatVarying(rgba, data.supportRadiusSquared, data.kernelPower),
+        data,
       );
-      vSplatUv.assign(data.splatUv);
-      if (vStochasticOffset && stochasticSample && data.stochasticSeed) {
-        // Coverage uses the same offset across every fragment of this Splat.
-        vStochasticOffset.assign(
-          stochasticTileOffset(
-            data.stochasticSeed,
-            stochasticSample,
-            data.viewportOrigin,
-          ),
-        );
-      }
     };
     const view = splatViewUniforms(uniforms, camera);
     const { project } = createProjectionProgram(uniforms);
@@ -269,7 +252,7 @@ export function createSplatNodeMaterial({
           ),
           rgba: projected.rgba,
           splatUv: uv,
-          // Fetch stable coverage seeds only after all projection cutoffs.
+          // Only the low 15 bits of the packed depth feed the atlas offset.
           stochasticSeed: accumulator.seeds
             ? loadArray(accumulator.seeds, texCoord).r
             : undefined,

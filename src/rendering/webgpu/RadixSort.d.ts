@@ -32,7 +32,8 @@ type WebGPURadixSortOptions = {
 /**
  * Stable 16-, 24- or 32-bit radix sort. The first pass compacts records whose
  * key is not INVALID_SORT_KEY, with the values the caller wrote to
- * `inputValues`. Borrows and overwrites input keys; their owner manages storage.
+ * `inputValues`. Borrows and overwrites the input key buffer. The front sort
+ * leaves keys in draw order there, including the upper bits it didn't sort.
  */
 export declare class WebGPURadixSort {
   capacity: number;

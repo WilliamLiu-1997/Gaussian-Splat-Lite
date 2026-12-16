@@ -177,7 +177,7 @@ function makeReorderTask({
   prefixAttribute,
   elementCount,
   bitOffset,
-  lastPass,
+  skipKeys,
   workgroupCount,
 }) {
   const inputKeys = bindBuffer(
@@ -264,10 +264,10 @@ function makeReorderTask({
             N.countOneBits(N.atomicLoad(mask(word, digit)).bitAnd(lowerBits)),
           );
           // Boolean cases are resolved while building the shader.
-          if (lastPass === false) {
+          if (skipKeys === false) {
             outputKeys.element(sortedIndex).assign(key);
-          } else if (lastPass !== true) {
-            N.If(lastPass.not(), () => {
+          } else if (skipKeys !== true) {
+            N.If(skipKeys.not(), () => {
               outputKeys.element(sortedIndex).assign(key);
             });
           }
@@ -304,7 +304,8 @@ function makeReorderTask({
 /**
  * Stable 16-, 24- or 32-bit radix sort. The first pass compacts records whose
  * key is not INVALID_SORT_KEY, with the values the caller wrote to
- * `inputValues`. Borrows and overwrites input keys; their owner manages storage.
+ * `inputValues`. Borrows and overwrites the input key buffer. The front sort
+ * leaves keys in draw order there, including the upper bits it didn't sort.
  */
 export class WebGPURadixSort {
   constructor(capacity, inputKeys, options) {
@@ -387,14 +388,13 @@ export class WebGPURadixSort {
         elementCount: counts.element(0),
         workgroupCount: counts.element(1),
         bitOffset: pass * RADIX_BITS,
-        lastPass:
+        // The front sort also needs the final keys for their noise hashes.
+        skipKeys:
           pass === RADIX_PASSES - 1
             ? true
-            : pass === MODE_PASSES.front - 1
-              ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.front))
-              : pass === MODE_PASSES.fast - 1
-                ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.fast))
-                : false,
+            : pass === MODE_PASSES.fast - 1
+              ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.fast))
+              : false,
       });
       histogram.dispatchSize = this.sortDispatch;
       reorder.dispatchSize = this.sortDispatch;

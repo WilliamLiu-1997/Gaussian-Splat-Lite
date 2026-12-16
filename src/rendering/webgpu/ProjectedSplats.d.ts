@@ -31,7 +31,6 @@ export declare class ProjectedSplats {
   private readonly cache;
   private readonly visibleCount;
   private readonly keys;
-  private readonly seeds;
   private readonly sorter;
   private readonly slots;
   private initialized;
@@ -60,7 +59,6 @@ export declare class ProjectedSplats {
   private compact;
   vertexData(camera: THREE.Camera, stochastic: boolean): ProjectedVertexData;
   capacityFor(count: number, shrink: boolean): number;
-  private resizeSeeds;
   private resize;
   render(
     accumulator: SplatAccumulator,
