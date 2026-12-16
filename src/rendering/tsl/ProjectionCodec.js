@@ -109,6 +109,11 @@ const fragmentRadiusSquared = (radius, wide) => {
   return N.select(wide, bits.bitAnd(N.uint(0xffff0000)), bits);
 };
 
+const packedProjection = N.struct(
+  { geometry: "uvec4", kernel: "uint" },
+  "GslPackedProjection",
+);
+
 /**
  * Shared 24-byte record, geometry and the fragment data it is drawn with:
  *   first.x   NDC center, snorm 2 x 16
@@ -123,13 +128,8 @@ const fragmentRadiusSquared = (radius, wide) => {
  * quad does, and down for a wide kernel, whose fade is recomputed for it and
  * rounds up. Neither grows the drawn kernel. Kernel power keeps its half bits.
  */
-export function packProjection(
-  projection,
-  pixelScale,
-  centerRange,
-  minAlpha,
-  maxStdDev,
-) {
+const encodeProjection = N.Fn((projection) => {
+  const { pixelScale, centerRange, minAlpha, maxStdDev } = projection;
   const kernelPower = N.packHalf2x16(N.vec2(projection.kernelPower, 0))
     .bitAnd(0xffff)
     .toVar();
@@ -204,7 +204,40 @@ export function packProjection(
     .shiftLeft(4)
     .bitOr(radiusCode.shiftLeft(18))
     .bitOr(edgeFade.shiftRight(9).shiftLeft(28));
-  return { geometry, kernel };
+  return packedProjection(geometry, kernel);
+}).setLayout({
+  name: "gslEncodeProjection",
+  type: "GslPackedProjection",
+  inputs: [
+    { name: "ndc", type: "vec2" },
+    { name: "viewDepth", type: "float" },
+    { name: "axis1", type: "vec2" },
+    { name: "axis2", type: "vec2" },
+    { name: "alpha", type: "float" },
+    { name: "supportRadius", type: "float" },
+    { name: "kernelPower", type: "float" },
+    { name: "pixelScale", type: "vec2" },
+    { name: "centerRange", type: "float" },
+    { name: "minAlpha", type: "float" },
+    { name: "maxStdDev", type: "float" },
+  ],
+});
+
+export function packProjection(
+  projection,
+  pixelScale,
+  centerRange,
+  minAlpha,
+  maxStdDev,
+) {
+  const packed = encodeProjection({
+    ...projection,
+    pixelScale,
+    centerRange,
+    minAlpha,
+    maxStdDev,
+  }).toVar();
+  return { geometry: packed.get("geometry"), kernel: packed.get("kernel") };
 }
 
 /** Decode a projected record and expand the current geometry corner. */

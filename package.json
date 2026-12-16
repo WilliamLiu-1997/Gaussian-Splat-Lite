@@ -94,7 +94,7 @@
     "highlight.js": "11.11.1",
     "marked": "18.0.12",
     "publint": "0.3.25",
-    "three": "github:mrdoob/three.js#ede1556b8c9f2f5332fa8ccf9be2254db3b54d93",
+    "three": "github:mrdoob/three.js#4d1bdebc743ea8ff94b323fa8d155ea94fc87074",
     "typescript": "7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-arraybuffer": "^0.1.4",
@@ -104,7 +104,7 @@
     "@vercel/cli-config": "0.3.8"
   },
   "peerDependencies": {
-    "three": "github:mrdoob/three.js#ede1556b8c9f2f5332fa8ccf9be2254db3b54d93"
+    "three": "github:mrdoob/three.js#4d1bdebc743ea8ff94b323fa8d155ea94fc87074"
   },
   "keywords": [
     "3d",
