@@ -31,8 +31,10 @@ pub fn encode_procedural_splats(
         return Err(JsError::new("Incorrect procedural attribute length"));
     }
     for (i, (a, b)) in first
-        .chunks_exact_mut(4)
-        .zip(second.chunks_exact_mut(4))
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(second.as_chunks_mut::<4>().0)
         .enumerate()
     {
         let p = attribute(centers, i, [0.0; 3]);

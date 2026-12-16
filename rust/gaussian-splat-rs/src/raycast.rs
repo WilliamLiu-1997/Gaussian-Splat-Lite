@@ -89,8 +89,10 @@ pub fn raycast_splat_ellipsoids(
     let (alpha_radius_scales, shape_amount_radius_scales, scale_table) = tables.get(min_opacity);
 
     for (index, (splat_a, splat_b)) in buffer
-        .chunks_exact(4)
-        .zip(buffer2.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(buffer2.as_chunks::<4>().0)
         .enumerate()
     {
         let alpha_code = splat_a[3] as u16 as usize;

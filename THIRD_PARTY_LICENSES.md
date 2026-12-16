@@ -52,13 +52,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-## ruzstd
+## zrip
 
-Gaussian Splat Lite includes ruzstd in its WebAssembly build.
+Gaussian Splat Lite includes zrip (zrip, zrip-core, zrip-decode and zrip-encode) in its WebAssembly build.
 
 MIT License
 
-Copyright (c) 2019 Moritz Borcherding
+Copyright (c) 2026 Patrik Wenger
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

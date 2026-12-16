@@ -54,7 +54,9 @@ pub fn sog_bounds(
 ) -> Result<Vec<f64>, JsValue> {
     let count = means.len() / 3;
     let ranges_fit = ranges
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .all(|range| range[0] as usize + range[1] as usize <= count);
     if means.len() != count * 3
         || scales.len() != count * 3
@@ -73,7 +75,7 @@ pub fn sog_bounds(
         .map(|&ln| (2.0 * f64::from(ln)).exp())
         .collect();
     let mut boxes = Vec::with_capacity(ranges.len() * 3);
-    for range in ranges.chunks_exact(2) {
+    for range in ranges.as_chunks::<2>().0 {
         let first = range[0] as usize;
         let mut least = [f64::INFINITY; 3];
         let mut most = [f64::NEG_INFINITY; 3];

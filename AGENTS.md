@@ -33,5 +33,5 @@
 - Use `npm run check` and `npm run lint` for code and declaration checks. Use `npm run build:site` for site changes and `npm run release:check` before a pull request.
 - There is no automated test suite. Do not add test files or test-only exports.
 - For CLI-only work, `npm run build:wasm:lod` builds the decoder. Rebuild it after changing its sources, dependencies, or build settings.
-- For Rust changes, run `npm run check:rust` and both clippy commands from `.github/workflows/ci.yml`. Warnings fail CI. The minimum Rust version is 1.87.
+- For Rust changes, run `npm run check:rust` and both clippy commands from `.github/workflows/ci.yml`. Warnings fail CI. The minimum Rust version is 1.89.
 - Verify rendering changes in the viewer on the affected backends. Compare sorted and stochastic rendering, mesh occlusion, and transparent edges where relevant. Report which paths you actually exercised.
