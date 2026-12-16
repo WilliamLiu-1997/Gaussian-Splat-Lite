@@ -39,7 +39,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- SPZ v4 files decode faster. The `zrip-decode` 0.8.27 update removes the decoder’s 4 GiB decompressed-output limit per attribute stream on wasm32. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
+- SPZ v4 files decode faster. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
 - Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
 - Stochastic rendering uses less GPU memory on WebGPU and both WebGL2 backends.
 - In large scenes, WebGPU draws Splats faster and can sort them faster on devices with subgroup support. Both WebGL2 backends pick individual points faster.
