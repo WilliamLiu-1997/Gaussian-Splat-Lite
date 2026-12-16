@@ -41,7 +41,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
 - Stochastic rendering uses less GPU memory on WebGPU and both WebGL2 backends.
-- In large scenes, WebGPU draws Splats faster, and both WebGL2 backends pick individual points faster.
+- In large scenes, WebGPU draws Splats faster and can sort them faster on devices with subgroup support. Both WebGL2 backends pick individual points faster.
 - The renderer prepares shaders at startup to reduce pauses on the first GPU pick, when switching rendering modes on WebGL2 and when entering WebXR on WebGPU.
 - The default `splatBudget` dropped from 3 million to 1.5 million on mobile and 2.5 million on desktop. Unused detail can now be released immediately (`cooldownMs` defaults to `0`, down from `2000`).
 - On mobile, [RAD](docs/RadStreamScheduler.md) now defaults to 512 MiB of CPU cache and 256 MiB of GPU cache. SOG and LCC2 now use a minimum `lodMultiplier` of `1.2`.

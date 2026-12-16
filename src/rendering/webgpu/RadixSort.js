@@ -35,6 +35,17 @@ const PREFIX_LEVELS = 3;
 function workgroupIndex() {
   return N.workgroupId.y.mul(N.numWorkgroups.x).add(N.workgroupId.x);
 }
+
+function tallySubgroup(histogram, bucket) {
+  // The first active lane counts every hit on its bucket in one atomic add.
+  const same = bucket.equal(N.subgroupBroadcastFirst(bucket)).toVar();
+  const hits = N.subgroupAdd(N.select(same, N.uint(1), N.uint(0))).toVar();
+  const update = N.subgroupElect().or(same.not()).toVar();
+  N.If(update.and(bucket.lessThan(RADIX_BUCKETS)), () => {
+    N.atomicAdd(histogram.element(bucket), N.select(same, hits, N.uint(1)));
+  });
+}
+
 function makeHistogramTask({
   input,
   blockSums,
@@ -48,7 +59,9 @@ function makeHistogramTask({
   const histogram = N.workgroupArray("uint", RADIX_BUCKETS)
     .toAtomic()
     .setName("gslRadixHistogram");
-  return N.Fn(() => {
+  return N.Fn((builder) => {
+    const useSubgroups =
+      bitOffset > 0 && builder.renderer.hasFeature("subgroups");
     const tid = N.invocationLocalIndex;
     const workgroup = workgroupIndex();
     N.atomicStore(histogram.element(tid), N.uint(0));
@@ -65,17 +78,21 @@ function makeHistogramTask({
           .mul(ELEMENTS_PER_WORKGROUP)
           .add(round.mul(WORKGROUP_SIZE))
           .add(tid);
+        // Keep out-of-range lanes active for the subgroup operations.
+        const bucket = useSubgroups ? N.uint(RADIX_BUCKETS).toVar() : null;
         N.If(index.lessThan(elementCount), () => {
           const key = inputKeys.element(index).toVar();
           const tally = () => {
             const digit = key.shiftRight(bit).bitAnd(RADIX_BUCKETS - 1);
-            N.atomicAdd(histogram.element(digit), N.uint(1));
+            if (useSubgroups) bucket.assign(digit);
+            else N.atomicAdd(histogram.element(digit), N.uint(1));
           };
           // The first pass drops absent records.
           if (bitOffset === 0)
             N.If(key.notEqual(N.uint(INVALID_SORT_KEY)), tally);
           else tally();
         });
+        if (useSubgroups) tallySubgroup(histogram, bucket);
       },
     );
     N.workgroupBarrier();
@@ -86,62 +103,117 @@ function makeHistogramTask({
     .computeKernel([WORKGROUP_SIZE])
     .setName("Splat radix histogram");
 }
+
+function scanWorkgroup(temp, tid, sum, blockSum) {
+  temp.element(tid).assign(sum);
+
+  // Expand the fixed scan levels while building the shader.
+  for (let offset = 1; offset < WORKGROUP_SIZE; offset <<= 1) {
+    N.workgroupBarrier();
+    N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+      const a = tid.mul(2 * offset).add(offset - 1);
+      const b = a.add(offset);
+      temp.element(b).addAssign(temp.element(a));
+    });
+  }
+  N.workgroupBarrier();
+  N.If(tid.equal(0), () => {
+    const total = temp.element(N.uint(WORKGROUP_SIZE - 1));
+    blockSum.assign(total);
+    total.assign(0);
+  });
+  for (let offset = WORKGROUP_SIZE >> 1; offset > 0; offset >>= 1) {
+    N.workgroupBarrier();
+    N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+      const a = tid.mul(2 * offset).add(offset - 1);
+      const b = a.add(offset);
+      const value = temp.element(a).toVar();
+      temp.element(a).assign(temp.element(b));
+      temp.element(b).addAssign(value);
+    });
+  }
+  N.workgroupBarrier();
+  return temp.element(tid);
+}
+
+function scanSubgroups(temp, tid, sum, blockSum) {
+  const lane = N.invocationSubgroupIndex;
+  const group = N.subgroupIndex;
+  const before = N.subgroupExclusiveAdd(sum).toVar();
+  N.If(lane.add(1).equal(N.subgroupSize), () => {
+    temp.element(group).assign(before.add(sum));
+  });
+  N.workgroupBarrier();
+
+  // Every subgroup scans the same totals, then selects its own offset.
+  const offsets = N.subgroupExclusiveAdd(temp.element(lane));
+  const offset = N.subgroupShuffle(offsets, group).add(before).toVar();
+  N.If(tid.equal(WORKGROUP_SIZE - 1), () => {
+    blockSum.assign(offset.add(sum));
+  });
+  return offset;
+}
+
 function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
   const items = bindBuffer(itemsBuffer, "gslPrefixItems");
   const blockSums = bindBuffer(blockSumsBuffer, "gslPrefixBlockSums");
   const temp = N.workgroupArray("uint", WORKGROUP_SIZE).setName(
     "gslPrefixTemp",
   );
-  return N.Fn(() => {
-    const tid = N.invocationLocalIndex;
+  return N.Fn((builder) => {
     const workgroup = workgroupIndex();
-    const first = workgroup.mul(PREFIX_ITEMS_PER_WORKGROUP).add(tid.mul(2));
-    const second = first.add(1);
-
-    // Scan one sum per pair. The first value stays local for the second offset.
-    const left = N.uint(0).toVar();
-    const right = N.uint(0).toVar();
-    N.If(first.lessThan(elementCount), () => {
-      left.assign(items.element(first));
-    });
-    N.If(second.lessThan(elementCount), () => {
-      right.assign(items.element(second));
-    });
-    temp.element(tid).assign(left.add(right));
-
-    // Expand the fixed scan levels while building the shader.
-    for (let offset = 1; offset < WORKGROUP_SIZE; offset <<= 1) {
-      N.workgroupBarrier();
-      N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
-        const a = tid.mul(2 * offset).add(offset - 1);
-        const b = a.add(offset);
-        temp.element(b).addAssign(temp.element(a));
+    const scanPairs = (tid, scan) => {
+      const first = workgroup.mul(PREFIX_ITEMS_PER_WORKGROUP).add(tid.mul(2));
+      const second = first.add(1);
+      const left = N.uint(0).toVar();
+      const right = N.uint(0).toVar();
+      N.If(first.lessThan(elementCount), () => {
+        left.assign(items.element(first));
       });
-    }
-    N.workgroupBarrier();
-    N.If(tid.equal(0), () => {
-      const total = temp.element(N.uint(WORKGROUP_SIZE - 1));
-      blockSums.element(workgroup).assign(total);
-      total.assign(0);
-    });
-    for (let offset = WORKGROUP_SIZE >> 1; offset > 0; offset >>= 1) {
-      N.workgroupBarrier();
-      N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
-        const a = tid.mul(2 * offset).add(offset - 1);
-        const b = a.add(offset);
-        const value = temp.element(a).toVar();
-        temp.element(a).assign(temp.element(b));
-        temp.element(b).addAssign(value);
-      });
-    }
-    N.workgroupBarrier();
-    N.If(first.lessThan(elementCount), () => {
-      const offset = temp.element(tid).toVar();
-      items.element(first).assign(offset);
       N.If(second.lessThan(elementCount), () => {
-        items.element(second).assign(offset.add(left));
+        right.assign(items.element(second));
       });
-    });
+
+      const offset = scan(
+        temp,
+        tid,
+        left.add(right),
+        blockSums.element(workgroup),
+      );
+      N.If(first.lessThan(elementCount), () => {
+        const base = offset.toVar();
+        items.element(first).assign(base);
+        N.If(second.lessThan(elementCount), () => {
+          items.element(second).assign(base.add(left));
+        });
+      });
+    };
+
+    if (
+      builder.renderer.hasFeature("subgroups") &&
+      globalThis.navigator?.gpu?.wgslLanguageFeatures?.has("subgroup_id")
+    ) {
+      // Three exposes subgroup_id but not num_subgroups.
+      const groups = N.expression(
+        builder.getBuiltin(
+          "num_subgroups",
+          "gslNumSubgroups",
+          "u32",
+          "attribute",
+        ),
+        "uint",
+      );
+      // A full subgroup must be able to scan all subgroup totals.
+      const size = N.subgroupSize;
+      const full = groups.mul(size).equal(WORKGROUP_SIZE);
+      N.If(full.and(groups.lessThanEqual(size)), () => {
+        // Subgroup order need not match local invocation order.
+        const tid = N.subgroupIndex.mul(size).add(N.invocationSubgroupIndex);
+        scanPairs(tid.toVar(), scanSubgroups);
+        N.Return();
+      });
+    }
+    scanPairs(N.invocationLocalIndex, scanWorkgroup);
   })()
     .computeKernel([WORKGROUP_SIZE])
     .setName("Splat radix prefix scan");
