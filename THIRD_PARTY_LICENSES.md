@@ -54,7 +54,7 @@ THE SOFTWARE.
 
 ## zrip
 
-Gaussian Splat Lite includes zrip (zrip, zrip-core, zrip-decode and zrip-encode) in its WebAssembly build.
+Gaussian Splat Lite includes zrip-decode and zrip-core in its WebAssembly build.
 
 MIT License
 

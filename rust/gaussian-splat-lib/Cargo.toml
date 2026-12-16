@@ -15,4 +15,4 @@ flate2.workspace = true
 half.workspace = true
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.154"
-zrip.workspace = true
+zrip-decode.workspace = true

@@ -1,6 +1,6 @@
 //! Bounded PLY/SPZ decode batches for the Node.js RAD/SOG builders. Model storage and LOD
 //! construction belong to JavaScript, outside this module's linear memory.
-use std::{cell::RefCell, rc::Rc};
+use std::{array, cell::RefCell, rc::Rc, sync::LazyLock};
 
 use gaussian_splat_lib::{
     decoder::{ChunkReceiver, MultiDecoder, SplatInit, SplatProps, SplatReceiver},
@@ -9,6 +9,17 @@ use gaussian_splat_lib::{
 use half::f16;
 use js_sys::{Float32Array, Float64Array, Function, Uint16Array};
 use wasm_bindgen::prelude::*;
+
+// Packed SH components have only 32 exponents and 256 unsigned magnitudes.
+// Build from the same f32 decoder to preserve its rounding to half precision.
+static SH_MAGNITUDES: LazyLock<[[u16; 256]; 32]> = LazyLock::new(|| {
+    array::from_fn(|exp| {
+        array::from_fn(|m| {
+            let word = (exp as u32) << 27 | m as u32;
+            f16::from_f32(decode_splat_sh_rgb(word)[0]).to_bits()
+        })
+    })
+});
 
 fn js_error(error: impl std::fmt::Display) -> JsValue {
     js_sys::Error::new(&format!("{error:#}")).into()
@@ -76,6 +87,9 @@ impl Receiver {
             };
             f16::from_f32(value).to_bits()
         }));
+        self.emit_sh_buffer(band, base);
+    }
+    fn emit_sh_buffer(&self, band: usize, base: usize) {
         // SAFETY: as in emit(); the buffer is reused only after the callback.
         let values = unsafe { Uint16Array::view(&self.sh) };
         self.emit_values(["sh1", "sh2", "sh3", "sh4"][band - 1], base, &values);
@@ -190,11 +204,31 @@ impl SplatReceiver for Receiver {
         band: usize,
         word: F,
     ) {
+        if band > self.max_sh || count == 0 || self.error.borrow().is_some() {
+            return;
+        }
         let coefficients = [3, 5, 7, 9][band - 1];
-        let word = &word;
-        let values = (0..count)
-            .flat_map(|i| (0..coefficients).flat_map(move |k| decode_splat_sh_rgb(word(i, k))));
-        self.emit_sh(band, base, count * coefficients * 3, values);
+        let magnitudes = &*SH_MAGNITUDES;
+        let max = if self.raw_mass {
+            f16::MAX.to_bits()
+        } else {
+            u16::MAX
+        };
+        let len = count * coefficients * 3;
+        self.sh.reserve_exact(len.saturating_sub(self.sh.len()));
+        self.sh.resize(len, 0);
+        for (i, row) in self.sh.chunks_exact_mut(coefficients * 3).enumerate() {
+            for (k, rgb) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let packed = word(i, k);
+                let table = &magnitudes[(packed >> 27) as usize];
+                for (d, value) in rgb.iter_mut().enumerate() {
+                    let magnitude = table[((packed >> (d * 8)) & 255) as usize];
+                    let sign = ((packed >> (24 + d)) as u16 & 1) << 15;
+                    *value = magnitude.min(max) | sign;
+                }
+            }
+        }
+        self.emit_sh_buffer(band, base);
     }
 }
 

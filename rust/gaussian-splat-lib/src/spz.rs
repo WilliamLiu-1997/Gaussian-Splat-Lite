@@ -1,6 +1,9 @@
 use flate2::{Decompress, FlushDecompress, Status};
 use std::{array, sync::LazyLock};
-use zrip::push::{PushDecoder, Status as ZstdStatus};
+use zrip_decode::{
+    frame::{header::parse_frame_header, MAX_BLOCK_SIZE as MAX_ZSTD_BLOCK_SIZE},
+    push::{PushDecoder, Status as ZstdStatus},
+};
 
 use crate::{
     decoder::{ChunkReceiver, QuantizedProperty, ScalarLookup, SplatInit, SplatReceiver},
@@ -20,15 +23,12 @@ static SCALE_LOOKUP: LazyLock<ScalarLookup> =
     LazyLock::new(|| QuantizedProperty::LnScale.lookup(array::from_fn(|b| b as f32 / 16.0 - 10.0)));
 static SH_LOOKUP: LazyLock<ShLookup> =
     LazyLock::new(|| ShLookup::new(array::from_fn(|b| (b as f32 - 128.0) / 128.0)));
-const MAX_SPLAT_CHUNK: usize = 65536;
+// Bound a full SH4 batch to 1.125 MiB, even for large input pushes.
+const MAX_SPLAT_CHUNK: usize = 16 * 1024;
 const NGSP_HEADER_SIZE: usize = 32;
 const TOC_ENTRY_SIZE: usize = 16;
 const MAX_ZSTD_WINDOW_SIZE: u64 = 128 * 1024 * 1024;
-// ZSTD blocks contain at most 128 KiB of compressed payload and decode to at
-// most 128 KiB.
-const MAX_ZSTD_BLOCK_SIZE: usize = 128 * 1024;
 const MAX_ZSTD_FRAME_HEADER_SIZE: usize = 18;
-const ZSTD_MAGIC: u32 = 0xfd2f_b528;
 
 // Header flag bits (byte 14 of the SPZ header).
 const FLAG_HAS_EXTENSIONS: u8 = 0x02;
@@ -143,10 +143,10 @@ impl<T: SplatReceiver> SpzDecoder<T> {
     }
 
     fn reserve_memory(&mut self, input_capacity: usize) -> anyhow::Result<()> {
-        // Attribute batches, receiver conversion, block scratch, and gzip
-        // buffers. ZSTD's retained window history is accounted separately.
+        // Allow for live and growing batches, conversion scratch and codec buffers.
+        // Zstd history and the receiver's half-precision SH storage are separate.
         self.splats.reserve_decoder_memory(
-            (16 * 1024 * 1024usize)
+            (8 * 1024 * 1024usize)
                 .saturating_add(input_capacity.saturating_mul(3))
                 .saturating_add(self.window_memory),
         )
@@ -387,8 +387,12 @@ impl<T: SplatReceiver> SpzDecoder<T> {
             if self.raw.len() < MAX_ZSTD_FRAME_HEADER_SIZE && !input_complete {
                 return Ok(false);
             }
-            let (window, content_size) = zstd_frame_header(&self.raw)?;
-            if content_size.is_some_and(|size| size != stream.uncompressed_size) {
+            let header = parse_frame_header(&self.raw)?;
+            let window = header.window_size;
+            if header
+                .frame_content_size
+                .is_some_and(|size| size != stream.uncompressed_size)
+            {
                 return Err(anyhow::anyhow!(
                     "v4 ZSTD frame content size differs from TOC"
                 ));
@@ -397,7 +401,11 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 // zrip retains at most two windows plus one block of history.
                 // Growth keeps the old buffer briefly.
                 let history = 2 * window as usize + MAX_ZSTD_BLOCK_SIZE;
-                self.window_memory = self.window_memory.max(2 * history);
+                let bytes = header
+                    .frame_content_size
+                    .unwrap_or(u64::MAX)
+                    .min(history as u64);
+                self.window_memory = self.window_memory.max(2 * bytes as usize);
                 self.reserve_memory(self.compressed.capacity())?;
             }
             stream_decoder.header_validated = true;
@@ -440,7 +448,7 @@ impl<T: SplatReceiver> SpzDecoder<T> {
         let num_splats = self.state.as_ref().unwrap().num_splats;
         // walk_v4_toc already validated count × record width.
         let bytes_per_item = (stream.uncompressed_size / num_splats as u64) as usize;
-        let max_chunk_size = MAX_SPLAT_CHUNK * bytes_per_item;
+        let max_chunk_size = num_splats.min(MAX_SPLAT_CHUNK) * bytes_per_item;
         if self.buffer.len() < max_chunk_size {
             // Zeroed once per stream; chunks are decoded in place after that.
             self.buffer.resize(max_chunk_size, 0);
@@ -580,19 +588,9 @@ impl<T: SplatReceiver> SpzDecoder<T> {
                 Quats => {
                     self.splats.set_quat_spz_legacy(base, chunk, input, output);
                 }
-                Sh => {
-                    let lookup = &*SH_LOOKUP;
-                    let mut offset = 0;
-                    for (band, coefficients) in
-                        [3, 5, 7, 9].into_iter().enumerate().take(state.sh_degree)
-                    {
-                        self.splats.set_sh_packed(base, chunk, band + 1, |i, k| {
-                            let start = i * sh_components + offset + k * 3;
-                            lookup.encode(input[start..start + 3].try_into().unwrap())
-                        });
-                        offset += coefficients * 3;
-                    }
-                }
+                Sh => self
+                    .splats
+                    .set_sh_spz(base, state.sh_degree, input, &SH_LOOKUP),
                 Done => unreachable!(),
             }
 
@@ -766,37 +764,6 @@ fn expected_v4_stream_sizes(header: &V4HeaderInfo) -> Vec<u64> {
     sizes
 }
 
-/// Reads the window size and frame content size from a ZSTD frame header, to
-/// check them against the TOC and the memory budget before decoding. The
-/// decoder still validates the whole header.
-fn zstd_frame_header(header: &[u8]) -> anyhow::Result<(u64, Option<u64>)> {
-    let truncated = || anyhow::anyhow!("Truncated ZSTD header");
-    let descriptor = *header.get(4).ok_or_else(truncated)?;
-    if header[..4] != ZSTD_MAGIC.to_le_bytes() {
-        return Err(anyhow::anyhow!("Invalid ZSTD frame magic"));
-    }
-    let single_segment = descriptor & 0x20 != 0;
-    let offset = 5 + usize::from(!single_segment) + [0, 1, 2, 4][usize::from(descriptor & 3)];
-    let size = match descriptor >> 6 {
-        0 => usize::from(single_segment),
-        flag => [0, 2, 4, 8][usize::from(flag)],
-    };
-    let bytes = header.get(offset..offset + size).ok_or_else(truncated)?;
-    let mut value = [0; 8];
-    value[..size].copy_from_slice(bytes);
-    let content_size =
-        (size > 0).then(|| u64::from_le_bytes(value) + if size == 2 { 256 } else { 0 });
-    let window = match content_size {
-        Some(content_size) if single_segment => content_size,
-        // The window descriptor precedes the content size.
-        _ => {
-            let base = 1u64 << (10 + (header[5] >> 3));
-            base + base / 8 * u64::from(header[5] & 7)
-        }
-    };
-    Ok((window, content_size))
-}
-
 fn validate_splat_parameters(sh_degree: usize, fractional_bits: u8) -> anyhow::Result<()> {
     if sh_degree > 4 {
         return Err(anyhow::anyhow!(
@@ -919,7 +886,7 @@ impl SpzDecoderState {
             fractional_bits,
             next_splat: 0,
             stage: SpzDecoderStage::Centers,
-            output: Vec::with_capacity(MAX_SPLAT_CHUNK * 4),
+            output: Vec::with_capacity(num_splats.min(MAX_SPLAT_CHUNK) * 4),
         }
     }
 

@@ -2,7 +2,7 @@
 
 ## Development setup
 
-Requires Node.js 22.12 or later, Rust via `rustup`, Git, and Python 3 with `venv` support. `npm run build:wasm` installs the `wasm32-unknown-unknown` target if needed and caches the required wasm-pack, Emscripten, and CMake/Ninja tools under `~/.cache/gaussian-splat-lite/`. The cached wasm-pack is independent of any global installation.
+Requires Node.js 22.12 or later, Rust 1.89 or later via `rustup`, Git, and Python 3 with `venv` support. `npm run build:wasm` installs the `wasm32-unknown-unknown` target if needed and caches the required wasm-pack, Emscripten, and CMake/Ninja tools under `~/.cache/gaussian-splat-lite/`. The cached wasm-pack is independent of any global installation.
 
 ```bash
 npm ci

@@ -9,7 +9,7 @@ This product includes software adapted from SuperSplat,
 Copyright (c) 2011-2026 PlayCanvas Ltd., licensed under the MIT License.
 See THIRD_PARTY_LICENSES.md for the complete license notice.
 
-This product includes zrip,
+This product includes zrip-decode and zrip-core,
 Copyright (c) 2026 Patrik Wenger, licensed under the MIT License.
 See THIRD_PARTY_LICENSES.md for the complete license notice.
 

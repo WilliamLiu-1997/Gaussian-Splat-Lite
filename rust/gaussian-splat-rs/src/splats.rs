@@ -6,6 +6,7 @@ use gaussian_splat_lib::{
         decode_quat_sog, decode_quat_spz_legacy, encode_splat_center, encode_splat_ln_scale,
         encode_splat_opacity, encode_splat_quat, encode_splat_rgb, encode_splat_rgb_ln_scale,
         encode_splat_scale, encode_splat_sh_rgb, get_splat_tex_size_with_layers, repack_quat_spz,
+        ShLookup,
     },
 };
 use js_sys::{Array, Object, Reflect, Uint32Array};
@@ -559,6 +560,47 @@ impl SplatReceiver for SplatsData {
                 }
                 QuantizedProperty::Opacity => unreachable!(),
             }
+        }
+    }
+
+    fn set_sh_spz(&mut self, base: usize, degree: usize, bytes: &[u8], lookup: &ShLookup) {
+        // SPZ fills each row once. The typed arrays already contain packed zeros.
+        let (groups, tail) = bytes.as_chunks::<16>();
+        if self.max_sh_degree == 0
+            || groups.iter().all(|b| *b == [128; 16]) && tail.iter().all(|&b| b == 128)
+        {
+            return;
+        }
+        let stride = degree * (degree + 2);
+        let codes = bytes.as_chunks::<3>().0;
+        let count = codes.len() / stride;
+        let coefficients = self.max_sh_degree * (self.max_sh_degree + 2);
+        self.invalidate_buffers();
+        self.ensure_buffer_a(count);
+        let outputs = [
+            &self.sh_block0,
+            &self.sh_block1,
+            &self.sh_block2,
+            &self.sh_block3,
+            &self.sh_block4,
+            &self.sh_block5,
+        ];
+        // SH1/2 and SH3/4 share texture words. Write each block in one pass.
+        for (block, output) in outputs.into_iter().flatten().enumerate() {
+            let start = block * 4;
+            let words = (coefficients - start).min(4);
+            let rows = codes.chunks_exact(stride);
+            for (dst, row) in self.buffer_a.as_chunks_mut::<4>().0.iter_mut().zip(rows) {
+                // Each degree ends on a full block or a block of three coefficients.
+                let src = &row[start..start + words];
+                dst[0] = lookup.encode(src[0]);
+                dst[1] = lookup.encode(src[1]);
+                dst[2] = lookup.encode(src[2]);
+                dst[3] = if words == 4 { lookup.encode(src[3]) } else { 0 };
+            }
+            output
+                .subarray((base * 4) as u32, ((base + count) * 4) as u32)
+                .copy_from(&self.buffer_a);
         }
     }
 
