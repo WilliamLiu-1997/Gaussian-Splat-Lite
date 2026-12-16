@@ -333,9 +333,9 @@ checksum = "e844454a6c680b855f29249030f9720e692571916eafdcf588fa8a50bc7354a0"
 
 [[package]]
 name = "zrip-decode"
-version = "0.8.26"
+version = "0.8.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8430cd16f7f93bdde33935f19272891a22355a8ff24352b72a293e86a9a96e1a"
+checksum = "4c09a43cbae5bad296f5e4f1960f91a78fc8273ff64afad8e69d13eb63b9a657"
 dependencies = [
  "zrip-core",
 ]
