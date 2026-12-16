@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getViews } from "../../utils/cameraViews.js";
+import { blurVarianceScale } from "../uniforms.js";
 import { N, uniformBinding } from "./shaderUtils.js";
 /** Eye of the current WebXR draw; multiview draws both eyes at once. */
 export function viewIndex(camera) {
@@ -39,6 +40,7 @@ export function splatViewUniforms(uniforms, camera) {
   if (eyes[0] === camera) {
     return {
       projectionMatrix: N.cameraProjectionMatrix,
+      blurVariance: uniformBinding(uniforms, "blurVariance", "vec2"),
       renderSize: uniformBinding(uniforms, "renderSize", "vec2"),
       viewportOrigin: uniformBinding(uniforms, "viewportOrigin", "vec2"),
       renderToViewQuat: uniformBinding(uniforms, "renderToViewQuat", "vec4"),
@@ -83,7 +85,13 @@ export function splatViewUniforms(uniforms, camera) {
           eye.near,
           eye.far,
         );
-        views[i * 4 + 3].set(eye.viewport?.x ?? 0, eye.viewport?.y ?? 0, 0, 0);
+        const blurScale = blurVarianceScale(eye.viewport?.w ?? size.y);
+        views[i * 4 + 3].set(
+          eye.viewport?.x ?? 0,
+          eye.viewport?.y ?? 0,
+          uniforms.preBlurAmount.value * blurScale,
+          uniforms.blurAmount.value * blurScale,
+        );
       });
     },
   );
@@ -95,6 +103,7 @@ export function splatViewUniforms(uniforms, camera) {
     projectionMatrix: N.cameraProjectionMatrix,
     renderSize: viewportClip.xy,
     viewportOrigin: viewData.element(offset.add(3)).xy,
+    blurVariance: viewData.element(offset.add(3)).zw,
     renderToViewQuat: viewData.element(offset),
     renderToViewPos: positionScale.xyz,
     renderToViewScale: positionScale.w,

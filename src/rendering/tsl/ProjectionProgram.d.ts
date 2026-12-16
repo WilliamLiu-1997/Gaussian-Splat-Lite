@@ -8,6 +8,7 @@ export type ProjectionView = {
   near: Node<"float">;
   far: Node<"float">;
   renderSize: Node<"vec2">;
+  blurVariance: Node<"vec2">;
 };
 export type ProjectionInput = {
   center: Node<"vec3">;

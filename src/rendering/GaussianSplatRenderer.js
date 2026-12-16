@@ -13,7 +13,11 @@ import { assertSupportedRenderer, getRenderFrame } from "./rendererUtils.js";
 import { SplatAccumulator } from "./SplatAccumulator.js";
 import { SplatGeometry } from "./SplatGeometry.js";
 import { SplatModifierPrograms } from "./SplatModifierPrograms.js";
-import { DEFAULT_MIN_ALPHA, makeSplatUniforms } from "./uniforms.js";
+import {
+  DEFAULT_MIN_ALPHA,
+  makeSplatUniforms,
+  updateBlurVariance,
+} from "./uniforms.js";
 import { WebGLSortPipeline } from "./webgl/SortPipeline.js";
 
 const renderToViewScaleTmp = new THREE.Vector3();
@@ -424,6 +428,7 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     uniforms.edgeFade.value.set(edgeKernel * edgeScale, minAlpha * edgeScale);
     uniforms.preBlurAmount.value = this.preBlurAmount;
     uniforms.blurAmount.value = this.blurAmount;
+    updateBlurVariance(uniforms);
     uniforms.clipXY.value = this.clipXY;
     uniforms.focalAdjustment.value = this.focalAdjustment;
   }

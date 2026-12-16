@@ -5,6 +5,7 @@ import { uintBitsToFloat } from "../../utils/numeric.js";
 import { usesNativeWebGPU } from "../rendererUtils.js";
 import { withRenderTarget } from "../renderPasses.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
+import { updateBlurVariance } from "../uniforms.js";
 import {
   makeAccumulatorUniforms,
   makeGenerateUniforms,
@@ -56,7 +57,8 @@ function updatePickBounds(camera, uniforms) {
     p[11] ? width * (clip + Math.abs(p[8])) : 0,
     p[11] ? height * (clip + Math.abs(p[9])) : 0,
   );
-  const blur = uniforms.preBlurAmount.value + uniforms.blurAmount.value;
+  const { x: preBlur, y: postBlur } = uniforms.blurVariance.value;
+  const blur = preBlur + postBlur;
   uniforms.pickBounds.value.set(
     width / (2 * crop.x),
     height / (2 * crop.y),
@@ -215,6 +217,7 @@ export class SplatPicker {
       if (!batch) return;
       const { count: size, pixels, pointAt } = batch;
       uniforms.pickPointCount.value = size;
+      updateBlurVariance(uniforms);
       updatePickBounds(camera, uniforms);
 
       const data = await withRenderTarget(renderer, () => {

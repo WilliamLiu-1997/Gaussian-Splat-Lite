@@ -46,6 +46,7 @@ export function makeViewUniforms() {
     // the alpha maxStdDev would cut it off at down to minAlpha
     edgeFade: { value: new THREE.Vector2() },
     // Add to projected 2D splat covariance diagonal (thickens and brightens)
+    blurVariance: { value: new THREE.Vector2(0.3, 0) },
     preBlurAmount: { value: 0.3 },
     // Add to 2D splat covariance diagonal and adjust opacity (anti-aliasing)
     blurAmount: { value: 0.0 },
@@ -141,6 +142,19 @@ const emptyTextures = Object.entries(makeGenerateUniforms()).filter(
 );
 
 /** Drop references to the last mesh's textures before warmup or reuse. */
+// Blur amounts are variances at a 1080-pixel viewport height.
+export function blurVarianceScale(height) {
+  return (height / 1080) ** 2;
+}
+
+export function updateBlurVariance(uniforms) {
+  const scale = blurVarianceScale(uniforms.renderSize.value.y);
+  uniforms.blurVariance.value.set(
+    uniforms.preBlurAmount.value * scale,
+    uniforms.blurAmount.value * scale,
+  );
+}
+
 export function resetGenerateTextures(uniforms) {
   let changed = false;
   for (const [name, { value }] of emptyTextures) {

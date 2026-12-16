@@ -53,6 +53,7 @@ export function createProjectionKernel({
       near: u(`near${suffix}`, "float"),
       far: u(`far${suffix}`, "float"),
       renderSize,
+      blurVariance: u(`blurVariance${suffix}`, "vec2"),
       pixelScale: renderSize.mul(focalAdjustment).mul(0.5),
     };
   });

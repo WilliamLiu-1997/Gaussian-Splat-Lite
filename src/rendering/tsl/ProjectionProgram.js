@@ -104,8 +104,6 @@ export function createProjectionProgram(uniforms, { intersects } = {}) {
   const maxStdDev = uniformBinding(uniforms, "maxStdDev", "float");
   const minPixelRadius = uniformBinding(uniforms, "minPixelRadius", "float");
   const minAlpha = uniformBinding(uniforms, "minAlpha", "float");
-  const preBlurAmount = uniformBinding(uniforms, "preBlurAmount", "float");
-  const blurAmount = uniformBinding(uniforms, "blurAmount", "float");
   const depthOfField = uniformBinding(uniforms, "depthOfField", "vec2");
   const clipXY = uniformBinding(uniforms, "clipXY", "float");
   const focalAdjustment = uniformBinding(uniforms, "focalAdjustment", "float");
@@ -169,6 +167,7 @@ export function createProjectionProgram(uniforms, { intersects } = {}) {
       renderToViewQuat,
       renderToViewScale,
       renderSize,
+      blurVariance,
     } = view;
     const { maximumSupportRadius, kernelPower } = shape;
     const scales = shape.scales.mul(renderToViewScale).toVar();
@@ -211,23 +210,19 @@ export function createProjectionProgram(uniforms, { intersects } = {}) {
       const transposed = rotationScale.transpose();
       const p0 = transposed.mul(j0);
       const p1 = transposed.mul(j1);
-      // Blur amounts are variances at a 1080-pixel viewport height.
-      const blurScale = renderSize.y.mul(1 / 1080).toVar();
-      const blurVarianceScale = blurScale.mul(blurScale).toVar();
-      const preBlurVariance = preBlurAmount.mul(blurVarianceScale).toVar();
-      const a = p0.dot(p0).add(preBlurVariance).toVar();
+      const a = p0.dot(p0).add(blurVariance.x).toVar();
       const b = p0.dot(p1);
-      const d = p1.dot(p1).add(preBlurVariance).toVar();
+      const d = p1.dot(p1).add(blurVariance.x).toVar();
       const detOrig = a.mul(d).sub(b.mul(b)).toVar();
       const det = detOrig.toVar();
       const defocus = depthOfField.y.greaterThan(0).and(isOrthographic.not());
-      N.If(blurAmount.equal(0).and(defocus.not()), () => {
+      N.If(blurVariance.y.equal(0).and(defocus.not()), () => {
         // No opacity compensation is needed, but reject degenerate covariance.
         N.If(detOrig.greaterThan(0).not(), () => {
           alpha.assign(0);
         });
       }).Else(() => {
-        const variance = N.vec2(blurAmount.mul(blurVarianceScale)).toVar();
+        const variance = N.vec2(blurVariance.y).toVar();
         N.If(defocus, () => {
           const focus = depthOfField.x.mul(renderToViewScale);
           const sigma = N.vec2(j0.x, j1.y).mul(

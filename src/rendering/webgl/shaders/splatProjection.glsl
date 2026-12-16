@@ -79,15 +79,11 @@
     float b = dot(p0, p1);
     float d = dot(p1, p1);
 
-    // Blur amounts are variances at a 1080-pixel viewport height.
-    float blurScale = renderSize.y * (1.0 / 1080.0);
-    float blurVarianceScale = blurScale * blurScale;
-    float preBlurVariance = preBlurAmount * blurVarianceScale;
-    a += preBlurVariance;
-    d += preBlurVariance;
+    a += blurVariance.x;
+    d += blurVariance.x;
 
     float detOrig = a * d - b * b;
-    vec2 variance = vec2(blurAmount * blurVarianceScale);
+    vec2 variance = vec2(blurVariance.y);
     if (depthOfField.y > 0.0 && !isOrthographic) {
         float focus = depthOfField.x * renderToViewScale;
         vec2 sigma = vec2(j0.x, j1.y) * (depthOfField.y * (viewCenter.z + focus));

@@ -1,3 +1,4 @@
+import { blurVarianceScale } from "../uniforms.js";
 import * as THREE from "three";
 import { IndirectStorageBufferAttribute } from "three/webgpu";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
@@ -49,6 +50,7 @@ function eyeUniforms(suffix) {
     [`near${suffix}`]: { value: 0.1 },
     [`far${suffix}`]: { value: 1000 },
     [`renderSize${suffix}`]: { value: new THREE.Vector2() },
+    [`blurVariance${suffix}`]: { value: new THREE.Vector2() },
   };
 }
 
@@ -418,6 +420,11 @@ export class ProjectedSplats {
     const renderSize = state[`renderSize${suffix}`].value;
     renderSize.copy(this.uniforms.renderSize.value);
     if (viewport) renderSize.set(viewport.z, viewport.w);
+    const blurScale = blurVarianceScale(renderSize.y);
+    state[`blurVariance${suffix}`].value.set(
+      this.uniforms.preBlurAmount.value * blurScale,
+      this.uniforms.blurAmount.value * blurScale,
+    );
     this.matrix
       .copy(view.matrixWorld)
       .invert()

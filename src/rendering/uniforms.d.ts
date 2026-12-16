@@ -43,6 +43,7 @@ export declare function makeSplatUniforms(): {
   edgeFade: {
     value: THREE.Vector2;
   };
+  blurVariance: { value: THREE.Vector2 };
   preBlurAmount: {
     value: number;
   };
@@ -93,4 +94,6 @@ export declare function makeSplatUniforms(): {
 };
 export declare function makeWebGLGenerateUniforms(): Uniforms;
 export declare function makeGenerateUniforms(): Uniforms;
+export declare function blurVarianceScale(height: number): number;
+export declare function updateBlurVariance(uniforms: Uniforms): void;
 export declare function resetGenerateTextures(uniforms: Uniforms): boolean;
