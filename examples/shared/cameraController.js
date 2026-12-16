@@ -774,8 +774,8 @@ class CameraController extends EventDispatcher {
     this.#clearPointerLockMotion();
     this.#hidePivot();
   }
-  #clearTransformInertia() {
-    this.#rotateInertia.set(0, 0);
+  #clearTransformInertia(keepRotation = false) {
+    if (!keepRotation) this.#rotateInertia.set(0, 0);
     this.#dragInertia.set(0, 0, 0);
     this.#dragInertiaIsRotation = false;
   }
@@ -1055,13 +1055,11 @@ class CameraController extends EventDispatcher {
   #updatePointer(keyboardMoving) {
     // Keep new input queued for its anchor. Fly rotation needs no anchor.
     if (this.#pendingPick) {
-      if (this.#cameraMode === "fly") {
-        if (this.state === ROTATE) {
-          this.#captureRotationInput();
-          this.#pointerTracker.updateFrame();
-        }
-        this.#consumeRotationInertia(keyboardMoving);
+      if (this.#cameraMode === "fly" && this.state === ROTATE) {
+        this.#captureRotationInput();
+        this.#pointerTracker.updateFrame();
       }
+      this.#consumeRotationInertia(keyboardMoving);
       this.#consumeDragInertia();
       this.#consumeZoomInertia();
       return;
@@ -1520,7 +1518,7 @@ class CameraController extends EventDispatcher {
       }
       this.#startCameraMovement();
     }
-    this.#clearTransformInertia();
+    if (!this.#pendingPick) this.#clearTransformInertia();
     this.dispatchEvent(UPDATE_EVENT);
   };
   #pointerMove = (e) => {
@@ -1604,9 +1602,6 @@ class CameraController extends EventDispatcher {
         this.#pendingPick?.state === ROTATE ||
         this.#pendingPick?.state === DRAG);
     if (releasedTransformTail) {
-      // A fresh wheel gesture owns its own raycast anchor. Stop the released
-      // rotate / pan tail so it cannot be retargeted to the new zoom hit.
-      this.#clearTransformInertia();
       this.#setState(NONE);
     }
     const orbitRotating = this.#cameraMode === "orbit" && this.state === ROTATE;
@@ -2360,6 +2355,9 @@ class CameraController extends EventDispatcher {
     );
     if (this.#pendingPick !== request) return;
     this.#pendingPick = null;
+    this.#clearTransformInertia(
+      this.#cameraMode === "fly" && request.state === ROTATE,
+    );
     this.#hit = hit ?? this.#fallbackHit(raycaster);
     this.#clampFlyAnchorDistance(this.#hit);
     if (request.rotateDelta) {

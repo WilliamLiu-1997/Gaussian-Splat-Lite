@@ -56,6 +56,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- In the viewer and examples, the camera keeps moving while the controls pick a new pivot during inertia.
 - Fixed misplaced Splats in [WebXR](docs/RadStreamScheduler.md#webxr) when only one eye is ready. Call `streaming.update()` after Three.js updates the eye cameras, for example in `scene.onBeforeRender`.
 - RAD scenes retain their colors if finer detail fails to load. Removing the last input during loading releases unused memory.
 - On WebGL2, awaiting `update()` or `shrinkResources()` from `onFrame` now waits for the requested work to finish.
