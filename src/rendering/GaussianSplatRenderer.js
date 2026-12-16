@@ -329,21 +329,15 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     }
     this.uniforms.viewportOrigin.value.set(viewport?.x ?? 0, viewport?.y ?? 0);
     this.uniforms.renderSize.value.copy(this.renderSize);
-    // Accumulator generation inside this draw would reset a classic WebGL
-    // eye viewport and must not delay XR frames.
-    const renderNested =
-      this.backend.kind !== "webgpu" && this.preUpdate && !xrView && !viewport;
-    // Trigger update after refreshing renderSize but before any uniforms that
-    // depend on the active accumulator, avoiding both size and display latency.
+
+    // Prepare with the new render size before binding the displayed accumulator.
     if (this.autoUpdate && isNewFrame) {
-      // Native preparation only updates mappings and edit metadata. Its GPU
-      // projection runs below, so it can prepare before XR draws as well.
-      // Three has already selected this draw's material and render list.
-      // Mode changes must finish outside the draw; onDirty then requests
-      // a frame with the matching material, ordering and accumulator.
+      // Three already selected this draw's material, so mode changes must wait.
+      // WebGL generation can reset the XR eye viewport. Native preparation only
+      // updates mappings and edit metadata.
       const preUpdate =
         this.stochasticFrame === this._stochastic &&
-        (this.backend.kind === "webgpu" || renderNested);
+        (this.backend.kind === "webgpu" || (this.preUpdate && !xrView));
       const updateRequest = {
         scene,
         camera: updateCamera,

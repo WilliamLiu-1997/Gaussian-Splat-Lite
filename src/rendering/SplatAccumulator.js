@@ -106,12 +106,6 @@ export class SplatAccumulator {
     capacity,
     reused,
   ) {
-    if (usesNativeWebGPU(renderer)) {
-      throw new Error(
-        "Accumulator texture generation requires a WebGL backend",
-      );
-    }
-
     this.sortRadial = sortRadial;
     if (!this.numSplats) {
       if (shrinkResources) this.disposeStorage();

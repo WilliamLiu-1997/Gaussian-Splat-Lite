@@ -47,7 +47,7 @@ function createSplatFragment(
     : null;
   const fragmentNode = N.Fn(() => {
     let noise;
-    if (stochasticNoise && vStochasticOffset) {
+    if (stochasticNoise) {
       // Stagger blocks per Splat, then vary their spatial offset quadratically.
       // The offset stays fixed over time, preserving each pixel's STBN sequence.
       const seedOffset = N.uvec2(

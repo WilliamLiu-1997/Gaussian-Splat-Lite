@@ -6,6 +6,7 @@ const READ_CHUNK = 16 * MiB;
 export async function readZip(source) {
   const { entries, localHeader } = await readZipDirectory(source);
   let metaName = "meta.json";
+  const prefixes = [""];
   if (!entries.has(metaName)) {
     const candidates = [...entries.keys()].filter((name) =>
       name.endsWith("/meta.json"),
@@ -13,8 +14,8 @@ export async function readZip(source) {
     if (candidates.length !== 1)
       throw new Error("SOG: ZIP must contain one unambiguous meta.json");
     metaName = candidates[0];
+    prefixes.unshift(metaName.slice(0, metaName.lastIndexOf("/") + 1));
   }
-  const prefix = metaName.slice(0, metaName.lastIndexOf("/") + 1);
 
   async function read(entry) {
     // Fetch the local header and the first payload chunk together.
@@ -46,9 +47,9 @@ export async function readZip(source) {
     entry(name) {
       if (name.startsWith("/") || /^[a-z][a-z\d+.-]*:/i.test(name))
         return undefined;
-      for (const path of [prefix + name, name]) {
+      for (const prefix of prefixes) {
         try {
-          const entry = entries.get(zipPath(path));
+          const entry = entries.get(zipPath(prefix + name));
           if (entry) return entry;
         } catch {
           // A reference outside the archive is resolved as an external URL.

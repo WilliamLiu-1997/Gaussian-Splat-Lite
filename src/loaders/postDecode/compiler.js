@@ -172,16 +172,17 @@ function remapOutputs(outputs, registers) {
     opacity: remap(outputs.opacity),
   };
 }
-function compileConditionFlow(builder, outputs, outputRoots, whenRegister) {
-  const FLOW_ACCEPT = -1;
-  const FLOW_REJECT = -2;
-  const FLOW_DYNAMIC = 0;
-  const FLOW_CONSTANT_FALSE = 1;
-  const FLOW_CONSTANT_TRUE = 2;
+
+const FLOW_DYNAMIC = 0;
+const FLOW_CONSTANT_FALSE = 1;
+const FLOW_CONSTANT_TRUE = 2;
+
+function foldConditions(builder, whenRegister) {
   const constantValues = new Uint8Array(whenRegister + 1);
   for (let register = 0; register <= whenRegister; register += 1) {
     const instruction = builder.instructions[register];
-    if (instruction.opcode === Opcode.Constant && instruction.type === "bool") {
+    if (instruction.type !== "bool") continue;
+    if (instruction.opcode === Opcode.Constant) {
       constantValues[register] = builder.constants[instruction.immediate]
         ? FLOW_CONSTANT_TRUE
         : FLOW_CONSTANT_FALSE;
@@ -213,6 +214,13 @@ function compileConditionFlow(builder, outputs, outputRoots, whenRegister) {
             : FLOW_DYNAMIC;
     }
   }
+  return constantValues;
+}
+
+function compileConditionFlow(builder, outputs, outputRoots, constantValues) {
+  const whenRegister = outputs.when;
+  const FLOW_ACCEPT = -1;
+  const FLOW_REJECT = -2;
   const reverseNodes = [];
   const FLOW_AND_LEFT = 0;
   const FLOW_OR_LEFT = 1;
@@ -224,8 +232,8 @@ function compileConditionFlow(builder, outputs, outputRoots, whenRegister) {
   let register = whenRegister;
   let onTrue = FLOW_ACCEPT;
   let onFalse = FLOW_REJECT;
-  let compiledTarget = FLOW_REJECT;
   while (true) {
+    let compiledTarget;
     const constant = constantValues[register];
     if (constant !== FLOW_DYNAMIC) {
       compiledTarget = constant === FLOW_CONSTANT_TRUE ? onTrue : onFalse;
@@ -269,12 +277,7 @@ function compileConditionFlow(builder, outputs, outputRoots, whenRegister) {
       onFalse = compiledTarget;
     }
   }
-  const entry = compiledTarget;
-  if (entry === FLOW_REJECT) return emptyCompiledProgram();
-  if (entry === FLOW_ACCEPT) {
-    outputs.when = undefined;
-    return undefined;
-  }
+
   const stageCount = reverseNodes.length;
   const acceptTarget = stageCount;
   const rejectTarget = acceptTarget + 1;
@@ -344,35 +347,25 @@ function compileConditionFlow(builder, outputs, outputRoots, whenRegister) {
     attributes: serializer.attributes,
   };
 }
-export function compileProgram(builder, sourceOutputs) {
-  return compileSource(fuseArithmetic(builder, sourceOutputs), sourceOutputs);
-}
-function compileSource(builder, sourceOutputs) {
-  const outputs = { ...sourceOutputs };
-  if (outputs.when !== undefined) {
-    const condition = builder.instructions[outputs.when];
-    if (condition.opcode === Opcode.Constant) {
-      if (builder.constants[condition.immediate] === 0) {
-        return emptyCompiledProgram();
-      }
-      outputs.when = undefined;
-    }
-  }
+
+export function compileProgram(source, outputs) {
+  const { when } = outputs;
+  const constantValues =
+    when === undefined ? undefined : foldConditions(source, when);
+  const condition = constantValues?.[when];
+  if (condition === FLOW_CONSTANT_FALSE) return emptyCompiledProgram();
+
+  const builder = fuseArithmetic(source, outputs);
   const outputRoots = [
     outputs.position,
     outputs.scale,
     outputs.quaternion,
     outputs.opacity,
   ];
-  if (outputs.when !== undefined) {
-    const flow = compileConditionFlow(
-      builder,
-      outputs,
-      outputRoots,
-      outputs.when,
-    );
-    if (flow) return flow;
+  if (condition === FLOW_DYNAMIC) {
+    return compileConditionFlow(builder, outputs, outputRoots, constantValues);
   }
+
   const live = new Uint8Array(builder.instructions.length);
   markDependencies(builder, outputRoots, live);
   const instructionOrder = [];
