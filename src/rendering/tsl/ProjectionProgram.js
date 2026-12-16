@@ -211,9 +211,13 @@ export function createProjectionProgram(uniforms, { intersects } = {}) {
       const transposed = rotationScale.transpose();
       const p0 = transposed.mul(j0);
       const p1 = transposed.mul(j1);
-      const a = p0.dot(p0).add(preBlurAmount).toVar();
+      // Blur amounts are variances at a 1080-pixel viewport height.
+      const blurScale = renderSize.y.mul(1 / 1080).toVar();
+      const blurVarianceScale = blurScale.mul(blurScale).toVar();
+      const preBlurVariance = preBlurAmount.mul(blurVarianceScale).toVar();
+      const a = p0.dot(p0).add(preBlurVariance).toVar();
       const b = p0.dot(p1);
-      const d = p1.dot(p1).add(preBlurAmount).toVar();
+      const d = p1.dot(p1).add(preBlurVariance).toVar();
       const detOrig = a.mul(d).sub(b.mul(b)).toVar();
       const det = detOrig.toVar();
       const defocus = depthOfField.y.greaterThan(0).and(isOrthographic.not());
@@ -223,7 +227,7 @@ export function createProjectionProgram(uniforms, { intersects } = {}) {
           alpha.assign(0);
         });
       }).Else(() => {
-        const variance = N.vec2(blurAmount).toVar();
+        const variance = N.vec2(blurAmount.mul(blurVarianceScale)).toVar();
         N.If(defocus, () => {
           const focus = depthOfField.x.mul(renderToViewScale);
           const sigma = N.vec2(j0.x, j1.y).mul(

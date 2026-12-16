@@ -40,6 +40,8 @@ Every option except `renderer` and `timer` is also a property, so you can change
 | `clipXY`          | `number` | `1.25`         | How far outside the view a Splat's center may be before the Splat is skipped; `1` cuts exactly at the edge                                                                          |
 | `focalAdjustment` | `number` | `2`            | Adjust the size of Splats on screen; higher values generally look sharper                                                                                                           |
 
+`preBlurAmount` and `blurAmount` are variances calibrated for a 1080-pixel render viewport height. Both scale with the square of the viewport height relative to 1080, so at 2160 pixels they add four times the pixel variance. This keeps the relative blur width constant at the same aspect ratio. Only `blurAmount` compensates opacity for the added blur.
+
 A Splat's radius on screen is limited automatically to the short side of the viewport.
 
 ### Depth of field
