@@ -9,7 +9,7 @@ uvec4 sortPass(uint rowBase, usampler2DArray depths, uint width, uint count, uin
     if (flip != 0u) p.y = int(dims.y) - 1 - p.y;
     uint bits = texelFetch(depths, p, 0).r;
 
-    bool behind = radial != 0u ? bits >= 0x80000000u : bits >= floatBitsToUint(-1.0);
+    bool behind = radial != 0u ? bits >= 0x80000000u : bits >= floatBitsToUint(-10.0);
     if ((bits & 0x7fffffffu) >= 0x7f800000u || (compact != 0u && behind))
         return uvec4(0xffffffffu);
 

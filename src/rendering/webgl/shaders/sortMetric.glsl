@@ -7,5 +7,5 @@ float splatSortMetric(vec3 center, vec3 direction, bool radial) {
     float largest = max(max(axes.x, axes.y), axes.z);
     float radius = largest == 0.0 ? 0.0 : length(center / largest) * largest;
     // A distance has a spare sign bit. Carry the cutoff through seed packing.
-    return depth <= -1.0 ? -radius : radius;
+    return depth <= -10.0 ? -radius : radius;
 }
