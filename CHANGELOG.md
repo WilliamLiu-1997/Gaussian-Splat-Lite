@@ -39,6 +39,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- On WebGL2, [2D captures](docs/SplatCapture.md#render-to-a-target) now draw the current view with the last completed Splat order by default. Pass `waitForSort: true` to sort and draw a screenshot in one frame.
 - SPZ v4 files decode faster and can include multiple Zstandard frames per attribute stream. Unknown extension frames are skipped. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
 - Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. Even small camera movements and rotations trigger a new sort in both rendering modes. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
 - Stochastic rendering uses less GPU memory on WebGPU and both WebGL2 backends.

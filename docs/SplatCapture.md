@@ -14,7 +14,11 @@ const capture = new SplatCapture({
   target: { width: 1920, height: 1080 },
 });
 
-const rgba = await capture.renderReadTarget({ scene, camera });
+const rgba = await capture.renderReadTarget({
+  scene,
+  camera,
+  waitForSort: true,
+});
 // Uint8Array of 1920 × 1080 × 4 bytes, bottom row first.
 ```
 
@@ -45,11 +49,15 @@ Pass `target` to capture 2D images. Other options pass through to Three.js, so y
 | `type`         | `THREE.TextureDataType` | `UnsignedByteType` | Pixel readback requires `UnsignedByteType`. For HDR textures use `HalfFloatType` or `FloatType`      |
 | `colorSpace`   | `THREE.ColorSpace`      | `SRGBColorSpace`   | Color space of the captured image                                                                    |
 
-| Method                                | Description                                                    |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `renderTarget({ scene, camera })`     | Render the view and return the `THREE.RenderTarget` holding it |
-| `readTarget()`                        | Read RGBA bytes after awaiting `renderTarget()`                |
-| `renderReadTarget({ scene, camera })` | Render and read the same frame in one call                     |
+| Method                                             | Description                                                    |
+| -------------------------------------------------- | -------------------------------------------------------------- |
+| `renderTarget({ scene, camera, waitForSort })`     | Render the view and return the `THREE.RenderTarget` holding it |
+| `readTarget()`                                     | Read RGBA bytes after awaiting `renderTarget()`                |
+| `renderReadTarget({ scene, camera, waitForSort })` | Render and read the same frame in one call                     |
+
+Both methods that render a 2D view default to `waitForSort: false`. On WebGL2, the first capture completes its sort. Later captures draw the current view with the last completed order while a new sort progresses across calls. For a live mirror, await `renderTarget()` before drawing the main view. If you render on demand, keep capturing on subsequent frames while `capture.needsRender` is true.
+
+For a screenshot, pass `waitForSort: true` to finish sorting and draw the requested view in the same frame. This can make that frame slower. Pixel readback is still asynchronous. Native WebGPU always sorts before drawing.
 
 `capture.target` always holds the latest finished render. Use `capture.target.texture` as a texture; its size includes supersampling.
 

@@ -86,6 +86,9 @@ export class SplatCapture {
   get renderer() {
     return this.splatRenderer.renderer;
   }
+  get needsRender() {
+    return this.captureRenderer.dirty;
+  }
   get stencilBuffer() {
     const { renderer } = this;
     // The attributes are null while the WebGL context is lost.
@@ -102,7 +105,7 @@ export class SplatCapture {
     return result;
   }
   async renderCapture(
-    { scene, camera },
+    { scene, camera, waitForSort },
     draw,
     radial = false,
     hideObjects = [],
@@ -138,15 +141,24 @@ export class SplatCapture {
     captureMaterial.stencilFail = sourceMaterial.stencilFail;
     captureMaterial.stencilZFail = sourceMaterial.stencilZFail;
     captureMaterial.stencilZPass = sourceMaterial.stencilZPass;
+
+    // An order from another scene, layer selection or cube can include hidden models.
+    const wait =
+      waitForSort ||
+      radial ||
+      this.targetScene !== scene ||
+      captureRenderer.layers.mask !== camera.layers.mask;
     captureRenderer.layers.mask = camera.layers.mask;
 
     await captureRenderer.update({
       scene,
       camera,
+      waitForSort: wait,
       excludedObjects:
         hideObjects.length > 0 ? new Set(hideObjects) : undefined,
     });
     this.assertActive();
+    this.targetScene = radial ? null : scene;
 
     // Suppress only other Splat draws, preserving their children's visibility.
     const layers = new Map();
@@ -163,6 +175,9 @@ export class SplatCapture {
       for (const object of visibility.keys()) object.visible = false;
       scene.add(captureRenderer);
       withCaptureState(this.renderer, draw);
+      // A completed batch can still belong to an earlier view.
+      if (!wait && !captureRenderer.display.matchesView(camera))
+        captureRenderer.setDirty();
     } finally {
       scene.remove(captureRenderer);
       for (const [layer, mask] of layers) layer.mask = mask;
@@ -170,7 +185,7 @@ export class SplatCapture {
     }
   }
   /** Snapshots the camera now; the capture may wait for earlier ones. */
-  targetCapture({ scene, camera }) {
+  targetCapture({ scene, camera, waitForSort }) {
     this.assertActive();
     camera.updateWorldMatrix(true, false);
     const Camera = camera.constructor;
@@ -187,10 +202,13 @@ export class SplatCapture {
         target.dispose();
         target.stencilBuffer = stencilBuffer;
       }
-      await this.renderCapture({ scene, camera: captureCamera }, () => {
-        this.renderer.setRenderTarget(target);
-        this.capturePass.render(scene, captureCamera, target);
-      });
+      await this.renderCapture(
+        { scene, camera: captureCamera, waitForSort },
+        () => {
+          this.renderer.setRenderTarget(target);
+          this.capturePass.render(scene, captureCamera, target);
+        },
+      );
       if (target !== this.target) {
         [this.target, this.backTarget] = [this.backTarget, this.target];
       }
@@ -402,6 +420,7 @@ export class SplatCapture {
     for (const { target } of this.cubeRenders.values()) target.dispose();
     this.pmrem?.dispose();
     this.target = undefined;
+    this.targetScene = null;
     this.backTarget = undefined;
     this.superPixels = undefined;
     this.targetPixels = undefined;

@@ -151,7 +151,8 @@ export class WebGLSortPipeline {
       !next.viewOrigin.equals(owner.sortedCenter) ||
       !next.viewDirection.equals(owner.sortedDir);
 
-    const needsGenerate = needsSort || next.version !== owner.current.version;
+    const needsGenerate =
+      needsSort || owner.sortDirty || next.version !== owner.current.version;
     if (needsGenerate) {
       if (next.numSplats > this.maxCapacity)
         throw new RangeError("WebGL sorting exceeds the texture size limit");
@@ -218,8 +219,22 @@ export class WebGLSortPipeline {
           batchFrame?.insideDraw && owner.stochasticActive !== stochastic;
         if (deferred) await Promise.resolve();
         if (owner.disposed) return;
+        // A waiting view can replace an unfinished order without displaying it.
+        if (
+          automatic &&
+          this.queuedUpdate &&
+          !current.matchesView(
+            owner.getGenerationCamera(this.queuedUpdate.layerCamera),
+          )
+        ) {
+          owner.current = owner.display;
+          owner.sortDirty = true;
+          owner.sorting = false;
+          return false;
+        }
+
         if (current.numSplats) {
-          const texture = first
+          let texture = first
             ? this.sorter.sort(
                 current.sortDepth,
                 current.numSplats,
@@ -229,7 +244,11 @@ export class WebGLSortPipeline {
                 compact,
               )
             : this.sorter.advance();
-          if (!texture) return this.nextBatch(automatic, submit);
+          // A waiting update finishes all remaining digits in the same frame.
+          while (!texture) {
+            if (automatic && !this.queuedUpdate) return this.nextBatch(submit);
+            texture = this.sorter.advance();
+          }
           owner.uniforms.ordering.value = texture;
         }
 
@@ -272,7 +291,7 @@ export class WebGLSortPipeline {
     }
   }
 
-  async nextBatch(automatic, submit) {
+  async nextBatch(submit) {
     const { owner } = this;
     const next = new Promise((resolve) => {
       this.resume = (frame, shownMeshes) => {
@@ -281,14 +300,13 @@ export class WebGLSortPipeline {
         resolve(submit(false, frame, shownMeshes));
       };
     });
-    this.waitingForDraw =
-      automatic && !this.queuedUpdate && owner.activeSplats > 0;
+    this.waitingForDraw = owner.activeSplats > 0;
     if (this.waitingForDraw) {
       // prepareDraw clears dirty after submitting the draw.
       await Promise.resolve();
       if (!owner.disposed) owner.setDirty();
     } else {
-      // Waiting updates and the first order must progress without another draw.
+      // The first automatic order must progress without another draw.
       // WebGL preserves submission order across tasks without a GPU fence.
       this.channel.port2.postMessage(null);
     }

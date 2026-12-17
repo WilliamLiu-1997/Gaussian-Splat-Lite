@@ -51,13 +51,15 @@ export function createPlanarMirror(active, scene) {
   const eye = new Vector3();
   const lastEye = new Vector3();
   let lastAngle;
-  let pending = false;
-  let disposed = false;
 
-  async function update(viewer) {
-    if (pending) return;
+  function update(viewer) {
     group.worldToLocal(eye.copy(viewer.position));
-    if (eye.z <= 0 || (eye.equals(lastEye) && lastAngle === group.rotation.y))
+    if (eye.z <= 0) return;
+    if (
+      !capture.needsRender &&
+      eye.equals(lastEye) &&
+      lastAngle === group.rotation.y
+    )
       return;
     lastEye.copy(eye);
     lastAngle = group.rotation.y;
@@ -72,22 +74,16 @@ export function createPlanarMirror(active, scene) {
     camera.far = eye.z + viewer.far;
     camera.fov = MathUtils.radToDeg(2 * Math.atan(height / (2 * eye.z)));
     camera.setViewOffset(width, height, eye.x, eye.y, width, height);
-    pending = true;
-    try {
-      await capture.renderTarget({ scene, camera });
-      if (!disposed) active.requestFrame();
-    } catch (error) {
-      if (!disposed) throw error;
-    } finally {
-      pending = false;
-    }
+    return capture.renderTarget({ scene, camera });
   }
 
   return {
     group,
     update,
+    get needsRender() {
+      return eye.z > 0 && capture.needsRender;
+    },
     dispose() {
-      disposed = true;
       group.removeFromParent();
       face.geometry.dispose();
       face.material.dispose();

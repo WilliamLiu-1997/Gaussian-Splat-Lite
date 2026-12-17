@@ -24,6 +24,8 @@ export type SplatCaptureEnvOptions = Omit<SplatCaptureCubeOptions, "filter">;
 type SceneView = {
   scene: THREE.Scene;
   camera: THREE.Camera;
+  /** Finish the current WebGL sort in this frame before drawing. Defaults to false. */
+  waitForSort?: boolean;
 };
 /** Optional offscreen capture and environment maps, independent of core rendering. */
 export declare class SplatCapture {
@@ -37,12 +39,15 @@ export declare class SplatCapture {
   private readonly captureRenderer;
   private readonly capturePass;
   private pending;
+  private targetScene;
   private readonly cubeRenders;
   private lastCube;
   private pmrem;
   constructor({ splatRenderer, target }: SplatCaptureOptions);
   private initializeTarget;
   get renderer(): GaussianSplatCompatibleRenderer;
+  /** Whether another capture is needed to finish updating the image. */
+  get needsRender(): boolean;
   private get stencilBuffer();
   private assertActive;
   private enqueue;

@@ -40,6 +40,7 @@ scene.add(light, new HemisphereLight(0xe0efff, 0x646067, 1.7));
 let active;
 let model;
 let mirror;
+let drawing = false;
 let disposed = false;
 
 function resetView() {
@@ -63,20 +64,27 @@ function applyAngle() {
   active.requestFrame();
 }
 
-function draw(time = performance.now()) {
-  if (!mirror) return;
-  const ready = active.canDraw(draw);
-  if (ready) {
-    active.draw();
-    mirror.update(camera).catch(onCaptureError);
+async function draw(time = performance.now()) {
+  if (!mirror || drawing) return;
+  if (!active.canDraw(draw, mirror.needsRender)) {
+    shell.stats.update(time, false);
+    return;
   }
-  shell.stats.update(time, ready);
-}
 
-function onCaptureError(error) {
-  if (disposed) return;
-  active.renderer.setAnimationLoop(null);
-  shell.showError(error);
+  const current = mirror;
+  drawing = true;
+  try {
+    await current.update(camera);
+    if (current !== mirror) return;
+    active.draw();
+  } catch (error) {
+    if (current !== mirror) return;
+    active.renderer.setAnimationLoop(null);
+    shell.showError(error);
+  } finally {
+    drawing = false;
+  }
+  shell.stats.update(time, true);
 }
 
 function clearModel() {
