@@ -12,7 +12,7 @@ import { tripModifier } from "./tripModifier.js";
 const shell = mountExampleShell({
   title: "Chromatic Trip",
   viewportLabel: "Model with rippling geometry and shifting colors",
-  info: "Waves of color roll through the scan as the model sways. Set the intensity to 0% to see the original scene.",
+  info: "Each splat stretches and turns as waves of color pass through the scene. Set the intensity to 0% to see the original scene.",
 });
 const selectedModel = bindModelSelect(
   () => loadModel().catch(shell.showError),
