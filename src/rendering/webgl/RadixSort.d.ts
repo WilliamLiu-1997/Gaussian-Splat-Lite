@@ -28,7 +28,6 @@ export declare class RadixSort {
   ): null;
   advance(): Texture | null;
   private compactPending;
-  private withCountBuffer;
   private queueCount;
   private compact;
   private sortDigit;

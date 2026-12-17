@@ -279,7 +279,7 @@ export class SplatPicker {
   }
 
   shrinkResources() {
-    this.readback.resize(1);
+    this.readback.shrinkResources();
   }
 
   dispose() {

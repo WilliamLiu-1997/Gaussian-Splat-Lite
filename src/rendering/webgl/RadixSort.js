@@ -11,6 +11,7 @@ import {
   SPLATS_PER_ORDERING_ROW,
   emptyOrdering,
 } from "../uniforms.js";
+import { PixelPackBuffer } from "./PixelPackBuffer.js";
 import { SortPass } from "./SortPass.js";
 import gather from "./shaders/sortGather.glsl";
 import histogram from "./shaders/sortHistogram.glsl";
@@ -270,37 +271,16 @@ export class RadixSort {
     return null;
   }
 
-  withCountBuffer(run) {
-    const { gl } = this;
-    const pack = gl.PIXEL_PACK_BUFFER;
-    const buffer = this.countBuffer ?? gl.createBuffer();
-    if (!buffer) throw new Error("Could not allocate sort readback buffer");
-
-    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
-    gl.bindBuffer(pack, buffer);
-    try {
-      if (!this.countBuffer) {
-        gl.bufferData(pack, 16, gl.STREAM_READ);
-        this.countBuffer = buffer;
-      }
-      run(gl, pack);
-    } finally {
-      gl.bindBuffer(pack, previous);
-    }
-  }
-
   // Queue one RGBA32UI pixel now and consume its first uint in the next batch.
   queueCount() {
-    this.withCountBuffer((gl) => {
-      gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
-    });
-    this.gl.flush();
+    const { gl } = this;
+    this.countBuffer ??= new PixelPackBuffer(gl);
+    this.countBuffer.queue(1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 16);
+    gl.flush();
   }
 
   compact() {
-    this.withCountBuffer((gl, pack) =>
-      gl.getBufferSubData(pack, 0, this.total),
-    );
+    this.countBuffer.read(this.total);
     const active = this.total[0];
     if (active > this.numSplats) throw new Error("Invalid WebGL sort count");
 
@@ -391,7 +371,7 @@ export class RadixSort {
   }
 
   dispose() {
-    if (this.countBuffer) this.gl.deleteBuffer(this.countBuffer);
+    this.countBuffer?.dispose();
     for (const resource of [
       this.a,
       this.b,

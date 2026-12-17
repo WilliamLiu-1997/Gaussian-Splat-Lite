@@ -12,7 +12,9 @@ export declare class PickReadback {
   warmupPasses(program?: SplatModifierProgram): RenderPass[];
   private bind;
   begin(count: number): void;
-  resize(count: number): void;
+  private clearBuffers;
+  shrinkResources(): void;
+  private resize;
   private readAttributes;
   read(
     count: number,

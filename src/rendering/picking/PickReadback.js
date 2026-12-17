@@ -14,6 +14,7 @@ export class PickReadback {
     this.renderer = renderer;
     this.native = usesNativeWebGPU(renderer);
     this.fallback = isWebGPURenderer(renderer) && !this.native;
+    if (!this.native) this.buffers = { gl: renderer.getContext(), idle: [] };
     this.target = new THREE.WebGLRenderTarget(PICK_TRIALS, 1, {
       count: 2,
       depthTexture: new THREE.DepthTexture(PICK_TRIALS, 1, THREE.FloatType),
@@ -36,7 +37,7 @@ export class PickReadback {
           const target = renderer.getRenderTarget();
           if (target !== this.readTarget) return;
           this.transfer = readWebGLPick(
-            renderer.getContext(),
+            this.buffers,
             target.width,
             target.viewport.w,
           );
@@ -49,6 +50,18 @@ export class PickReadback {
     if (!program) passes.push([this.mesh, this.output]);
     passes.push([this.attributePass(program).mesh, this.details]);
     return passes;
+  }
+
+  clearBuffers() {
+    if (!this.buffers) return;
+    for (const buffer of this.buffers.idle) buffer.dispose();
+    // Pending reads release their buffers when they see the old pool.
+    this.buffers.idle = [];
+  }
+
+  shrinkResources() {
+    this.clearBuffers();
+    this.resize(1);
   }
 
   resize(count) {
@@ -99,8 +112,7 @@ export class PickReadback {
       this.transfer = null;
       return transfer;
     }
-    if (!this.native)
-      return readWebGLPick(renderer.getContext(), result.width, count);
+    if (!this.native) return readWebGLPick(this.buffers, result.width, count);
 
     const bytes = new Uint8Array(result.width * count * 4);
     await readPixels(renderer, result, bytes, 0, count);
@@ -122,6 +134,7 @@ export class PickReadback {
   }
 
   dispose() {
+    this.clearBuffers();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.attributePass().dispose();
