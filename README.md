@@ -12,7 +12,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 <div align="center">
 
-**[Docs](https://gaussian-splat-lite.vercel.app/docs/) · [Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [SOG/RAD Converter](https://gaussian-splat-lite.vercel.app/converter/)**
+**[Docs](https://gaussian-splat-lite.vercel.app/docs/) · [Examples](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [SOG/RAD Converter](https://gaussian-splat-lite.vercel.app/converter/)**
 
 </div>
 
