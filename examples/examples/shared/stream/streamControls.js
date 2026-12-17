@@ -31,7 +31,7 @@ export function createStreamControls(isRad, resetButton, onChange) {
       ? radCacheOptions
       : [
           { ...splatBudgetModeOption, defaultValue: "limit" },
-          ...chunkLodOptions,
+          ...chunkLodOptions(1.5),
         ]),
     lodBehindPenaltyOption,
   ];

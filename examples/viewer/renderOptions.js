@@ -44,7 +44,7 @@ export const renderOptionGroups = [
         trueLabel: "On",
       },
       splatBudgetModeOption,
-      ...chunkLodOptions,
+      ...chunkLodOptions(2),
       lodBehindPenaltyOption,
       {
         property: "renderOnDemand",

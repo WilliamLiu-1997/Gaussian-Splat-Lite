@@ -53,7 +53,7 @@ export const splatBudgetModeOption = {
   ],
 };
 
-export const chunkLodOptions = [
+export const chunkLodOptions = (lodMultiplier) => [
   {
     property: "lodBaseDistance",
     label: "Base LOD distance",
@@ -73,7 +73,7 @@ export const chunkLodOptions = [
     min: 1.2,
     max: 4,
     step: "any",
-    defaultValue: 1.5,
+    defaultValue: lodMultiplier,
     format: (value) => value.toFixed(3),
   },
 ];
