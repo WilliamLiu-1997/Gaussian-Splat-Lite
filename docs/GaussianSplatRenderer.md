@@ -57,7 +57,7 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 
 | Option              | Type      | Default     | Description                                                                                                                |
 | ------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `sortRadial`        | `boolean` | `false`     | Both rendering modes sort by Z-depth. Set to `true` to sort by camera distance for steadier results during rotation        |
+| `sortRadial`        | `boolean` | `false`     | Sort by camera distance instead of Z-depth for alpha blending. Stochastic rendering always uses Z-depth                    |
 | `fastSort`          | `boolean` | `true`      | Faster, lower-precision sorting. Has no effect on stochastic rendering                                                     |
 | `minSortIntervalMs` | `number`  | `0`         | Minimum time between sorts on WebGL. Not used on native WebGPU                                                             |
 | `transparent`       | `boolean` | `true`      | Blend Splats as transparent objects                                                                                        |

@@ -5,7 +5,9 @@ import { getSplatCapacity } from "../splatLayout.js";
 import { SPLATS_PER_ORDERING_ROW, emptyOrdering } from "../uniforms.js";
 import { RadixSort } from "./RadixSort.js";
 
-const cameraScale = new THREE.Vector3();
+function canCompact(camera) {
+  return camera.isPerspectiveCamera === true && !camera.isArrayCamera;
+}
 
 /** Keep drawing the last complete ordering while a new one is built. */
 export class WebGLSortPipeline {
@@ -129,7 +131,9 @@ export class WebGLSortPipeline {
     const drawWhileSorting = frame.automatic || owner.autoUpdate;
 
     // Read the mode when the update runs; queued requests may predate a switch.
-    const { stochastic, sortRadial, fastSort } = owner;
+    const { stochastic, fastSort } = owner;
+    const sortRadial = !stochastic && owner.sortRadial;
+    const compact = canCompact(frame.layerCamera);
     const modeChanged =
       stochastic !== this.sortedStochastic ||
       sortRadial !== this.sortedRadial ||
@@ -137,18 +141,15 @@ export class WebGLSortPipeline {
 
     const next = this.spare;
     const preparation = next.prepareGenerate(frame);
-    const { viewOrigin: center, viewDirection: direction } = next;
     const canReuseOrder =
       preparation.canReuseOrder && !modeChanged && !shrinkResources;
 
-    // Measure cumulative motion from the last sort, independently of projection.
-    const scale = cameraScale.setFromMatrixScale(frame.camera.matrixWorld);
-    const moveTolerance = (0.001 * (scale.x + scale.y + scale.z)) / 3;
     const needsSort =
       !canReuseOrder ||
       preparation.sortUpdated ||
-      center.distanceTo(owner.sortedCenter) > moveTolerance ||
-      (!sortRadial && direction.dot(owner.sortedDir) < 0.999);
+      compact !== this.sortedCompact ||
+      !next.viewOrigin.equals(owner.sortedCenter) ||
+      !next.viewDirection.equals(owner.sortedDir);
 
     const needsGenerate = needsSort || next.version !== owner.current.version;
     if (needsGenerate) {
@@ -180,10 +181,10 @@ export class WebGLSortPipeline {
     owner.syncDrawState();
     if (needsGenerate && (drawWhileSorting || !owner.sortDirty))
       owner.setDirty();
-    await this.driveSort(frame, stochastic, sortRadial, fastSort);
+    await this.driveSort(frame, stochastic, sortRadial, fastSort, compact);
     if (shrinkResources && !owner.disposed) this.spare.dispose();
   }
-  async driveSort(frame, stochastic, sortRadial, fastSort) {
+  async driveSort(frame, stochastic, sortRadial, fastSort, compact) {
     const { shrinkResources: shrink, automatic } = frame;
     const { owner } = this;
     if (owner.disposed || !owner.sortDirty) return;
@@ -224,18 +225,21 @@ export class WebGLSortPipeline {
                 current.numSplats,
                 stochastic,
                 fastSort,
+                sortRadial,
+                compact,
               )
             : this.sorter.advance();
           if (!texture) return this.nextBatch(automatic, submit);
           owner.uniforms.ordering.value = texture;
         }
 
-        owner.activeSplats = current.numSplats;
+        owner.activeSplats = current.numSplats ? this.sorter.drawCount : 0;
         owner.sortedCenter.copy(current.viewOrigin);
         owner.sortedDir.copy(current.viewDirection);
         this.sortedRadial = sortRadial;
         this.sortedFastSort = fastSort;
         this.sortedStochastic = stochastic;
+        this.sortedCompact = compact;
 
         if (owner.display !== current) {
           this.showSpare();
@@ -249,11 +253,12 @@ export class WebGLSortPipeline {
         if (!batchFrame.insideDraw) owner.setDirty();
         return (
           owner.sortDirty ||
-          owner.sortRadial !== sortRadial ||
-          !current.matchesSort(
+          (!stochastic && owner.sortRadial !== sortRadial) ||
+          canCompact(batchFrame.layerCamera) !== compact ||
+          !current.matchesView(
             owner.getGenerationCamera(batchFrame.layerCamera),
-            shownMeshes,
-          )
+          ) ||
+          !current.matchesSort(shownMeshes)
         );
       };
       const redraw = await submit(true, frame);

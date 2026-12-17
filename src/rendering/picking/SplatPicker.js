@@ -5,12 +5,12 @@ import { uintBitsToFloat } from "../../utils/numeric.js";
 import { usesNativeWebGPU } from "../rendererUtils.js";
 import { withRenderTarget } from "../renderPasses.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
-import { updateBlurVariance } from "../uniforms.js";
 import {
   makeAccumulatorUniforms,
   makeGenerateUniforms,
   makeViewUniforms,
   resetGenerateTextures,
+  updateBlurVariance,
 } from "../uniforms.js";
 import { PICK_WORDS, readPickedSplat } from "./PickAttributes.js";
 import { createPickMaterial } from "./PickMaterial.js";

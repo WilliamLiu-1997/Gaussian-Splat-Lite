@@ -1,4 +1,3 @@
-import { blurVarianceScale } from "../uniforms.js";
 import * as THREE from "three";
 import { IndirectStorageBufferAttribute } from "three/webgpu";
 import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
@@ -8,6 +7,7 @@ import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
+import { blurVarianceScale } from "../uniforms.js";
 import { ProjectionCache } from "./ProjectionCache.js";
 import { ProjectionSlots, assertCompiled } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
@@ -316,7 +316,7 @@ export class ProjectedSplats {
     const stochastic = uniforms.stochastic.value;
     const sortMode = stochastic ? "front" : fastSort ? "fast" : "full";
     this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
-    this.state.sortRadial.value = radial;
+    this.state.sortRadial.value = !stochastic && radial;
     // Denoising exposes its unjittered projection during scene capture. Project and
     // sort without the jitter so a still view reuses the compute results;
     // drawing applies the jitter as an NDC translation.

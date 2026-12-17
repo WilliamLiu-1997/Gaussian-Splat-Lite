@@ -17,7 +17,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `forEachSplat()` passes one object. Change callbacks such as `(index, center) => …` to `({ index, center }) => …`.
 - Reading and picking Splats now use [file indices](docs/Splats.md#indices). RAD indices can have gaps. `getSplat(index)` returns `undefined` for invalid indices and Splats no longer displayed.
 - For [Three.js raycasting](docs/SplatMesh.md#raycasting), replace `hit.index` with `hit.splat.index`. The hit retains the original Splat attributes even after streaming detail changes.
-- Remove `stochasticSort` from renderer options. Stochastic rendering always draws front to back.
+- Remove `stochasticSort` from renderer options. Stochastic rendering always sorts front to back by Z-depth, regardless of `sortRadial`.
 - Disposing a mesh cancels initialization. Pending and future requests for `mesh.initialized` reject with `AbortError`.
 - `GaussianSplatRenderer.dispose()` and `SplatCapture.dispose()` now return promises. Await both before disposing the Three.js renderer.
 - Replace `SplatMesh.sdfEdits`, `SplatEdits` and `SplatEditGroup` with [SplatEdit](docs/SplatEdit.md) or [SplatEditBlind](docs/SplatEditBlind.md).
@@ -40,7 +40,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - SPZ v4 files decode faster and can include multiple Zstandard frames per attribute stream. Unknown extension frames are skipped. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
-- Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
+- Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. Even small camera movements and rotations trigger a new sort in both rendering modes. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
 - Stochastic rendering uses less GPU memory on WebGPU and both WebGL2 backends.
 - In large scenes, WebGPU draws Splats faster and can sort them faster on devices with subgroup support. Both WebGL2 backends pick individual points faster.
 - The renderer prepares shaders at startup to reduce pauses on the first GPU pick, when switching rendering modes on WebGL2 and when entering WebXR on WebGPU.

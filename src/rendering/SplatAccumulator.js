@@ -126,7 +126,7 @@ export class SplatAccumulator {
     const sameView =
       reused &&
       this.viewOrigin.equals(reused.viewOrigin) &&
-      (this.sortRadial || this.viewDirection.equals(reused.viewDirection));
+      this.viewDirection.equals(reused.viewDirection);
     withRenderTarget(renderer, () => {
       for (let i = 0; i < this.mapping.length; i++) {
         const entry = this.mapping[i];
@@ -223,21 +223,17 @@ export class SplatAccumulator {
       check?.dispose();
     }
   }
-  matchesView(camera, radial = false) {
+  matchesView(camera) {
     const { matrixWorld } = camera;
     return (
       this.viewOrigin.equals(viewVector.setFromMatrixPosition(matrixWorld)) &&
-      (radial ||
-        this.viewDirection.equals(
-          viewVector.setFromMatrixColumn(matrixWorld, 2).normalize().negate(),
-        ))
+      this.viewDirection.equals(
+        viewVector.setFromMatrixColumn(matrixWorld, 2).normalize().negate(),
+      )
     );
   }
-  matchesSort(camera, shownMeshes) {
-    return (
-      this.matchesView(camera, this.sortRadial) &&
-      matchesMapping(this.mapping, shownMeshes, true)
-    );
+  matchesSort(shownMeshes) {
+    return matchesMapping(this.mapping, shownMeshes, true);
   }
   refreshMeshChanges(renderer, shownMeshes) {
     let changed = false;

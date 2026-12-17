@@ -26,10 +26,10 @@ uint descend(usampler2D level, uint group, uint digit, inout uint rank) {
 }
 
 #pragma main
-uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint count, uint buildRanges, usampler2D masks, usampler2D leaves, usampler2D digits, LEVEL_TEXTURES) {
+uvec4 sortPass(uint rowBase, usampler2DArray pairs, usampler2D ranges, uint count, uint outputCount, uint buildRanges, usampler2D masks, usampler2D leaves, usampler2D digits, LEVEL_TEXTURES) {
     uint rank = buildRanges != 0u ? pixelIndex() * 128u
-        : tileIndex(uint(textureSize(pairs, 0).x), count, rowBase);
-    if (rank >= count) return uvec4(0xffffffffu);
+        : tileIndex(uint(textureSize(pairs, 0).x), outputCount, rowBase);
+    if (rank >= outputCount) return uvec4(0xffffffffu);
 
     // Each sample names a digit, a 2048-key subtree and its output interval.
     uvec4 span = uvec4(0u);

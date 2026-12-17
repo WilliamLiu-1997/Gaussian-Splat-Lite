@@ -107,7 +107,8 @@ export interface GaussianSplatRendererOptions {
    */
   focalAdjustment?: number;
   /**
-   * Sort by camera distance instead of Z-depth in both rendering modes.
+   * Sort by camera distance instead of Z-depth for alpha blending.
+   * Stochastic rendering always uses Z-depth.
    * @default false
    */
   sortRadial?: boolean;

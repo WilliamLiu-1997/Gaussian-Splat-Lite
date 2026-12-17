@@ -9,6 +9,7 @@ import { getSplatTextureSize } from "../splatLayout.js";
 import {
   ORDERING_TEXTURE_WIDTH,
   SPLATS_PER_ORDERING_ROW,
+  emptyOrdering,
 } from "../uniforms.js";
 import { SortPass } from "./SortPass.js";
 import gather from "./shaders/sortGather.glsl";
@@ -65,11 +66,13 @@ function pass(renderer, name, kernel, inputs, masks) {
 }
 
 /** Stable four-bit radix passes. The output rank selects its input through a
- * tree of per-digit counts, so no atomics or CPU readback are needed. */
+ * tree of per-digit counts without atomics. */
 export class RadixSort {
   constructor(renderer, maxCapacity) {
     this.renderer = renderer;
+    this.gl = renderer.getContext();
     this.capacity = 0;
+    this.total = new Uint32Array(1);
     this.fallback = isWebGPURenderer(renderer);
 
     this.a = pairTarget("pairsA");
@@ -90,6 +93,8 @@ export class RadixSort {
       width: this.a.width,
       count: 0,
       front: 0,
+      radial: 0,
+      compact: 0,
       flip: Number(this.fallback),
     });
     this.count = pass(
@@ -104,6 +109,11 @@ export class RadixSort {
       stride: 0,
       count: 0,
     });
+    // Three's fallback restores the previous framebuffer when render() returns.
+    this.reduce.mesh.onAfterRender = () => {
+      if (this.compactPending && renderer.getRenderTarget() === this.digits)
+        this.queueCount();
+    };
     this.pack = pass(renderer, "Pack", pack, { pairs, count: 0 });
 
     const inputs = {
@@ -112,6 +122,7 @@ export class RadixSort {
       // Gather also writes ranges during warmup, so it cannot sample that target.
       ranges: this.digits.texture,
       count: 0,
+      outputCount: 0,
       buildRanges: 0,
       masks: this.histogram.textures[1],
       leaves: this.leaves.texture,
@@ -234,22 +245,86 @@ export class RadixSort {
     }
   }
 
-  sort(depths, count, stochastic, fastSort) {
+  sort(depths, count, stochastic, fastSort, radial, compact) {
+    this.drawCount = count;
+    this.compactPending = compact;
     if (this.numSplats !== count) this.setViewports(count);
     this.shift = stochastic ? 16 : fastSort ? 8 : 0;
     this.batchSize = stochastic ? 2 : fastSort ? 3 : 4;
 
     const { renderer, a } = this;
-    const front = Number(stochastic);
     withRenderTarget(renderer, () => {
-      this.drawPairs(this.keys, a, 0, depths, a.width, count, front);
+      this.drawPairs(
+        this.keys,
+        a,
+        0,
+        depths,
+        a.width,
+        count,
+        Number(stochastic),
+        Number(radial),
+        Number(compact),
+      );
+      if (compact) this.histogramDigit(a.texture, 32, count);
     });
     return null;
   }
 
+  withCountBuffer(run) {
+    const { gl } = this;
+    const pack = gl.PIXEL_PACK_BUFFER;
+    const buffer = this.countBuffer ?? gl.createBuffer();
+    if (!buffer) throw new Error("Could not allocate sort readback buffer");
+
+    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+    gl.bindBuffer(pack, buffer);
+    try {
+      if (!this.countBuffer) {
+        gl.bufferData(pack, 16, gl.STREAM_READ);
+        this.countBuffer = buffer;
+      }
+      run(gl, pack);
+    } finally {
+      gl.bindBuffer(pack, previous);
+    }
+  }
+
+  // Queue one RGBA32UI pixel now and consume its first uint in the next batch.
+  queueCount() {
+    this.withCountBuffer((gl) => {
+      gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
+    });
+    this.gl.flush();
+  }
+
+  compact() {
+    this.withCountBuffer((gl, pack) =>
+      gl.getBufferSubData(pack, 0, this.total),
+    );
+    const active = this.total[0];
+    if (active > this.numSplats) throw new Error("Invalid WebGL sort count");
+
+    this.drawCount = active;
+    if (!active) return;
+
+    const rows = bandHeight(this.a.width, active, 128);
+    if (rows * this.a.width < this.numSplats * 0.9) {
+      this.pairRows = rows;
+      this.gatherDigit(this.a.texture, this.b, this.numSplats, active);
+      [this.a, this.b] = [this.b, this.a];
+      this.setViewports(active);
+    }
+  }
+
   advance() {
-    const { renderer, a, b, numSplats: count } = this;
+    const { renderer } = this;
     return withRenderTarget(renderer, () => {
+      if (this.compactPending) {
+        this.compactPending = false;
+        this.compact();
+      }
+      if (!this.drawCount) return emptyOrdering;
+      const { a, b, numSplats: count } = this;
       const end = Math.min(this.shift + this.batchSize * 4, 32);
       for (; this.shift < end; this.shift += 4) {
         if (this.shift & 4) this.sortDigit(b.texture, a, this.shift, count);
@@ -265,19 +340,24 @@ export class RadixSort {
         ORDERING_TEXTURE_WIDTH,
         this.capacity / SPLATS_PER_ORDERING_ROW,
       );
-      this.activeRows(this.ordering, count / 4);
+      this.activeRows(this.ordering, this.drawCount / 4);
       this.pack.draw(this.ordering, [a.texture, count]);
       return this.ordering.texture;
     });
   }
 
   sortDigit(pairs, target, shift, count) {
-    const { histogram, leaves, levels, digits, ranges } = this;
+    this.histogramDigit(pairs, shift, count);
+    this.gatherDigit(pairs, target, count, count);
+  }
+
+  histogramDigit(pairs, shift, count) {
+    const { histogram, leaves, levels, digits } = this;
     this.count.draw(histogram, [pairs, shift, count], shift / 4);
 
-    // Reduction slots 0 and 1 hold the leaves and digit totals.
+    // Slot zero owns the readback callback. Other fallback slots use clones.
     let groups = Math.ceil(count / 32);
-    this.reduce.draw(leaves, [histogram.texture, 0, groups]);
+    this.reduce.draw(leaves, [histogram.texture, 0, groups], 1);
     let children = leaves;
     for (let i = 0; i < this.levelCount; i++) {
       const parent = levels[i];
@@ -286,15 +366,32 @@ export class RadixSort {
       this.reduce.draw(parent, [children.texture, stride, groups], i + 2);
       children = parent;
     }
-    this.reduce.draw(digits, [children.texture, 1, 16], 1);
+    this.reduce.draw(digits, [children.texture, 1, 16]);
+  }
 
+  gatherDigit(pairs, target, count, outputCount) {
+    const { ranges, digits } = this;
     // Three already separates the RGBA ranges and RG pairs by target format.
     const slot = Number(target === this.b);
-    this.gather.draw(ranges, [0, pairs, digits.texture, count, 1], slot);
-    this.drawPairs(this.gather, target, slot, pairs, ranges.texture, count, 0);
+    this.gather.draw(
+      ranges,
+      [0, pairs, digits.texture, count, outputCount, 1],
+      slot,
+    );
+    this.drawPairs(
+      this.gather,
+      target,
+      slot,
+      pairs,
+      ranges.texture,
+      count,
+      outputCount,
+      0,
+    );
   }
 
   dispose() {
+    if (this.countBuffer) this.gl.deleteBuffer(this.countBuffer);
     for (const resource of [
       this.a,
       this.b,

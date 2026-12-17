@@ -5,6 +5,7 @@ import type { TextureLimits } from "../splatLayout.js";
 
 export declare class RadixSort {
   readonly capacity: number;
+  readonly drawCount: number;
   readonly ordering: WebGLRenderTarget;
   constructor(renderer: GaussianSplatCompatibleRenderer, maxCapacity: number);
   warmupPasses(): RenderPass[];
@@ -22,8 +23,16 @@ export declare class RadixSort {
     count: number,
     stochastic: boolean,
     fastSort: boolean,
+    radial: boolean,
+    compact: boolean,
   ): null;
   advance(): Texture | null;
+  private compactPending;
+  private withCountBuffer;
+  private queueCount;
+  private compact;
   private sortDigit;
+  private histogramDigit;
+  private gatherDigit;
   dispose(): void;
 }

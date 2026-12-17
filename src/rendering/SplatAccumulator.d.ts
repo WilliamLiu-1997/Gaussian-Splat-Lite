@@ -70,8 +70,8 @@ export declare class SplatAccumulator {
     matrixWorld?: THREE.Matrix4,
   ): void;
   private generate;
-  matchesView(camera: THREE.Camera, radial?: boolean): boolean;
-  matchesSort(camera: THREE.Camera, shownMeshes: readonly SplatMesh[]): boolean;
+  matchesView(camera: THREE.Camera): boolean;
+  matchesSort(shownMeshes: readonly SplatMesh[]): boolean;
   refreshMeshChanges(
     renderer: GaussianSplatCompatibleRenderer,
     shownMeshes?: readonly SplatMesh[],
