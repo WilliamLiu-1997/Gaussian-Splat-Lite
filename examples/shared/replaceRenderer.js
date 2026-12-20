@@ -7,11 +7,11 @@ export async function replaceRenderer(
     await next.dispose();
     return;
   }
-  if (previous) {
+  if (previous?.controls && next.controls) {
     next.controls.minDistance = previous.controls.minDistance;
     next.controls.flySpeedMultiplier = previous.controls.flySpeedMultiplier;
-    clearModel();
   }
+  if (previous) clearModel();
   const cleanup = previous?.dispose();
   activate(next);
   // Three's Inspector releases its console hook during renderer disposal.
