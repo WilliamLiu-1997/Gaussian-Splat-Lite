@@ -83,9 +83,9 @@ export function createModel(seed) {
       sat(0.56 * autumn + 0.12 + 0.42 * noise(x * 0.89 + z * 0.67, y * 1.47)) **
       2;
     const green = !dropped && autumn < 0.065 && rand() < 0.113;
-    const r = green ? 0.48 : 0.715 + rand() * 0.21;
-    const g = green ? 0.335 : 0.125 + 0.263 * gold + rand() * 0.068;
-    const b = green ? 0.067 : 0.073 + rand() * 0.051;
+    const r = green ? 0.48 : 0.74 + rand() * 0.21;
+    const g = green ? 0.335 : 0.1185 + 0.263 * gold + rand() * 0.068;
+    const b = green ? 0.067 : 0.0655 + rand() * 0.051;
     const lobeCount = 5;
     for (let k = 0; k < lobeCount; k++) {
       const j = k - ((lobeCount - 1) >> 1);
