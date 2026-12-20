@@ -284,25 +284,33 @@ function flutter({ center, scale, rotation, color }, p, t, tip, gust) {
   color.a.assign(0.97);
 }
 
-function shape({ scale, color, shapeAmount }, y, reach, distance, twig, soil) {
+function shape(
+  { scale, color, shapeAmount },
+  y,
+  reach,
+  distance,
+  material,
+  soil,
+) {
+  // A fading leaf crosses the bark opacity range twice per flight.
+  // Classify the source material before applying any animated opacity.
+  const bark = material.greaterThan(0.9).and(material.lessThan(0.94));
+  const twig = material.greaterThan(0.96).and(material.lessThan(0.99));
   // Fade the outer edge of the clearing into the photographic backdrop.
   const fade = smoothstep(12, 26, reach).oneMinus().toVar();
   color.a.mulAssign(fade.mul(fade));
-  If(
-    color.a.greaterThan(0.9).and(color.a.lessThan(0.94)).and(reach.lessThan(8)),
-    () => {
-      // The core and bark tags survive sorting. Keep the bark support
-      // compact while giving its centre more opacity.
-      If(color.a.lessThan(0.915), () => {
-        const detail = smoothstep(5, 10, distance).oneMinus();
-        shapeAmount.assign(detail.mul(0.249).add(0.045));
-        scale.mulAssign(detail.mul(-0.155).add(1));
-      }).Else(() => {
-        shapeAmount.assign(0.911);
-      });
-      color.a.assign(1);
-    },
-  )
+  If(bark.and(reach.lessThan(8)), () => {
+    // The core and bark tags survive sorting. Keep the bark support
+    // compact while giving its centre more opacity.
+    If(material.lessThan(0.915), () => {
+      const detail = smoothstep(5, 10, distance).oneMinus();
+      shapeAmount.assign(detail.mul(0.249).add(0.045));
+      scale.mulAssign(detail.mul(-0.155).add(1));
+    }).Else(() => {
+      shapeAmount.assign(0.911);
+    });
+    color.a.assign(1);
+  })
     .ElseIf(twig, () => {
       // Subpixel shoots and petioles should integrate with the foliage.
       // Keep the long axis fixed so adjacent internodes still meet.
@@ -348,7 +356,6 @@ export function windModifier(light) {
       }).Else(() => {
         const y = p.y;
         const flex = canopyFlex(reach, y).toVar();
-        const twig = material.greaterThan(0.96).and(material.lessThan(0.99));
         const soil = material.greaterThan(0.58).and(material.lessThan(0.67));
         If(soil, () => {
           color.a.assign(1);
@@ -390,7 +397,7 @@ export function windModifier(light) {
         );
         light.air(world, color, mist);
 
-        shape(splat, y, reach, distance, twig, soil);
+        shape(splat, y, reach, distance, material, soil);
       });
       scale.mulAssign(0.874);
     },

@@ -5,6 +5,7 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { createMapleOrbit } from "./orbit.js";
 import { createPanorama } from "./panorama.js";
 import { createSunlight } from "./sunlight.js";
 import { windMap, windModifier } from "./wind.js";
@@ -12,13 +13,14 @@ import { windMap, windModifier } from "./wind.js";
 const file = { name: "Maple in the Wind", size: 0 };
 const shell = mountExampleShell({
   title: file.name,
+  cameraModes: false,
   viewportLabel: "A red maple and windblown grass in an autumn clearing",
   info: "Two million procedural splats form the maple and meadow. Change the sun direction under Controls to see the moving canopy cast shadows through the mist.",
 });
 const selectBackend = bindBackendSelect(setBackend);
 const scene = new Scene();
 const camera = new PerspectiveCamera(38.6, 1, 0.035, 150);
-const center = new Vector3();
+const orbit = createMapleOrbit(camera, shell.viewport);
 const direction = new Vector3();
 const azimuth = document.querySelector("#azimuth");
 const elevation = document.querySelector("#elevation");
@@ -42,36 +44,9 @@ function updateSun() {
   active?.requestFrame();
 }
 
-function resize() {
-  camera.fov =
-    camera.aspect < 0.86
-      ? 55
-      : Math.max(
-          38.6,
-          MathUtils.radToDeg(2 * Math.atan(0.495 / camera.aspect)),
-        );
-  camera.updateProjectionMatrix();
-}
-
-function resetView() {
-  const portrait = camera.aspect < 0.86;
-  center.set(portrait ? 0.37 : 0.15, portrait ? 2.97 : 2.98, 0);
-  camera.position
-    .setFromSphericalCoords(
-      portrait ? 11.2 : 13.18,
-      Math.PI / 2 + (portrait ? 0.11 : 0.13),
-      portrait ? -0.035 : -0.043,
-    )
-    .add(center);
-  camera.lookAt(center);
-  camera.updateMatrixWorld();
-  active.controls.setCamera(camera);
-  active.requestFrame();
-}
-
 function beforeDraw() {
   camera.updateMatrixWorld();
-  const distance = camera.position.distanceTo(center);
+  const distance = orbit.radius;
   active.splats.focusDistance = distance;
   active.splats.apertureRadius = Math.min(
     0.015,
@@ -86,8 +61,10 @@ function draw(time = performance.now()) {
   if (disposed || lastTime === undefined || document.hidden) return;
   const ready = active.canDraw(draw, true);
   if (ready) {
-    clock += MathUtils.clamp((time - lastTime) / 1000, 0, 0.05);
+    const dt = MathUtils.clamp((time - lastTime) / 1000, 0, 0.05);
+    clock += dt;
     lastTime = time;
+    orbit.update(dt);
     active.draw();
   }
   shell.stats.update(time, ready);
@@ -110,10 +87,10 @@ async function setBackend(backend) {
     () => active?.requestFrame(),
     {
       beforeDraw,
-      onResize: resize,
+      cameraControls: false,
+      onResize: orbit.resize,
     },
   );
-  const initial = !active;
   await replaceRenderer(active, next, {
     clearModel: clearLighting,
     toolbar: shell.toolbar,
@@ -121,14 +98,8 @@ async function setBackend(backend) {
     activate(state) {
       active = state;
       state.mount(shell.viewport);
-      shell.bindCameraMode(state.controls);
-      state.controls.minDistance = 0.1;
-      state.controls.maxDistance = 15;
-      state.controls.flySpeedMultiplier = 0.08;
       state.splats.minPixelRadius = 0;
       state.splats.preBlurAmount = 0.18;
-      if (initial) resetView();
-      else state.controls.setCamera(camera);
     },
   });
   if (disposed) return;
@@ -146,10 +117,7 @@ async function setBackend(backend) {
   if (disposed) return;
   shell.showReady(file, model.numSplats);
   lastTime = performance.now();
-  active.renderer.setAnimationLoop((time) => {
-    active.controls.update(time);
-    draw(time);
-  });
+  active.renderer.setAnimationLoop(draw);
   return active.backend;
 }
 
@@ -178,7 +146,7 @@ async function load() {
   const backend = requestedBackend({ useExamplePreference: true });
   await selectBackend(backend === "webgl" ? "webgl-fallback" : backend);
 }
-shell.resetViewButton.addEventListener("click", resetView);
+shell.resetViewButton.addEventListener("click", orbit.reset);
 azimuth.addEventListener("input", updateSun);
 elevation.addEventListener("input", updateSun);
 shell.controlsReset.addEventListener("click", () => {
@@ -191,6 +159,7 @@ window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
   worker?.terminate();
+  orbit.dispose();
   if (active) clearLighting();
   model?.removeFromParent();
   model?.dispose();
