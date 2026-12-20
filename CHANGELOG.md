@@ -35,7 +35,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Compare the same frame before and after denoising with [`NeuralDenoiseNode.getSourceTextureNode()`](docs/NeuralDenoiseNode.md).
 - The browser converter and viewer support ZIP64 scene archives larger than 4 GiB or containing more than 65,535 files.
 - Search the [documentation](https://gaussian-splat-lite.vercel.app/docs/) and explore the [interactive component map](https://gaussian-splat-lite.vercel.app/docs/ComponentMap.html). The site supports light and dark themes.
-- Search the [examples gallery](https://gaussian-splat-lite.vercel.app/examples/) and try 16 new examples, including Bubble Portals, Water Simulation, Paint, Interactive Deform and 3D Tiles.
+- Search the [examples gallery](https://gaussian-splat-lite.vercel.app/examples/) and try 17 new examples, including Bubble Portals, Water Simulation, Paint, Interactive Deform and 3D Tiles.
+- In [Maple in the Wind](https://gaussian-splat-lite.vercel.app/examples/#wind-maple), move the sun to watch windblown branches and leaves cast shifting shadows through the mist and onto the grass.
 - In [Chromatic Trip](https://gaussian-splat-lite.vercel.app/examples/#chromatic-trip), individual Splats stretch and rotate as waves pass through the scene.
 
 ### Changed

@@ -45,6 +45,12 @@ export const examples = [
     ).href,
   },
   {
+    id: "wind-maple",
+    title: "Maple in the Wind",
+    thumbnail: new URL("./examples/wind-maple/thumbnail.webp", import.meta.url)
+      .href,
+  },
+  {
     id: "depth-of-field",
     title: "Depth of Field",
     thumbnail: new URL(
