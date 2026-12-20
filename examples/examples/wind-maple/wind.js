@@ -3,6 +3,8 @@ import { DataTexture, LinearFilter, RepeatWrapping } from "three";
 import {
   If,
   cos,
+  cross,
+  float,
   floor,
   fract,
   normalize,
@@ -59,10 +61,12 @@ export function canopyMotion(p, t, reach, flex) {
   const phase = t.sub(x.mul(0.135)).sub(z.mul(0.085)).sub(y.mul(0.066)).toVar();
   const air = bank(p.xz, t.sub(y.mul(0.066)));
   const front = air.x.mul(1.13).add(air.z.mul(0.46)).toVar();
+  // The crown answers the gusts and lulls that cross the grass around it.
   const gust = front
-    .mul(0.27)
-    .add(0.67)
+    .mul(0.46)
+    .add(0.62)
     .add(sin(t.mul(0.81).sub(z.mul(0.27))).mul(0.12))
+    .max(0.05)
     .mul(strength)
     .toVar();
   const wave = sin(
@@ -223,8 +227,11 @@ function bendGrass({ center, rotation, scale, color }, p, t) {
   scale.z.assign(scale.y.mul(0.84));
   color.rgb.mulAssign(angle.mul(0.081).add(1));
   color.a.assign(0.975);
+  return dy;
 }
 
+// A falling leaf lies flat, rocks about one edge and glides towards the
+// lower one, stalling at the end of each swing while it slowly turns.
 function fall({ center, rotation, color, renderOrigin }, p, t) {
   const anchor = floor(p.mul(2).add(0.5)).mul(0.5).toVar();
   const id = anchor.x
@@ -233,33 +240,55 @@ function fall({ center, rotation, color, renderOrigin }, p, t) {
     .add(anchor.z.mul(5.53))
     .toVar();
   const age = fract(t.mul(sin(id).mul(0.042).add(0.176)).add(id)).toVar();
-  const roll = t
-    .mul(3.6)
-    .add(id)
-    .add(sin(age.mul(17)))
+  const swing = t
+    .mul(sin(id.mul(7.1)).mul(0.5).add(2.7))
+    .add(id.mul(3.3))
     .toVar();
-  const q = rotation.toVar(),
-    s = sin(roll.mul(0.5)),
-    c = cos(roll.mul(0.5));
+  const rock = cos(swing)
+    .mul(0.92)
+    .sub(Math.PI / 2)
+    .toVar();
+  const yaw = t
+    .mul(sin(id.mul(5.3)).mul(0.7))
+    .add(id.mul(2.4))
+    .toVar();
+  const sx = sin(rock.mul(0.5)),
+    cx = cos(rock.mul(0.5));
+  const sy = sin(yaw.mul(0.5)),
+    cy = cos(yaw.mul(0.5));
+  const turn = vec4(cy.mul(sx), sy.mul(cx), sy.mul(sx).negate(), cy.mul(cx));
+  const q = rotation.toVar();
   rotation.assign(
-    q.mul(c).add(vec4(q.y.negate(), q.x, q.w, q.z.negate()).mul(s)),
+    vec4(
+      q.xyz.mul(turn.w).add(turn.xyz.mul(q.w)).add(cross(turn.xyz, q.xyz)),
+      turn.w.mul(q.w).sub(turn.xyz.dot(q.xyz)),
+    ),
   );
   const local = p.sub(anchor).toVar();
-  const dx = local.x.mul(cos(roll)).sub(local.y.mul(sin(roll)));
-  const dy = local.x.mul(sin(roll)).add(local.y.mul(cos(roll)));
-  const drift = age
-    .mul(strength * 1.82 + 0.76)
-    .add(sin(roll.mul(0.68)).mul(0.39));
-  const fall = age.mul(anchor.y.sub(0.13)).sub(sin(roll.mul(1.41)).mul(0.102));
+  const lobe = cross(turn.xyz, cross(turn.xyz, local).add(local.mul(turn.w)))
+    .mul(2)
+    .add(local);
+  const glide = sin(swing).mul(0.26);
+  const drift = age.mul(strength * 1.82 + 0.76);
+  const drop = age
+    .mul(age.mul(0.3).add(0.7))
+    .mul(anchor.y.sub(0.13))
+    .add(cos(swing.mul(2)).mul(0.055));
   center.assign(
     anchor
       .sub(renderOrigin)
-      .add(vec3(dx.add(drift), dy.sub(fall), sin(roll.mul(0.47)).mul(0.49))),
+      .add(lobe)
+      .add(
+        vec3(
+          sin(yaw).mul(glide).add(drift),
+          drop.negate(),
+          cos(yaw).mul(glide),
+        ),
+      ),
   );
   color.a.assign(
     smoothstep(0.01, 0.095, age).mul(smoothstep(0.91, 1, age).oneMinus()),
   );
-  color.rgb.mulAssign(cos(roll).mul(0.17).add(0.835));
 }
 
 function flutter({ center, scale, rotation, color }, p, t, tip, gust) {
@@ -330,7 +359,11 @@ function shape(
       shapeAmount.assign(0.045);
       // Tighten the support of individual pieces of leaf litter, stone and grass.
       If(
-        y.lessThan(0.86).and(reach.greaterThan(0.9)).and(reach.lessThan(18)),
+        y
+          .lessThan(0.86)
+          .and(reach.greaterThan(0.9))
+          .and(reach.lessThan(18))
+          .and(material.lessThan(0.375).or(material.greaterThan(0.57))),
         () => {
           shapeAmount.assign(0.335);
           scale.mulAssign(0.666);
@@ -357,11 +390,13 @@ export function windModifier(light) {
         const y = p.y;
         const flex = canopyFlex(reach, y).toVar();
         const soil = material.greaterThan(0.58).and(material.lessThan(0.67));
+        // Height of a grass splat above the root of its blade.
+        const stem = float(0).toVar();
         If(soil, () => {
           color.a.assign(1);
         })
           .ElseIf(material.lessThan(0.375), () => {
-            bendGrass(splat, p, t);
+            stem.assign(bendGrass(splat, p, t));
           })
           .ElseIf(material.lessThan(0.57), () => {
             fall(splat, p, t);
@@ -380,7 +415,7 @@ export function windModifier(light) {
             },
           );
         const world = center.add(renderOrigin).toVar();
-        light.surface(world, color, rotation, scale, material);
+        light.surface(world, color, rotation, scale, material, stem);
         // Quadratic extinction with extra moisture near the forest floor.
         // The far side of the clearing recedes before the crown loses contrast.
         const depth = distance.sub(6).max(0).toVar();

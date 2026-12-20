@@ -15,34 +15,42 @@ export function grow({ bark, humus, litter }) {
   model.seed = seed + 991;
   const branchEnd = growCrown(model, trunk);
   const ground = model.count;
-  for (let i = 0; i < ground; i++) {
+  function foliage(i) {
     const k = i * 3,
       x = P[k],
       y = P[k + 1],
       z = P[k + 2];
     const light = 0.344 + 0.117 * noise(x * 1.38 + z * 0.7, y * 1.06);
-    if (i < branchEnd || O[i] > 0.9) {
-      const v =
-        i < wood
-          ? (0.605 + 0.716 * light) * (0.77 + 0.23 * sat(y * 1.6))
-          : 0.664 + 0.53 * light;
-      C[k] *= v + 0.084 * light;
-      C[k + 1] *= v;
-      C[k + 2] *= v + 0.074 - 0.183 * light;
-    } else {
-      const outer = sat((y - 2.8) * 0.22 + 0.084 * (x * x + z * z) - 0.19);
-      const beam = 0.301 + outer * 0.074 + 1.026 * light;
-      const canopy =
-        noise(x * 1.71 + z * 0.63, y * 1.64) + 0.31 * noise(z * 3.5, y * 3.35);
-      const f = beam * (0.94 + 0.235 * canopy);
-      const red = C[k] * f,
-        g = C[k + 1] * f,
-        b = C[k + 2];
-      C[k] = red * 1.002 + 0.086 + 0.119 * light;
-      C[k + 1] =
-        g * (0.68 + 0.6 * light) + 0.082 * red + 0.039 + 0.15 * light * light;
-      C[k + 2] = b * (0.32 + 0.49 * light) + 0.057 + 0.052 * red;
+    const outer = sat((y - 2.8) * 0.22 + 0.084 * (x * x + z * z) - 0.19);
+    const beam = 0.301 + outer * 0.074 + 1.026 * light;
+    const canopy =
+      noise(x * 1.71 + z * 0.63, y * 1.64) + 0.31 * noise(z * 3.5, y * 3.35);
+    const f = beam * (0.94 + 0.235 * canopy);
+    const red = C[k] * f,
+      g = C[k + 1] * f,
+      b = C[k + 2];
+    C[k] = red * 1.002 + 0.086 + 0.119 * light;
+    C[k + 1] =
+      g * (0.68 + 0.6 * light) + 0.082 * red + 0.039 + 0.15 * light * light;
+    C[k + 2] = b * (0.32 + 0.49 * light) + 0.057 + 0.052 * red;
+  }
+  for (let i = 0; i < ground; i++) {
+    if (i >= branchEnd && O[i] < 0.9) {
+      foliage(i);
+      continue;
     }
+    const k = i * 3,
+      x = P[k],
+      y = P[k + 1],
+      z = P[k + 2];
+    const light = 0.344 + 0.117 * noise(x * 1.38 + z * 0.7, y * 1.06);
+    const v =
+      i < wood
+        ? (0.605 + 0.716 * light) * (0.77 + 0.23 * sat(y * 1.6))
+        : 0.664 + 0.53 * light;
+    C[k] *= v + 0.084 * light;
+    C[k + 1] *= v;
+    C[k + 2] *= v + 0.074 - 0.183 * light;
   }
 
   const { litterStart, litterEnd } = growMeadow(model, humus, litter);
@@ -59,11 +67,14 @@ export function grow({ bark, humus, litter }) {
       [x, y, z],
       [cos(a), sin(a), 0],
       [-sin(a), cos(a), 0],
-      between(0.078, 0.136),
+      between(0.05, 0.085),
       between(0.47, 1),
       true,
     );
-    for (let i = k; i < model.count; i++) O[i] = 0.41;
+    for (let i = k; i < model.count; i++) {
+      foliage(i);
+      O[i] = 0.41;
+    }
   }
   // Keep the daylight colour in shadow. Roll off highlights on sunlit foliage.
   function response(x) {

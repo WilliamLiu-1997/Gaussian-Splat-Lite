@@ -1,4 +1,4 @@
-import { LinearSRGBColorSpace, Vector3 } from "three";
+import { HalfFloatType, LinearSRGBColorSpace, Vector3 } from "three";
 import {
   Fn,
   If,
@@ -7,6 +7,7 @@ import {
   float,
   floor,
   fract,
+  log,
   mix,
   normalize,
   smoothstep,
@@ -34,9 +35,9 @@ export function createSunlight(renderer, shadow) {
   const shadows = createShadows(renderer, shadow, sun, time);
   const W = 192,
     H = 176;
-  const blocks = target(W * 2, H * 2),
-    column = target(W * 2, H * 2),
-    volume = target(W * 2, H * 2);
+  const [blocks, column, volume] = [0, 1, 2].map(() =>
+    target(W * 2, H * 2, { type: HalfFloatType }),
+  );
   const origin = uniform(new Vector3()),
     right = uniform(new Vector3()),
     up = uniform(new Vector3()),
@@ -65,7 +66,8 @@ export function createSunlight(renderer, shadow) {
       for (let j = 0; j < 32; j++) {
         // Every unoccluded sample sees the sun. A branch attenuates only
         // the direct term behind it. Optical depth grows towards the ground.
-        const vis = shadows.visibility(x);
+        // One step passes many leaves and takes their mean shade.
+        const vis = shadows.visibility(x, { level: 1.5 });
         const rho = layerDensity(x.y);
         const trans = float(1).div(
           start
@@ -94,8 +96,10 @@ export function createSunlight(renderer, shadow) {
       return integral.mul(0.75);
     })(),
   );
-  // Enhance fine differences in integrated shadow length, keeping the
-  // clear-sky reference fixed. Bound taps to their own slice.
+  // Lift each shaft over the mean shade around it, scale by scale, keeping
+  // the clear-sky reference fixed. The gaps between boughs gain as much as
+  // the fine shafts, so the pattern keeps the irregular spacing of the
+  // canopy. Bound taps to their own slice.
   const contrast = pass(
     Fn(() => {
       const xy = uv().mul(2),
@@ -117,22 +121,30 @@ export function createSunlight(renderer, shadow) {
         sample(column.texture, grid(at.add(offset)).add(tile).mul(0.5));
       const center = sample(column.texture, uv()).toVar();
       const core = center.mul(0.4).toVar();
-      const mean = vec4(0).toVar();
       for (const sign of [-1, 1]) {
         core.addAssign(tap(stride.mul(1.45 * sign)).mul(0.2));
         core.addAssign(tap(stride.mul(3.1 * sign)).mul(0.1));
-        for (const [x, y] of [
-          [2.6, 1.5],
-          [5, -1.3],
-          [7.5, 2.6],
-          [10, -2.1],
-        ])
-          mean.addAssign(
-            tap(side.mul(x * sign).add(stride.mul(y * sign))).mul(0.125),
-          );
       }
-      const delta = core.sub(mean);
-      return center.add(delta.mul(7.8)).max(0).min(center.mul(2.25));
+      const detail = vec4(0).toVar();
+      let fine = core.add(0.02);
+      for (const [across, along, gain] of [
+        [2.2, 1.2, 6],
+        [5.5, 2.2, 7],
+        [13, 3.4, 4],
+      ]) {
+        const wide = vec4(0.02).toVar();
+        for (const sign of [-1, 1])
+          for (const [x, y] of [
+            [across, along],
+            [across * 0.55, along * -1.7],
+          ])
+            wide.addAssign(
+              tap(side.mul(x * sign).add(stride.mul(y * sign))).mul(0.25),
+            );
+        detail.addAssign(log(fine.div(wide)).mul(gain));
+        fine = wide;
+      }
+      return center.mul(exp(detail.clamp(-1.4, 1.1)));
     })(),
   );
   function radiance(v) {
@@ -207,14 +219,28 @@ export function createSunlight(renderer, shadow) {
 
   // Local +Z follows the relief of the bark and the leaf plane. Ground
   // and rock splats instead have their shortest axis along local +X.
-  function surface(p, c, q, scale, material) {
-    const light = shadows.visibility(p.add(sun.mul(0.178))).toVar();
+  function surface(p, c, q, scale, material, stem) {
+    const wood = material.greaterThan(0.9).and(material.lessThan(0.99));
+    const leaf = material
+      .greaterThan(0.78)
+      .and(material.lessThan(0.86))
+      .or(material.greaterThan(0.375).and(material.lessThan(0.57)));
+    // Wood takes the shade of the leaves alone. A leaf takes shade blurred
+    // to the size of its shoot, which hides its own caster. Elsewhere the
+    // sun flecks soften with the distance below the crown.
+    const light = shadows
+      .visibility(vec3(p.x, p.y.sub(stem), p.z).add(sun.mul(0.178)), {
+        side: wood.select(0.5, 0),
+        lift: wood.select(0.4, leaf.select(0.25, 0)),
+        level: leaf.select(2.5, float(1.2).sub(p.y.mul(0.35)).max(0)),
+      })
+      .toVar();
     const low = smoothstep(0.4, 1.5, p.y).oneMinus();
     const gain = light
       .mul(low.mul(0.509).add(0.246))
       .sub(low.mul(0.394).add(0.117))
       .toVar();
-    const leaf = material.greaterThan(0.78).and(material.lessThan(0.86));
+    const sheen = float(0).toVar();
     const bark = material
       .greaterThan(0.9)
       .and(material.lessThan(0.917))
@@ -224,16 +250,37 @@ export function createSunlight(renderer, shadow) {
         q.x.mul(q.z).add(q.w.mul(q.y)).mul(2),
         q.y.mul(q.z).sub(q.w.mul(q.x)).mul(2),
         q.x.mul(q.x).add(q.y.mul(q.y)).mul(-2).add(1),
-      );
-      const facing = n.dot(sun);
-      const diffuse = leaf.select(
-        facing.abs().mul(0.57).add(0.67),
-        facing.max(0).mul(0.85).add(0.69),
-      );
-      const exposed = light.mul(0.84).add(0.55);
-      gain.assign(diffuse.mul(exposed).sub(1));
-      // Amber transmission through the sunlit parts of the crown.
-      c.g.addAssign(leaf.select(light.mul(light).mul(0.06), 0));
+      ).toVar();
+      const facing = n.dot(sun).toVar();
+      const exposed = light.add(0.45);
+      If(leaf, () => {
+        // A blade is lit on one face and seen from either. Facing the
+        // viewer it reflects the sun. From behind it glows with the light
+        // that passes through, most of all when the eye looks into the sun.
+        const eye = normalize(origin.sub(p)).toVar();
+        const turned = n.dot(eye).toVar();
+        const side = facing.mul(turned).div(turned.abs().add(0.1)).toVar();
+        const into = eye.dot(sun).negate().max(0);
+        const through = side
+          .negate()
+          .max(0)
+          .mul(into.mul(into).mul(0.9).add(0.8))
+          .mul(light.mul(0.7).add(0.3))
+          .toVar();
+        const diffuse = facing.abs().mul(0.57).add(through.mul(0.3)).add(0.67);
+        gain.assign(diffuse.mul(exposed).sub(1));
+        const grey = c.rgb.dot(vec3(0.3, 0.6, 0.1));
+        c.rgb.assign(c.rgb.sub(grey).mul(through.mul(0.28).add(1)).add(grey));
+        c.g.addAssign(light.mul(light).mul(0.06));
+        const gloss = n
+          .dot(normalize(sun.add(eye)))
+          .abs()
+          .pow(24);
+        sheen.assign(gloss.mul(side.max(0)).mul(light).mul(0.3));
+      }).Else(() => {
+        const lit = facing.max(0);
+        gain.assign(lit.mul(light.mul(1.9).add(0.25)).sub(0.5));
+      });
     }).ElseIf(scale.x.lessThan(scale.y), () => {
       const n = vec3(
         q.y.mul(q.y).add(q.z.mul(q.z)).mul(-2).add(1),
@@ -243,6 +290,7 @@ export function createSunlight(renderer, shadow) {
       gain.addAssign(n.dot(sun).max(0).sub(0.45).mul(light).mul(0.54));
     });
     c.rgb.mulAssign(vec3(1).add(vec3(1, 0.89, 0.69).mul(gain)));
+    c.rgb.addAssign(vec3(1, 0.95, 0.84).mul(sheen));
   }
   function air(p, c, mist) {
     const l = radiance(p.sub(origin)).toVar();

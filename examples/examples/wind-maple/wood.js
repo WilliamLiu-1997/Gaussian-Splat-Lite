@@ -16,12 +16,34 @@ import {
 } from "./geometry.js";
 
 const { sin, cos, sqrt, abs, max, min, PI, floor, ceil, exp, pow } = Math;
+// Bark splats are stretched along the stem, where the fissures run, and
+// keep their full density across it.
+const GRAIN = 1.45;
 
 // Acer palmatum. Local coordinates in metres, Y up.
 // Trunk and major leaders are art-directed. The twigs, blades, bark and roots grow from a seed.
 export function growWood({ put, orient, rand, rnd, between }, bark) {
-  const barkAt = (u, v) =>
-    bark[(floor(u * 512) & 511) + 512 * (floor(v * 512) & 511)] / 255;
+  // Average the bark map over the footprint of one splat. Detail finer than
+  // the spacing would otherwise turn into a different shade on every splat.
+  const taps = [
+    [-0.75, 0.125],
+    [-0.25, 0.375],
+    [0.25, 0.375],
+    [0.75, 0.125],
+  ];
+  const barkAt = (u, v, du, dv) => {
+    let sum = 0;
+    for (const [x, a] of taps)
+      for (const [y, b] of taps)
+        sum +=
+          a *
+          b *
+          bark[
+            (floor(u * 512 + x * du) & 511) +
+              512 * (floor(v * 512 + y * dv) & 511)
+          ];
+    return sum / 255;
+  };
   // Use a continuous transported frame. Each cross-section queries nearby
   // tapered segments on the other limbs to form a smooth branch collar.
   const stems = [],
@@ -124,6 +146,8 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
         const N = max(8, ceil((TAU * r) / delta)),
           shift = rand();
         const repeats = max(1, Math.round((TAU * radius) / 0.85));
+        const du = (512 * repeats) / N,
+          dv = 512 * 0.78 * 1.15 * GRAIN * delta;
         for (let m = 0; m < N; m++) {
           const f = (m + shift + rnd() * 0.13) / N,
             theta = TAU * f;
@@ -242,8 +266,8 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
             warp * 0.006 +
             0.092 * knot * sin(dx);
           const v = d * 0.78 + seed + 0.014 * sin(7 * theta) + 0.055 * knot;
-          const tex = barkAt(u, v),
-            slope = barkAt(u + 0.005, v) - barkAt(u - 0.005, v);
+          const tex = barkAt(u, v, du, dv),
+            slope = barkAt(u + 0.005, v, du, dv) - barkAt(u - 0.005, v, du, dv);
           const grain = noise(u * 142, v * 31) + 0.62 * noise(u * 319, v * 69);
           // Interrupt longitudinal fissures with torn plates of different lengths.
           const plate = noise(39 * u + 0.28 * grain, 9 * v + 0.22 * warp);
@@ -350,7 +374,7 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
             x,
             y,
             z,
-            delta * 0.804,
+            delta * 0.804 * GRAIN,
             delta * 0.612,
             delta * 0.612,
             red,
@@ -373,7 +397,7 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
                 x + nx * lift,
                 y + ny * lift,
                 z + nz * lift,
-                delta * 1.17,
+                delta * 1.17 * GRAIN,
                 delta * 0.224,
                 delta * 0.224,
                 red * dark,
@@ -386,7 +410,7 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
             }
           }
         }
-        next += delta * 1.15;
+        next += delta * 1.15 * GRAIN;
       }
       h += L;
     }
@@ -499,9 +523,11 @@ export function growWood({ put, orient, rand, rnd, between }, bark) {
         l = len(d);
       const r = radiusAt(radius, tip, h / total, id);
       const steps = max(1, ceil(l / max(0.027, 0.76 * r)));
-      if (p[1] > 0.08)
-        for (let k = 0; k < steps; k++)
-          blockers.push(...add(p, d, (k + 0.5) / steps), r);
+      // A buried root would shade the ground on the sunward side of it.
+      for (let k = 0; k < steps; k++) {
+        const q = add(p, d, (k + 0.5) / steps);
+        if (q[1] > floorY(q[0], q[2])) blockers.push(...q, r);
+      }
       h += l;
     }
   }

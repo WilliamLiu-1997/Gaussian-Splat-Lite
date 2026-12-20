@@ -175,7 +175,7 @@ export function growCrown(model, { leaders, radiusAt }) {
   // Opposite leaves are paired along the curved shoot, each on a short petiole.
   for (const [path, level, hue] of shoots) {
     const offset = rand() * TAU,
-      pairs = level ? 2 : 4 + (rand() < 0.34 ? 1 : 0);
+      pairs = level ? 3 : 6 + (rand() < 0.34 ? 1 : 0);
     for (let i = 0; i < pairs; i++) {
       const f =
         (0.23 + (0.77 * (i + between(0.48, 0.99))) / pairs) * (path.length - 1);
@@ -191,8 +191,8 @@ export function growCrown(model, { leaders, radiusAt }) {
           sin(angle) + 0.45 * d[2],
         ]);
         const span = unit(cross(dir, [rnd() * 0.77, 1, rnd() * 0.8]));
-        const size = between(0.047, 0.106),
-          L = size * between(0.19, 0.36);
+        const size = between(0.039, 0.087),
+          L = size * between(0.35, 0.62);
         const stalk = unit(add(dir, UP, 0.28));
         put(
           ...add(bud, stalk, L * 0.5),

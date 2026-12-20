@@ -1,4 +1,4 @@
-import { add, cross, mul, noise, sat } from "./geometry.js";
+import { add, cross, mul, noise, sat, unit } from "./geometry.js";
 
 const { sin, cos, sqrt, abs } = Math;
 
@@ -86,12 +86,16 @@ export function createModel(seed) {
     const r = green ? 0.48 : 0.74 + rand() * 0.21;
     const g = green ? 0.335 : 0.1185 + 0.263 * gold + rand() * 0.068;
     const b = green ? 0.067 : 0.0655 + rand() * 0.051;
+    // Side lobes fold up along the midrib, or droop, by a different amount per leaf.
+    const fold = 0.16 + 0.3 * noise(x * 9.1 + z * 5.3, y * 7.7);
     const lobeCount = 5;
     for (let k = 0; k < lobeCount; k++) {
       const j = k - ((lobeCount - 1) >> 1);
       const l = j === 0 ? 1 : abs(j) === 1 ? 0.81 : 0.526;
       const a = j * 0.574;
-      const v = add(mul(dir, cos(a)), span, sin(a));
+      const v = unit(
+        add(add(mul(dir, cos(a)), span, sin(a)), normal, fold * abs(sin(a))),
+      );
       const tip = size * l;
       const p = add(origin, v, tip * 0.51);
       const light = pigment * (1 + 0.1 * rnd());
@@ -106,7 +110,7 @@ export function createModel(seed) {
         dropped ? 0.998 : 0.82,
         ...v,
       );
-      orient(...normal);
+      orient(...add(normal, span, -fold * sin(a)));
     }
   }
 

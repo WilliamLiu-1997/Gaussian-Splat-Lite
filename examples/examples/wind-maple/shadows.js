@@ -5,6 +5,7 @@ import {
   DataTexture,
   FloatType,
   LinearFilter,
+  LinearMipmapLinearFilter,
   OneFactor,
   PlaneGeometry,
   RenderTarget,
@@ -16,6 +17,7 @@ import {
   cos,
   exp,
   float,
+  fract,
   instanceIndex,
   ivec2,
   mix,
@@ -34,11 +36,23 @@ import { canopyFlex, canopyMotion, leafAngle } from "./wind.js";
 
 const sample = (tex, coord) => texture(tex, coord).level(0);
 const bands = vec4(0.84, 2.48, 3.95, 5.38);
-export const target = (w, h) =>
+const SIZE = 1024;
+// Wood and leaves keep separate halves of one map, so that a branch can
+// take the shade of the leaves without the shade of its own casters.
+const half = (at, side) =>
+  vec2(
+    at.x
+      .clamp(0.5 / SIZE, 1 - 0.5 / SIZE)
+      .mul(0.5)
+      .add(side),
+    at.y,
+  );
+export const target = (w, h, options) =>
   new RenderTarget(w, h, {
     depthBuffer: false,
     minFilter: LinearFilter,
     magFilter: LinearFilter,
+    ...options,
   });
 export function pass(fragment) {
   const m = new MeshBasicNodeMaterial();
@@ -85,13 +99,23 @@ function shadowPass({ data, n, width }, sun, time, mapUV, span) {
         cs = cos(angle);
       const rot = (v) =>
         vec3(v.x.mul(cs).sub(v.y.mul(sn)), v.y.mul(cs).add(v.x.mul(sn)), v.z);
-      pos.addAssign(rot(off).sub(off));
+      // One compact, nearly opaque disc at the middle of the blade. A wider,
+      // fainter one would close the gaps that let the sun through the crown.
+      pos.addAssign(rot(off).mul(0.6).sub(off));
       const projected = abs(rot(normal).dot(sun)).mul(0.82).add(0.18);
-      extent.assign(r.mul(0.54).add(0.021));
-      tau.assign(projected.mul(r.div(extent).pow(2)).mul(0.106));
+      extent.assign(r.mul(0.4).add(0.006));
+      tau.assign(projected.mul(0.85));
     });
-    const coord = mapUV(pos).add(uv().mul(2).sub(1).mul(extent).div(span));
-    return vec4(coord.mul(2).sub(1).mul(vec2(1, -1)), pos.y, tau);
+    const spot = mapUV(pos).toVar();
+    const edge = spot.sub(0.5).abs();
+    tau.mulAssign(edge.x.max(edge.y).lessThan(0.5).select(1, 0));
+    const coord = spot.add(uv().mul(2).sub(1).mul(extent).div(span));
+    const half = entry.w.greaterThan(0).select(0.5, 0);
+    return vec4(
+      vec2(coord.x.mul(0.5).add(half), coord.y).mul(2).sub(1).mul(vec2(1, -1)),
+      pos.y,
+      tau,
+    );
   })();
   const altitude = vertex.z.toVarying();
   const point = () => uv().mul(2).sub(1);
@@ -113,15 +137,22 @@ function cumulative(d) {
 function resolveShadow(depth) {
   return pass(
     Fn(() => {
-      const at = uv(),
-        d = sample(depth, at).mul(0.72).toVar();
-      for (const [x, y] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ])
-        d.addAssign(sample(depth, at.add(vec2(x, y).div(475))).mul(0.07));
+      const at = vec2(fract(uv().x.mul(2)), uv().y).toVar();
+      const blur = (side) => {
+        const d = sample(depth, half(at, side)).mul(0.72).toVar();
+        for (const [x, y] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ])
+          d.addAssign(
+            sample(depth, half(at.add(vec2(x, y).div(SIZE)), side)).mul(0.07),
+          );
+        return d;
+      };
+      const wood = blur(0).mul(uv().x.lessThan(0.5).select(1, 0));
+      const d = blur(0.5).add(wood);
       // A clear border keeps clamp-to-edge sampling beyond the shadow map lit.
       const edge = at.sub(0.5).abs();
       const coverage = smoothstep(0.485, 0.5, edge.x.max(edge.y)).oneMinus();
@@ -130,9 +161,14 @@ function resolveShadow(depth) {
   );
 }
 
-function visibility(lit, p, mapUV) {
-  const levels = sample(lit, mapUV(p)).toVar();
-  const k = p.y.sub(0.39).div(1.48).clamp(0, 3);
+// The left half holds the shade of every caster, the right that of the leaves.
+// A receiver can read the shade `lift` layers higher, clear of the casters
+// beside it, and blurred to mip `level`.
+function visibility(lit, p, mapUV, { side = 0, lift = 0, level = 0 } = {}) {
+  const levels = texture(lit, half(mapUV(p), side))
+    .level(level)
+    .toVar();
+  const k = p.y.sub(0.39).div(1.48).add(lift).clamp(0, 3);
   const direct = levels.dot(
     vec4(k)
       .sub(vec4(0, 1, 2, 3))
@@ -153,12 +189,15 @@ export function createShadows(renderer, shadow, sun, time) {
       .sub(slope.mul(p.y.sub(3)))
       .div(span)
       .add(0.5);
-  const depth = target(512, 512),
-    lit = target(512, 512);
+  const depth = target(SIZE * 2, SIZE),
+    lit = target(SIZE * 2, SIZE, {
+      generateMipmaps: true,
+      minFilter: LinearMipmapLinearFilter,
+    });
   const { q, tex } = shadowPass(shadow, sun, time, mapUV, span);
   const resolve = resolveShadow(depth.texture);
   return {
-    visibility: (p) => visibility(lit.texture, p, mapUV),
+    visibility: (p, options) => visibility(lit.texture, p, mapUV, options),
     render() {
       renderer.setRenderTarget(depth);
       renderer.render(q, q.camera);
