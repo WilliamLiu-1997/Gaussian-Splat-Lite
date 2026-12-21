@@ -30,7 +30,7 @@ const MODES = Object.keys(MODE_PASSES);
 const WORKGROUP_SIZE = 256;
 const ELEMENTS_PER_THREAD = 8;
 const ELEMENTS_PER_WORKGROUP = WORKGROUP_SIZE * ELEMENTS_PER_THREAD;
-const PREFIX_ITEMS_PER_WORKGROUP = WORKGROUP_SIZE * 2;
+const PREFIX_ITEMS_PER_WORKGROUP = WORKGROUP_SIZE * 4;
 const PREFIX_LEVELS = 3;
 function workgroupIndex() {
   return N.workgroupId.y.mul(N.numWorkgroups.x).add(N.workgroupId.x);
@@ -154,38 +154,32 @@ function scanSubgroups(temp, tid, sum, blockSum) {
   return offset;
 }
 
-function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = bindBuffer(itemsBuffer, "gslPrefixItems");
+// The next level reads whole uvec4s. Trailing lanes cannot affect earlier prefixes.
+function prefixBufferSize(count) {
+  return Math.ceil(count / 4) * 4;
+}
+
+function makePrefixScanTask(items, blockSumsBuffer, elementCount) {
   const blockSums = bindBuffer(blockSumsBuffer, "gslPrefixBlockSums");
   const temp = N.workgroupArray("uint", WORKGROUP_SIZE).setName(
     "gslPrefixTemp",
   );
   return N.Fn((builder) => {
     const workgroup = workgroupIndex();
-    const scanPairs = (tid, scan) => {
-      const first = workgroup.mul(PREFIX_ITEMS_PER_WORKGROUP).add(tid.mul(2));
-      const second = first.add(1);
-      const left = N.uint(0).toVar();
-      const right = N.uint(0).toVar();
-      N.If(first.lessThan(elementCount), () => {
-        left.assign(items.element(first));
-      });
-      N.If(second.lessThan(elementCount), () => {
-        right.assign(items.element(second));
+    const scanVector = (tid, scan) => {
+      const index = workgroup.mul(WORKGROUP_SIZE).add(tid);
+      const active = index.mul(4).lessThan(elementCount);
+      const values = N.uvec4(0).toVar();
+      N.If(active, () => {
+        values.assign(items.element(index));
       });
 
-      const offset = scan(
-        temp,
-        tid,
-        left.add(right),
-        blockSums.element(workgroup),
-      );
-      N.If(first.lessThan(elementCount), () => {
-        const base = offset.toVar();
-        items.element(first).assign(base);
-        N.If(second.lessThan(elementCount), () => {
-          items.element(second).assign(base.add(left));
-        });
+      const xy = values.x.add(values.y).toVar();
+      const sum = xy.add(values.z.add(values.w));
+      const base = scan(temp, tid, sum, blockSums.element(workgroup)).toVar();
+      N.If(active, () => {
+        const offsets = N.uvec4(0, values.x, xy, xy.add(values.z));
+        items.element(index).assign(offsets.add(base));
       });
     };
 
@@ -209,33 +203,25 @@ function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
       N.If(full.and(groups.lessThanEqual(size)), () => {
         // Subgroup order need not match local invocation order.
         const tid = N.subgroupIndex.mul(size).add(N.invocationSubgroupIndex);
-        scanPairs(tid.toVar(), scanSubgroups);
+        scanVector(tid.toVar(), scanSubgroups);
         N.Return();
       });
     }
-    scanPairs(N.invocationLocalIndex, scanWorkgroup);
+    scanVector(N.invocationLocalIndex, scanWorkgroup);
   })()
     .computeKernel([WORKGROUP_SIZE])
     .setName("Splat radix prefix scan");
 }
-function makePrefixAddTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = bindBuffer(itemsBuffer, "gslPrefixItems");
+function makePrefixAddTask(items, blockSumsBuffer, elementCount) {
   const blockSums = bindBuffer(
     blockSumsBuffer,
     "gslPrefixBlockSums",
   ).toReadOnly();
   return N.Fn(() => {
     const workgroup = workgroupIndex();
-    const first = workgroup
-      .mul(PREFIX_ITEMS_PER_WORKGROUP)
-      .add(N.invocationLocalIndex.mul(2));
-    const second = first.add(1);
-    N.If(first.lessThan(elementCount), () => {
-      const value = blockSums.element(workgroup);
-      items.element(first).addAssign(value);
-      N.If(second.lessThan(elementCount), () => {
-        items.element(second).addAssign(value);
-      });
+    const index = workgroup.mul(WORKGROUP_SIZE).add(N.invocationLocalIndex);
+    N.If(index.mul(4).lessThan(elementCount), () => {
+      items.element(index).addAssign(N.uvec4(blockSums.element(workgroup)));
     });
   })()
     .computeKernel([WORKGROUP_SIZE])
@@ -546,7 +532,7 @@ export class WebGPURadixSort {
       .setName(name);
   }
   createPrefixLevels(itemCount, counts) {
-    let items = this.blockSums;
+    let itemsBuffer = this.blockSums;
     let currentCount = itemCount;
     for (let levelIndex = 0; levelIndex < PREFIX_LEVELS; levelIndex++) {
       const blockCount = this.paddedWorkgroups(
@@ -555,7 +541,7 @@ export class WebGPURadixSort {
       );
       const blockSums = makeUintBuffer(
         `SplatRadix.prefix${levelIndex}`,
-        blockCount,
+        prefixBufferSize(blockCount),
       );
       const dispatch = new IndirectStorageBufferAttribute(
         new Uint32Array(3),
@@ -563,6 +549,7 @@ export class WebGPURadixSort {
       );
       dispatch.name = `SplatRadix.prefixDispatch${levelIndex}`;
       const elementCount = counts.element(levelIndex + 2);
+      const items = N.storage(itemsBuffer, "uvec4").setName("gslPrefixItems");
       const scan = makePrefixScanTask(items, blockSums, elementCount);
       const add =
         levelIndex < PREFIX_LEVELS - 1
@@ -571,7 +558,7 @@ export class WebGPURadixSort {
       scan.dispatchSize = dispatch;
       if (add) add.dispatchSize = dispatch;
       this.prefixLevels.push({ scan, add, dispatch, blockSums });
-      items = blockSums;
+      itemsBuffer = blockSums;
       currentCount = blockCount;
     }
   }
@@ -588,7 +575,11 @@ export class WebGPURadixSort {
     resizeGpuUintBuffer(this.backend, this.blockSums, itemCount);
     for (const level of this.prefixLevels) {
       itemCount = this.paddedWorkgroups(itemCount, PREFIX_ITEMS_PER_WORKGROUP);
-      resizeGpuUintBuffer(this.backend, level.blockSums, itemCount);
+      resizeGpuUintBuffer(
+        this.backend,
+        level.blockSums,
+        prefixBufferSize(itemCount),
+      );
     }
     this.capacity = requiredCapacity;
   }
