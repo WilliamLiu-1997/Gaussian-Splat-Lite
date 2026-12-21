@@ -14,3 +14,5 @@ export declare function getTextureSize(
 };
 export declare const emptyUintTexture: THREE.DataTexture;
 export declare const emptySplatTexture: THREE.DataArrayTexture;
+export declare const emptySplatTexture2: THREE.DataArrayTexture;
+export declare const emptySeedTexture: THREE.DataArrayTexture;

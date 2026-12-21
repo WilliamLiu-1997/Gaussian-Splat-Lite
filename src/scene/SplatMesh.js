@@ -5,12 +5,18 @@ import {
   raycast_splat_buffers,
 } from "gaussian-splat-rs";
 import * as THREE from "three";
-import { Splats } from "../data/Splats.js";
+import { RaycastHit } from "../data/RaycastHit.js";
 import { SplatRaycastQuery } from "../data/raycast.js";
+import { Splats } from "../data/Splats.js";
+import { checkForEachSplatArgs } from "../data/splatData.js";
+import { SplatModifierStack } from "../rendering/SplatModifierStack.js";
+import { SplatParameters } from "../rendering/SplatParameters.js";
+import { abortable } from "../runtime/abort.js";
 import * as wasm from "../runtime/wasm.js";
-import { SplatEdit, SplatEditSdf, SplatEdits } from "./SplatEdit.js";
+import { SplatEdit, SplatEditSdf, SplatEditTexture } from "./SplatEdit.js";
 import { SplatEditBlind } from "./SplatEditBlind.js";
 import { SplatEditBlindField } from "./SplatEditBlindField.js";
+
 let raycastVisibleIndices = new Uint32Array(0);
 const raycastWorldToMesh = new THREE.Matrix4();
 const raycastDirectionMatrix = new THREE.Matrix3();
@@ -29,6 +35,9 @@ function validateSplatMeshInitializationInputs(options) {
     );
   }
 }
+function sourceDetachedError() {
+  return new DOMException("SplatMesh source was detached", "AbortError");
+}
 /** A scene object backed by a fixed encoded splat source and RGBA SDF edits. */
 export class SplatMesh extends THREE.Object3D {
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
@@ -40,33 +49,43 @@ export class SplatMesh extends THREE.Object3D {
   }
   get initialized() {
     const source = this.splats;
-    if (!source) return Promise.resolve(this);
     // Read every frame: the callbacks live in their own method, so this
     // getter allocates nothing while the source is unchanged.
-    if (source.initialized !== this.lastInitialization)
+    if ((source?.initialized ?? null) !== this.lastInitialization)
       this.followInitialization(source);
     return this.readiness;
   }
   followInitialization(source) {
+    if (!source) {
+      this.lastInitialization = null;
+      this.readiness = Promise.reject(sourceDetachedError());
+      void this.readiness.catch(() => {});
+      return;
+    }
     const pending = source.initialized;
     this.lastInitialization = pending;
-    this.readiness = pending.then(
+    const ready = pending.then(
       async () => {
-        if (pending !== this.splats?.initialized) return this.initialized;
-        this.numSplats = source.getNumSplats();
-        this.updateMappingVersion();
-        await this.onLoad?.(this);
-        return this;
+        if (pending === this.splats?.initialized) {
+          this.numSplats = source.getNumSplats();
+          this.updateMappingVersion();
+          await this.onLoad?.(this);
+        }
+        if (!this.splats) throw sourceDetachedError();
+        return pending === this.splats.initialized ? this : this.initialized;
       },
       (error) => {
-        if (pending !== this.splats?.initialized) return this.initialized;
+        if (this.splats && pending !== this.splats.initialized)
+          return this.initialized;
         throw error;
       },
     );
+    this.readiness = abortable(ready, this.initializationController.signal);
     void this.readiness.catch(() => {});
   }
   constructor(options = {}) {
     super();
+    this.initializationController = new AbortController();
     this.numSplats = 0;
     this.recolor = new THREE.Color(1, 1, 1);
     this.opacity = 1;
@@ -74,9 +93,13 @@ export class SplatMesh extends THREE.Object3D {
     if (!Number.isInteger(this._maxSh) || this._maxSh < 0 || this._maxSh > 4)
       throw new Error("maxSh must be an integer between 0 and 4");
     this.edits = null;
-    this.sdfEdits = null;
+    this.editTexture = null;
+    this.modifierParameters = new SplatParameters();
+    this.shaderModifierStack = null;
+    this.stochasticSeedBase = Math.imul(this.id + 1, 0x9e3779b9) >>> 0;
     this.version = 0;
     this.sortVersion = 0;
+    this.fadeVersion = 0;
     this.centerVersion = 0;
     this.mappingVersion = 0;
     this.lastNumSplats = -1;
@@ -84,7 +107,7 @@ export class SplatMesh extends THREE.Object3D {
     this.hasLastMatrixWorld = false;
     this.lastRecolor = new THREE.Vector4().setScalar(Number.NaN);
     this.sdfCoordinateOrigin = new THREE.Vector3();
-    if (options.splats && !(options.splats instanceof Splats)) {
+    if (options.splats !== undefined && !(options.splats instanceof Splats)) {
       throw new TypeError("SplatMesh splats must be a Splats instance");
     }
     validateSplatMeshInitializationInputs(options);
@@ -110,13 +133,63 @@ export class SplatMesh extends THREE.Object3D {
     this.onLoad = options.onLoad;
     void this.initialized;
   }
-  forEachSplat(callback) {
-    this.splats?.forEachSplat(callback);
+  forEachSplat(callback, options) {
+    if (this.splats) return this.splats.forEachSplat(callback, options);
+    const { step = 1 } = options ?? {};
+    checkForEachSplatArgs(callback, step);
+  }
+  setParameter(name, value) {
+    this.modifierParameters.set(name, value);
+  }
+  getParameter(name) {
+    return this.modifierParameters.get(name);
+  }
+  deleteParameter(name) {
+    this.modifierParameters.delete(name);
+  }
+  get shaderModifiers() {
+    return [...(this.shaderModifierStack?.items ?? [])];
+  }
+  setShaderModifiers(modifiers) {
+    this.setShaderModifierStack(
+      SplatModifierStack.replace(
+        this.shaderModifierStack,
+        modifiers,
+        this.modifierParameters,
+        () => this.shaderModifierChanged(),
+      ),
+    );
+  }
+  setSourceModifiers(modifiers, parameters) {
+    this.modifierParameters.inherit(parameters);
+    this.setShaderModifierStack(
+      modifiers.length
+        ? new SplatModifierStack(modifiers, this.modifierParameters, () =>
+            this.shaderModifierChanged(),
+          )
+        : null,
+    );
+  }
+  setShaderModifierStack(next) {
+    if (next === this.shaderModifierStack) return;
+    this.shaderModifierStack?.dispose();
+    this.shaderModifierStack = next;
+    this.shaderModifierChanged();
+  }
+  shaderModifierChanged() {
+    this.updateVersion({ sort: false });
+    this.traverseAncestors((parent) => {
+      if (parent.isScene)
+        parent.dispatchEvent({ type: "splatModifierChanged" });
+    });
   }
   dispose() {
+    this.initializationController.abort(sourceDetachedError());
+    this.setShaderModifierStack(null);
+    this.edits = null;
     super.dispose();
-    this.sdfEdits?.dispose();
-    this.sdfEdits = null;
+    this.editTexture?.dispose();
+    this.editTexture = null;
     this.splats?.dispose();
     this.splats = undefined;
     this.numSplats = 0;
@@ -129,9 +202,7 @@ export class SplatMesh extends THREE.Object3D {
         "Cannot get bounding box before SplatMesh is initialized",
       );
     }
-    return (
-      this.splats?.getBoundingBox(centersOnly, target) ?? target.makeEmpty()
-    );
+    return this.splats.getBoundingBox(centersOnly, target);
   }
   frameUpdate(
     { time, deltaTime, globalEdits, shrinkResources = false },
@@ -177,30 +248,26 @@ export class SplatMesh extends THREE.Object3D {
     const { r, g, b } = this.recolor;
     const opacity = THREE.MathUtils.clamp(this.opacity, 0, 1);
     const last = this.lastRecolor;
-    if (r !== last.x || g !== last.y || b !== last.z || opacity !== last.w) {
+    const opacityChanged = opacity !== last.w;
+    if (opacityChanged || r !== last.x || g !== last.y || b !== last.z) {
+      if (opacityChanged) this.fadeVersion += 1;
       last.set(r, g, b, opacity);
       updated = true;
     }
     const groups = this.collectEditGroups(globalEdits);
-    if (shrinkResources && groups.length === 0 && this.sdfEdits) {
-      this.sdfEdits.dispose();
-      this.sdfEdits = null;
+    if (shrinkResources && groups.length === 0 && this.editTexture) {
+      this.editTexture.dispose();
+      this.editTexture = null;
       updated = true;
-    } else if (groups.length > 0 && !this.sdfEdits) {
-      this.sdfEdits = new SplatEdits({
-        maxEdits: groups.length,
-        maxSdfs: groups.reduce(
-          (total, group) => total + group.selections.length,
-          0,
-        ),
-      });
+    } else if (groups.length > 0 && !this.editTexture) {
+      this.editTexture = new SplatEditTexture();
       updated = true;
     }
     const sdfCoordinateOrigin = this.sdfCoordinateOrigin.setFromMatrixPosition(
       this.matrixWorld,
     );
     if (
-      this.sdfEdits?.update(
+      this.editTexture?.update(
         groups,
         sdfCoordinateOrigin,
         shrinkResources,
@@ -264,6 +331,10 @@ export class SplatMesh extends THREE.Object3D {
       this.centerVersion += 1;
     }
   }
+  updateFadeVersion() {
+    this.version += 1;
+    this.fadeVersion += 1;
+  }
   updateMappingVersion() {
     this.mappingVersion += 1;
     this.updateVersion();
@@ -312,14 +383,15 @@ export class SplatMesh extends THREE.Object3D {
       const hitIndices = get_raycast_indices();
       for (let index = 0; index < distances.length; index += 1) {
         const distance = distances[index];
-        const splatIndex = raycastVisibleIndices[hitIndices[index]];
-        const hit = {
-          distance,
-          point: ray.at(distance, new THREE.Vector3()),
-          object: this,
-          index: splatIndex,
-        };
-        intersects.push(hit);
+        const visibleIndex = raycastVisibleIndices[hitIndices[index]];
+        intersects.push(
+          new RaycastHit(
+            this,
+            distance,
+            ray.at(distance, new THREE.Vector3()),
+            visibleIndex,
+          ),
+        );
       }
       count = 0;
     };

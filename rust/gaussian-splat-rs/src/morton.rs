@@ -1,10 +1,9 @@
-use js_sys::{Array, Float32Array, Function, Uint32Array};
-
 use crate::bounds::SplatBounds;
+use js_sys::{Array, Float32Array, Function, Uint32Array};
+use wasm_bindgen::prelude::*;
 
 // Keep in sync with SPLAT_BOUNDS_BLOCK_SIZE in data/defines.js.
 const BOUNDS_BLOCK_SIZE: usize = 256;
-use wasm_bindgen::prelude::*;
 
 const fn interleave(value: u32) -> u32 {
     let mut bits = value & 0x3ff;
@@ -161,14 +160,14 @@ fn report_progress(progress: Option<&Function>, loaded: f64, total: f64) -> Resu
 pub fn morton_reorder(
     count: u32,
     arrays: Array,
-    sort_centers: Option<Uint32Array>,
-    storage_order: Option<Uint32Array>,
+    storage_order: Uint32Array,
     center_only_bounds: Float32Array,
     bounds: Float32Array,
     bounds_blocks: Option<Float32Array>,
     spatial_bounds: Float32Array,
     scalar_arrays: Array,
     progress: Option<Function>,
+    input_to_storage: Uint32Array,
 ) -> Result<(), JsValue> {
     let words = count
         .checked_mul(4)
@@ -200,13 +199,9 @@ pub fn morton_reorder(
     }
     if arrays.len() < 2
         || arrays.iter().any(|array| array.length() < words)
-        || sort_centers
-            .as_ref()
-            .is_some_and(|array| array.length() < count * 3)
         || scalar_arrays.iter().any(|array| array.length() < count)
-        || storage_order
-            .as_ref()
-            .is_some_and(|array| array.length() < count)
+        || input_to_storage.length() != count
+        || storage_order.length() != count
     {
         return Err(js_sys::Error::new(
             "Morton attribute arrays are shorter than the record count",
@@ -216,13 +211,7 @@ pub fn morton_reorder(
     // Work units count sorting passes, attribute/bounds passes, and output copies.
     // Recursive cell refinement occupies the seventh sorting pass.
     let work_count = count.max(1) as f64;
-    let total = (7
-        + arrays.len()
-        + usize::from(sort_centers.is_some())
-        + usize::from(storage_order.is_some())
-        + scalar_arrays.len()
-        + 1) as f64
-        * work_count;
+    let total = (7 + arrays.len() + scalar_arrays.len() + 2) as f64 * work_count;
     let progress = progress.as_ref();
     report_progress(progress, 0.0, total)?;
     let mut full_bounds = SplatBounds::new();
@@ -268,7 +257,9 @@ pub fn morton_reorder(
                 let mut center_min = [f64::INFINITY; 3];
                 let mut center_max = [f64::NEG_INFINITY; 3];
                 let mut local = SplatBounds::new();
-                for (record, &source_index) in centers.chunks_exact_mut(4).zip(indices) {
+                for (record, &source_index) in
+                    centers.as_chunks_mut::<4>().0.iter_mut().zip(indices)
+                {
                     let offset = source_index as usize * 4;
                     let attributes = &source[offset..offset + 4];
                     local.include(record, attributes);
@@ -306,15 +297,6 @@ pub fn morton_reorder(
         report_progress(progress, completed, total)?;
     }
     bounds.copy_from(&full_bounds.values);
-    if let Some(centers) = sort_centers {
-        let size = count as usize * 3;
-        let centers = centers.subarray(0, count * 3);
-        centers.copy_to(&mut source[..size]);
-        permute::<3>(&source, &mut scratch, &order);
-        centers.copy_from(&scratch[..size]);
-        completed += work_count;
-        report_progress(progress, completed, total)?;
-    }
     for labels in scalar_arrays {
         let size = count as usize;
         let labels = labels.subarray(0, count);
@@ -324,17 +306,20 @@ pub fn morton_reorder(
         completed += work_count;
         report_progress(progress, completed, total)?;
     }
-    if let Some(storage_order) = storage_order {
-        storage_order.subarray(0, count).copy_from(&order);
-        completed += work_count;
-        report_progress(progress, completed, total)?;
+    let indices = &mut scratch[..count as usize];
+    for (storage, &input) in order.iter().enumerate() {
+        indices[input as usize] = storage as u32;
     }
+    input_to_storage.copy_from(indices);
+    storage_order.copy_from(&order);
+    completed += work_count;
+    report_progress(progress, completed, total)?;
     report_progress(progress, total, total)?;
     Ok(())
 }
 
 fn permute<const STRIDE: usize>(source: &[u32], target: &mut [u32], order: &[u32]) {
-    for (record, &index) in target.chunks_exact_mut(STRIDE).zip(order) {
+    for (record, &index) in target.as_chunks_mut::<STRIDE>().0.iter_mut().zip(order) {
         let offset = index as usize * STRIDE;
         record.copy_from_slice(&source[offset..offset + STRIDE]);
     }

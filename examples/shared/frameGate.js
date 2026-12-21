@@ -1,24 +1,24 @@
+import { WebGPUCoordinateSystem } from "three";
+
 // Keep one GPU frame in flight and only the latest waiting draw.
 export function createFrameGate(renderer, onFirstFrameComplete) {
-  const gl = renderer.isWebGPURenderer
-    ? (renderer.backend.gl ?? null)
-    : renderer.getContext();
+  const gl =
+    renderer.coordinateSystem === WebGPUCoordinateSystem
+      ? null
+      : renderer.getContext();
   let fence = null;
   let pending = false;
   let pendingFrame;
   let polling = false;
-  let pollId = 0;
   let notifyFirstFrameComplete = onFirstFrameComplete;
 
   // MessageChannel avoids the minimum delay of nested setTimeout(0) calls.
   const channel = gl ? new MessageChannel() : null;
   if (channel) {
-    channel.port1.onmessage = ({ data }) => {
-      // Ignore polls cancelled or superseded since they were posted.
-      if (!polling || data !== pollId) return;
+    channel.port1.onmessage = () => {
       polling = false;
       const draw = pendingFrame;
-      if (gate.isReady(draw)) draw?.();
+      if (draw && gate.isReady(draw)) draw();
     };
   }
 
@@ -35,8 +35,6 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
       }
       const ready = !pending && fence === null;
       if (ready) {
-        // A RAF draw supersedes the pending poll and callback.
-        polling = false;
         pendingFrame = undefined;
       } else if (onReady) {
         // Replace the waiting draw; readiness-only checks leave it intact.
@@ -44,7 +42,7 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
         // WebGL has no completion promise. Poll only while a draw is waiting.
         if (gl && !polling) {
           polling = true;
-          channel.port2.postMessage(++pollId);
+          channel.port2.postMessage(null);
         }
       }
       return ready;
@@ -79,7 +77,6 @@ export function createFrameGate(renderer, onFirstFrameComplete) {
     },
 
     dispose() {
-      polling = false;
       pendingFrame = undefined;
       notifyFirstFrameComplete = undefined;
       channel?.port1.close();

@@ -1,24 +1,17 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "../../data/defines.js";
 import { isWebGPURenderer } from "../rendererUtils.js";
-import { makeGenerateUniforms } from "../uniforms.js";
-import { getShaders } from "./shaders.js";
+import { IDENT_VERTEX_SHADER, passCamera, triangle } from "../renderPasses.js";
+import { glslModifiers } from "../SplatModifier.js";
+import { makeWebGLGenerateUniforms } from "../uniforms.js";
+import { WebGLFallbackAccumulatorGenerator } from "../webgl-fallback/AccumulatorGenerator.js";
 import splatGenerate from "./shaders/splatGenerate.glsl";
-import { IDENT_VERTEX_SHADER } from "./textureUtils.js";
-// Generate materials without and with the stochastic seed output.
-const webGLMaterials = [];
+import { getShaders } from "./shaders.js";
+
+// Default generate programs, keyed by whether the depth carries a seed.
+const defaultGenerators = [];
 let webGLUniforms = null;
-const fullScreenQuad = new FullScreenQuad(
-  new THREE.RawShaderMaterial({ visible: false }),
-);
-/** Sorted rendering needs no seed layer; stochastic draws read one per Splat. */
-export function createWebGLAccumulatorTarget(
-  width,
-  height,
-  depth,
-  stochasticSeeds,
-) {
+
+export function createWebGLAccumulatorTarget(width, height, depth) {
   const target = new THREE.WebGLArrayRenderTarget(width, height, depth, {
     depthBuffer: false,
     stencilBuffer: false,
@@ -29,92 +22,86 @@ export function createWebGLAccumulatorTarget(
     type: THREE.UnsignedIntType,
   });
   target.scissorTest = true;
+  target.texture.renderTarget = target;
+  target.texture.name = "SplatAccumulator.dataA";
+  // Two textures hold the 24-byte 3D record. The third holds depth and optional seed.
   const second = target.texture.clone();
-  target.textures = [target.texture, second];
-  if (stochasticSeeds) {
-    const seeds = target.texture.clone();
-    seeds.format = THREE.RedIntegerFormat;
-    seeds.name = "SplatAccumulator.stochasticSeeds";
-    target.textures.push(seeds);
-  }
+  second.name = "SplatAccumulator.dataB";
+  second.format = THREE.RGIntegerFormat;
+  const depths = target.texture.clone();
+  depths.format = THREE.RedIntegerFormat;
+  depths.name = "SplatAccumulator.sortDepth";
+  target.textures.push(second, depths);
   return target;
 }
-/** Whether an accumulator target stores stochastic sampling seeds. */
-export function hasStochasticSeeds(target) {
-  return target.textures.length > 2;
-}
-function getMaterial(stochasticSeeds) {
-  const index = Number(stochasticSeeds);
-  let material = webGLMaterials[index];
-  if (!material) {
-    getShaders();
-    material = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: IDENT_VERTEX_SHADER,
-      fragmentShader: splatGenerate,
-      // Both variants share one uniform set.
-      uniforms: getWebGLGenerateUniforms(),
-      defines: { GSL_STOCHASTIC_SEEDS: index },
-      depthTest: false,
-      depthWrite: false,
-    });
-    webGLMaterials[index] = material;
-  }
-  return material;
-}
-export function getWebGLGenerateUniforms() {
-  webGLUniforms ??= makeGenerateUniforms();
-  return webGLUniforms;
-}
-export function generateWebGLAccumulator(options) {
-  const material = getMaterial(hasStochasticSeeds(options.target));
-  fullScreenQuad.material = material;
-  renderAccumulatorLayers(options, material.uniforms, () =>
-    fullScreenQuad.render(options.renderer),
-  );
-}
-/** Draw row-aligned ranges into array layers with either WebGL renderer API. */
-export function renderAccumulatorLayers(
-  { renderer, target, base, count },
-  uniforms,
-  draw,
-) {
-  const nodeRenderer = isWebGPURenderer(renderer) ? renderer : null;
-  const previous = {
-    target: renderer.getRenderTarget(),
-    face: renderer.getActiveCubeFace(),
-    level: renderer.getActiveMipmapLevel(),
-    xr: renderer.xr.enabled,
-    autoClear: renderer.autoClear,
-    mrt: nodeRenderer?.getMRT() ?? null,
+
+function createClassicGenerator(index, program) {
+  getShaders();
+  webGLUniforms ??= makeWebGLGenerateUniforms();
+  // Built-in values are shared; modifier parameters belong to their binding.
+  const uniforms = { ...webGLUniforms };
+  const material = new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: IDENT_VERTEX_SHADER,
+    fragmentShader: glslModifiers(splatGenerate, program, uniforms),
+    uniforms,
+    defines: { GSL_STOCHASTIC_SEEDS: index },
+    depthTest: false,
+    depthWrite: false,
+  });
+  return {
+    uniforms,
+    mesh: new THREE.Mesh(triangle, material),
+    pendingProgram: program,
+    dispose: () => material.dispose(),
   };
-  uniforms.targetBase.value = base;
+}
+
+/** Warmup and both accumulators share a generator for each mode. */
+export function getWebGLGenerator(renderer, needsSeeds, program) {
+  const index = Number(needsSeeds);
+  const modifiers = program.items.length ? program : null;
+  if (isWebGPURenderer(renderer))
+    return program.resource(
+      `fallback-${index}`,
+      () => new WebGLFallbackAccumulatorGenerator(needsSeeds, modifiers),
+    );
+  if (modifiers)
+    return program.resource(`classic-${index}`, () =>
+      createClassicGenerator(index, modifiers),
+    );
+  defaultGenerators[index] ??= createClassicGenerator(index, null);
+  return defaultGenerators[index];
+}
+
+/** Boundary rows may be shared. The fragment shader discards neighboring entries. */
+export function renderAccumulatorRange(
+  renderer,
+  target,
+  { base, count },
+  generator,
+) {
+  const { uniforms, mesh } = generator;
+  const { width, height } = target;
+  const layerSize = width * height;
+  const end = base + count;
   uniforms.targetCount.value = count;
-  const nextBase =
-    Math.ceil((base + count) / SPLAT_TEX_WIDTH) * SPLAT_TEX_WIDTH;
-  const layerSize = SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT;
-  try {
-    renderer.xr.enabled = false;
-    renderer.autoClear = false;
-    nodeRenderer?.setMRT(null);
-    while (base < nextBase) {
-      const layer = Math.floor(base / layerSize);
-      uniforms.targetLayer.value = layer;
-      const layerBase = layer * layerSize;
-      const yStart = Math.floor((base - layerBase) / SPLAT_TEX_WIDTH);
-      const yEnd = Math.min(
-        SPLAT_TEX_HEIGHT,
-        Math.ceil((nextBase - layerBase) / SPLAT_TEX_WIDTH),
-      );
-      target.scissor.set(0, yStart, SPLAT_TEX_WIDTH, yEnd - yStart);
-      renderer.setRenderTarget(target, layer);
-      draw();
-      base += SPLAT_TEX_WIDTH * (yEnd - yStart);
-    }
-  } finally {
-    renderer.setRenderTarget(previous.target, previous.face, previous.level);
-    nodeRenderer?.setMRT(previous.mrt);
-    renderer.xr.enabled = previous.xr;
-    renderer.autoClear = previous.autoClear;
+
+  for (
+    let layer = Math.floor(base / layerSize);
+    layer * layerSize < end;
+    layer++
+  ) {
+    const localBase = base - layer * layerSize;
+    uniforms.targetBase.value = localBase;
+    const start = Math.max(0, localBase);
+    const stop = Math.min(layerSize, localBase + count);
+    const y = Math.floor(start / width);
+    const rows = Math.ceil(stop / width) - y;
+    if (rows === 1) target.scissor.set(start % width, y, stop - start, 1);
+    else target.scissor.set(0, y, width, rows);
+
+    renderer.setRenderTarget(target, layer);
+    renderer.render(mesh, passCamera);
   }
 }

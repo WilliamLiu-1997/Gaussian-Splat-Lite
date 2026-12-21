@@ -10,7 +10,7 @@ const publicPage = normalizePath(
 const devRoutes = new Map([
   ["converter/", page],
   ["converter/index.html", page],
-  ["converter/preview.html", "index.html"],
+  ["converter/preview.html", "viewer/index.html"],
   ["converter/isolate-sw.js", "examples/converter/isolate-sw.js"],
 ]);
 const isolationHeaders = {
@@ -80,10 +80,7 @@ export function converterPages() {
         this.emitFile({
           type: "asset",
           fileName: "converter/preview.html",
-          source: bundle["index.html"].source.replace(
-            "<head>",
-            '<head><base href="../">',
-          ),
+          source: bundle["viewer/index.html"].source,
         });
       },
     },

@@ -23,6 +23,7 @@ vec4 ndSample(sampler2D image, vec2 uv, float level) {
 float ndSelect(float a, float b, bool condition) { return condition ? b : a; }
 vec3 ndSelect(vec3 a, vec3 b, bool condition) { return condition ? b : a; }
 vec3 ndSelect(vec3 a, vec3 b, bvec3 condition) { return mix(a, b, condition); }
+vec4 ndSelect(vec4 a, vec4 b, bvec4 condition) { return mix(a, b, condition); }
 `;
 
 /** GLSL functions, inputs and outputs of one denoiser fragment pass. */
@@ -84,8 +85,8 @@ export function neuralDenoiseGLSL(wgsl) {
       `${type} ${name}(${args.replace(/(\w+): (\w+)/g, "$2 $1")})`,
   );
   code = code.replace(
-    /\b(let|var) (\w+): (\w+)(\[\d+\])?/g,
-    (_, kind, name, type, count = "") => `${type} ${name}${count}`,
+    /\b(?:let|var) (\w+): (\w+)(\[\d+\])?/g,
+    (_, name, type, count = "") => `${type} ${name}${count}`,
   );
   code = code.replace(
     /const (\w+) = (\w+)(\[\d+\])?\(/g,
@@ -105,6 +106,10 @@ export function neuralDenoiseGLSL(wgsl) {
     "return ndLoad(depthTexture, p, 0).r;",
   );
   code = code.replace(/\bselect\(/g, "ndSelect(");
+  code = code.replace(
+    "magnitude >= uvec4(0x7f800000u)",
+    "greaterThanEqual(magnitude, uvec4(0x7f800000u))",
+  );
   code = code.replace(
     /all\(h.uv >= vec2\(0.0\)\)/g,
     "all(greaterThanEqual(h.uv, vec2(0.0)))",

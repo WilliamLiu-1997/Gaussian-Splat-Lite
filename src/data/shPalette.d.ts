@@ -21,6 +21,7 @@ export declare class ShPalette {
   prepareUpload(queue: PendingUploads): boolean;
   uploadPending(renderer: GaussianSplatCompatibleRenderer): void;
   word(label: number, coefficient: number): number;
-  bind(uniforms: Record<string, THREE.IUniform>): void;
+  /** Palette models use no SH blocks, so the palette and labels take blocks 0 and 1. */
+  bind(uniforms: Record<string, THREE.IUniform>, labels: THREE.Texture): void;
   dispose(): void;
 }

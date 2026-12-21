@@ -16,8 +16,8 @@ export declare function unionSplatBounds(
 ): void;
 export declare function resetSplatBounds(bounds: Float32Array): void;
 export declare function getSplatShDegree(extra: SplatExtra): 0 | 1 | 2 | 3 | 4;
-/** Two base textures plus per-splat SH blocks or one shared-palette label texture. */
-export declare function getSplatTextureCount(
+/** Logical records per splat, including SH blocks or a single palette label. */
+export declare function getSplatRecordCount(
   numSh: number,
   indexedSh?: boolean,
 ): number;
@@ -27,19 +27,28 @@ export declare function createSplatTextureArrays(
   numSh: number,
   indexedSh?: boolean,
 ): Uint32Array<ArrayBuffer>[];
-/** Packed texture storage; capacity includes padding, but excludes sort centers. */
+/** Packed texture storage; capacity includes padding. */
 export declare function getSplatTextureBytes(
   capacity: number,
   numSh: number,
   indexedSh?: boolean,
 ): number;
-/** Retained CPU arrays, including sort centers and extra attribute buffers. */
+/** Retained CPU arrays, including extra attribute buffers. */
 export declare function getSplatByteLength(data: {
   splatArrays: readonly Uint32Array[];
-  sortCenters?: Float32Array;
+  fileIndices?: Uint32Array;
   storageOrder?: Uint32Array;
+  inputToStorage?: Uint32Array;
   centerOnlyBoundingBox?: Float32Array;
   boundingBox?: Float32Array;
   spatialBounds?: Float32Array;
   extra: SplatExtra;
 }): number;
+
+export declare function lowerBound(values: Uint32Array, value: number): number;
+
+/** Checks forEachSplat() arguments, also where no Splat would be visited. */
+export declare function checkForEachSplatArgs(
+  callback: unknown,
+  step: number,
+): void;

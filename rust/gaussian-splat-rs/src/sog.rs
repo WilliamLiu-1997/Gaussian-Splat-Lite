@@ -57,15 +57,10 @@ pub struct SogDecodeSession {
 #[wasm_bindgen]
 impl SogDecodeSession {
     #[wasm_bindgen(constructor)]
-    pub fn new(metadata: &str, max_sh: Option<u32>, blind: Option<bool>) -> Result<Self, JsValue> {
+    pub fn new(metadata: &str, max_sh: u32, blind: bool) -> Result<Self, JsValue> {
         Ok(Self {
-            decoder: SogDecoder::new(
-                SplatsData::new(4),
-                metadata,
-                max_sh.unwrap_or(4) as usize,
-                blind.unwrap_or(true),
-            )
-            .map_err(js_error)?,
+            decoder: SogDecoder::new(SplatsData::new(4), metadata, max_sh as usize, blind)
+                .map_err(js_error)?,
         })
     }
 
@@ -101,7 +96,6 @@ impl SogDecodeSession {
         let blind = serde_json::to_string(self.decoder.blind_metadata()).unwrap();
         let output = self.decoder.into_splats().into_splat_object();
         Reflect::set(&output, &"blind".into(), &js_sys::JSON::parse(&blind)?)?;
-        Reflect::set(&output, &"fileType".into(), &"sog".into())?;
         Ok(output)
     }
 }

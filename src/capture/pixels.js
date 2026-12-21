@@ -4,7 +4,13 @@ import {
   usesNativeWebGPU,
 } from "../rendering/rendererUtils.js";
 /** Packed RGBA8, with the bottom row first on every backend. */
-export async function readPixels(renderer, target, pixels, face = 0) {
+export async function readPixels(
+  renderer,
+  target,
+  pixels,
+  face = 0,
+  height = target.height,
+) {
   if (
     target.texture.format !== THREE.RGBAFormat ||
     target.texture.type !== THREE.UnsignedByteType
@@ -13,7 +19,7 @@ export async function readPixels(renderer, target, pixels, face = 0) {
       "Splat capture readback requires an RGBA UnsignedByte target",
     );
   }
-  const { width, height } = target;
+  const { width } = target;
   if (!isWebGPURenderer(renderer)) {
     await renderer.readRenderTargetPixelsAsync(
       target,
@@ -29,7 +35,7 @@ export async function readPixels(renderer, target, pixels, face = 0) {
   const readback = await renderer.readRenderTargetPixelsAsync(
     target,
     0,
-    0,
+    usesNativeWebGPU(renderer) ? target.height - height : 0,
     width,
     height,
     0,

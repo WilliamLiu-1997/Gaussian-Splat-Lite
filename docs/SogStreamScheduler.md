@@ -2,17 +2,19 @@
 
 [Back to documentation](../README.md#documentation)
 
-Shows large SOG `lod-meta.json` scenes with camera-driven detail, keeping coarser surroundings ready as the camera turns. It supports version 1 and older unversioned indexes with SOG v1–v3 chunks, on WebGPU and WebGL2. SH4 chunks retain all four bands by default; use `maxSh` to keep fewer. For an ordinary `.sog` file or `meta.json`, use [SplatMesh](SplatMesh.md). For a `.lcc2` scene, use [Lcc2StreamScheduler](Lcc2StreamScheduler.md).
+Stream a large SOG scene with camera-driven detail. Pass the `lod-meta.json` URL to `addSource()`, then call `getSource(id)` to access that input's [StreamSource](StreamSource.md "getSource(id)").
+
+The scheduler keeps coarser surroundings ready as the camera turns. It supports version 1 and older unversioned indexes with SOG v1–v3 chunks on WebGPU and WebGL2. SH4 chunks retain all four bands by default. Use `maxSh` to keep fewer.
+
+For an ordinary `.sog` file or `meta.json`, use [SplatMesh](SplatMesh.md). For a `.lcc2` scene, use [Lcc2StreamScheduler](Lcc2StreamScheduler.md).
 
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new SogStreamScheduler({
-  splatBudget: 3_000_000,
-});
+const streaming = new SogStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
-const sourceId = await streaming.addSource({ url: "/scene/lod-meta.json" });
+const sourceId = streaming.addSource({ url: "/scene/lod-meta.json" });
 
 renderer.setAnimationLoop(() => {
   streaming.update();
@@ -35,17 +37,21 @@ To display a streamed scene:
 1. Add `streaming.group` to the scene. Move, rotate, scale, or hide the scene through this group.
 2. Register the camera.
 3. Add each input with `streaming.addSource(options)`.
-4. Call `streaming.update()` before every render.
+4. Call `streaming.update()` before every render. In XR, see [WebXR](#webxr) for where to call it.
 
-Streamed models support [SDF edits](SplatEdit.md) and [picking](SplatMesh.md#raycasting). Their data is read-only. Read a hit with `hit.object.splats.getSplat(hit.index)` before the streaming selection updates.
+Streamed data is read-only. You can [pick Splats](GaussianSplatRenderer.md#gpu-picking) and apply [edits and shader modifiers](SplatEdit.md#streaming-inputs) to each input.
+
+After [raycasting](SplatMesh.md#raycasting), `hit.splat.index` identifies the Splat within its chunk file. You can still read `hit.splat` when the level of detail changes.
 
 Use a scene-level [SplatEditBlind](SplatEditBlind.md) edit to select SOG v3 Blind fields throughout the streamed scene. Set `blindData: false` if you do not need them, to reduce memory use.
 
-Read the application-defined `extras` of an input's `lod-meta.json` with `streaming.getSceneExtra(sourceId)` after awaiting `addSource()`. After picking, `hit.object.splats.sceneExtra` holds the same value, and `hit.object.splats.extra` holds the chunk's own; see [Splats](Splats.md).
+Read the application-defined `extras` of an input's `lod-meta.json` with `streaming.getSource(sourceId).getSceneExtra()` after awaiting the source's `initialized` promise. After picking, `hit.object.splats.sceneExtra` holds the same value, and `hit.object.splats.extra` holds the chunk's own; see [Splats](Splats.md).
 
 ## Detail and loading
 
 The scene first appears at coarse detail and refines as finer data loads. Detail already on screen stays visible until its replacement is ready, and changes fade over `fadeDurationMs`.
+
+`splatBudget` sets a target across all inputs, including enabled environments. The visible count can exceed it during loading and fades or when an environment alone exceeds the budget. Reduce `maxSh` or the budget to use less memory.
 
 ## Multiple inputs
 
@@ -56,40 +62,42 @@ const streaming = new SogStreamScheduler({
   splatBudget: 3_000_000,
   maxConcurrentLoads: 4,
 });
-const [buildingsId, landscapeId] = await Promise.all([
-  streaming.addSource({
-    url: "/scene/buildings/lod-meta.json",
-    lodBaseDistance: 100,
-  }),
-  streaming.addSource({
-    url: "/scene/landscape/lod-meta.json",
-    environment: false,
-    lodBaseDistance: 20,
-    lodMultiplier: 3,
-  }),
+const buildingsId = streaming.addSource({
+  url: "/scene/buildings/lod-meta.json",
+  lodBaseDistance: 100,
+});
+const landscapeId = streaming.addSource({
+  url: "/scene/landscape/lod-meta.json",
+  environment: false,
+  lodBaseDistance: 20,
+  lodMultiplier: 3,
+});
+
+await Promise.all([
+  streaming.getSource(buildingsId).initialized,
+  streaming.getSource(landscapeId).initialized,
 ]);
 ```
 
-Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Inputs share a splat budget, budget mode, and loading limit. Each input can override `lodBaseDistance` and `lodMultiplier`; omitted values follow the scheduler's settings. Set `environment: false` to skip an input's environment. Enabled environments count toward the shared splat budget.
+Each input can set `transform: THREE.Matrix4` to place its model relative to `streaming.group`; omitting it uses the identity. The matrix must be finite and invertible. The same URL can appear more than once as independent instances. Inputs share a splat budget, budget mode, and loading limit. Each input can override `lodBaseDistance`, `lodMultiplier`, and `lodBehindPenalty`; omitted values follow the scheduler's settings. Set `environment: false` to skip an input's environment. Enabled environments count toward the shared splat budget.
 
 Each `addSource()` call supplies its own `url`, `loadChunk`, `manager`, `requestHeader`, and `withCredentials` options. Use separate schedulers for inputs that need independent budgets.
 
 Each input has a stable numeric ID, assigned in addition order starting at `0`. Read the current IDs through `sourceIds`; deleting an input never renumbers other IDs, and IDs are never reused within a scheduler.
 
-Change an input's `transform`, `environment`, `lodBaseDistance`, or `lodMultiplier` with `setSourceSettings(id, settings)`. Omitted keys keep their values, and `undefined` returns a LOD setting to the scheduler's value. Loaded data is kept. `getSourceSettings(id)` returns a copy of the current settings. Both methods throw for an unknown or removed ID.
+To change an input after adding it, use its [StreamSource](StreamSource.md) from `streaming.getSource(id)`. It moves the input, changes its detail settings, and replaces its [shader modifiers and edits](SplatEdit.md#streaming-inputs) without reloading:
 
 ```js
-streaming.setSourceSettings(landscapeId, {
-  transform: new THREE.Matrix4().makeTranslation(60, 0, 0),
-  environment: true,
-  lodBaseDistance: undefined,
-});
+const landscape = streaming.getSource(landscapeId);
+landscape.setTransform(new THREE.Matrix4().makeTranslation(60, 0, 0));
+landscape.setEnvironment(true);
+landscape.setLodBaseDistance(undefined); // Follow the scheduler again.
 ```
 
 Add or remove individual inputs at runtime:
 
 ```js
-const buildingId = await streaming.addSource({
+const buildingId = streaming.addSource({
   url: "/scene/new-building/lod-meta.json",
   transform: new THREE.Matrix4().makeTranslation(120, 0, 0),
 });
@@ -97,76 +105,80 @@ const buildingId = await streaming.addSource({
 streaming.removeSource(buildingId); // Returns true; false if already absent.
 ```
 
-`addSource()` resolves to the source ID when metadata is ready; other inputs keep displaying their loaded data. A failed addition rejects its promise, calls `onError`, and removes only that input. Call `addSource()` again to retry.
+`addSource()` returns the source ID immediately. Await `streaming.getSource(id).initialized` for that input's metadata. A metadata load failure rejects `initialized`, calls `onError`, and removes only that input. Call `addSource()` again to retry.
 
-`removeSource(id)` immediately removes that input, cancels its requests, and releases its data. `sourceIds` includes pending additions; removing one rejects its promise with `AbortError`. An empty scheduler accepts new additions.
+`removeSource(id)` immediately removes that input, cancels its requests, and releases its data. `sourceIds` includes pending additions; removing one rejects its `initialized` promise with `AbortError`. An empty scheduler accepts new additions.
 
-`firstRenderable` stays pending after construction until data is displayed or additions/removals leave an empty scene. It does not wait for every input or reset for later additions. Keep updating and rendering while waiting. Await `addSource()` for metadata.
+`firstRenderable` stays pending after construction until data is displayed or additions/removals leave an empty scene. It does not wait for every input or reset for later additions. Keep updating and rendering while waiting.
 
 ## Cameras
 
 Detail depends on distance and camera direction, so cameras need no resolution. Regions outside the view remain part of the same budget, with less detail behind the camera. This keeps surrounding content ready for turns, at the cost of some detail in the current view. Register several cameras to load detail for all of them; each region follows the camera requesting the finest detail.
 
-If large regions, such as backgrounds, stay too detailed at a distance, increase `lodDistanceShrink`. It is off by default.
-
 ### WebXR
 
-In WebXR, register `renderer.xr.getCamera()` in place of your camera, as shown for [RadStreamScheduler](RadStreamScheduler.md#webxr). Detail is chosen for each eye.
+In WebXR, register `renderer.xr.getCamera()`. Call `streaming.update()` after Three.js updates the eyes, for example in `scene.onBeforeRender`. See the [WebXR update examples](RadStreamScheduler.md#webxr).
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `splatBudget` | `3_000_000` | Splat budget, including the environment when enabled. Higher values allow more detail and use more memory |
-| `maxSh` | `4` | Maximum SH degree, an integer from `0` to `4`. Lower values use less memory; `0` keeps only the base color. Set at creation |
-| `blindData` | `true` | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md). Set at creation; `false` omits it when using the built-in loader |
-| `splatBudgetMode` | `"target"` | `"target"` refines detail across inputs toward the budget. `"limit"` caps detail at the configured distance bands and reduces it when needed to fit the budget |
-| `lodBaseDistance` | `100` | Default base LOD distance in world units, compensated for the camera's field of view. Sets the requested detail in `"limit"` mode and the relative detail between inputs in `"target"` mode. Must be finite and positive |
-| `lodMultiplier` | `2` | Default distance multiplier between successive LOD levels in both modes. Must be finite and at least `1` |
-| `lodBehindPenalty` | `5` | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1` |
-| `lodDistanceShrink` | `0` | How strongly detail is reduced in regions much larger than the others of their input, from `0` (off) to `1` |
-| `fadeDurationMs` | `200` | Duration of the fade when the scene first appears and when detail changes; `0` switches instantly |
-| `cooldownMs` | `2000` | How long detail that is no longer shown stays in memory, ready for reuse; `0` releases it at once |
-| `maxConcurrentLoads` | `4` | Maximum number of chunk files loading at once; input metadata loads independently |
-| `onChange` | — | Called when the scene needs a redraw |
-| `onError` | Logs to the console | Called when loading fails: `(error, url)` |
+| Option               | Type                                    | Default                    | Description                                                                                                                                                                                                              |
+| -------------------- | --------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `splatBudget`        | `number`                                | 1.5M mobile / 2.5M desktop | Splat budget, including the environment when enabled. Higher values allow more detail and use more memory                                                                                                                |
+| `maxSh`              | `number`                                | `4`                        | Maximum SH degree, an integer from `0` to `4`. Lower values use less memory; `0` keeps only the base color. Set at creation                                                                                              |
+| `blindData`          | `boolean`                               | `true`                     | Load SOG v3 Blind data for [SplatEditBlind](SplatEditBlind.md). Set at creation; `false` omits it when using the built-in loader                                                                                         |
+| `splatBudgetMode`    | `"target" \| "limit"`                   | `"target"`                 | `"target"` refines detail across inputs toward the budget. `"limit"` caps detail at the configured distance bands and reduces it when needed to fit the budget                                                           |
+| `lodBaseDistance`    | `number`                                | `100`                      | Default base LOD distance in world units, compensated for the camera's field of view. Sets the requested detail in `"limit"` mode and the relative detail between inputs in `"target"` mode. Must be finite and positive |
+| `lodMultiplier`      | `number`                                | `2`                        | Default distance multiplier between successive LOD levels in both modes. Must be finite and at least `1`. Values below `1.2` are raised to `1.2`                                                                         |
+| `lodBehindPenalty`   | `number`                                | `5`                        | Content directly behind a camera is treated as this many times farther away, easing off toward its sides. `1` treats all directions alike. Must be finite and at least `1`                                               |
+| `fadeDurationMs`     | `number`                                | `200`                      | Fade time in milliseconds for the first view and detail changes. Must be finite and nonnegative. Use `0` to switch instantly                                                                                             |
+| `cooldownMs`         | `number`                                | `0`                        | Time to keep unused detail, in milliseconds. Must be finite and nonnegative. `0` allows immediate release                                                                                                                |
+| `maxConcurrentLoads` | `number`                                | `4`                        | Maximum simultaneous chunk loads, a positive integer. Input metadata loads independently                                                                                                                                 |
+| `onChange`           | `() => void`                            | —                          | Called when the scene needs a redraw                                                                                                                                                                                     |
+| `onError`            | `(error: unknown, url: string) => void` | Logs to the console        | Called when loading fails                                                                                                                                                                                                |
 
-Each `addSource(options)` call accepts:
+### addSource() options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `url` | Required | URL of the scene's `lod-meta.json` |
-| `transform` | Identity | Input placement in the group's coordinates, as a finite, invertible `THREE.Matrix4` |
-| `environment` | `true` | Load the input's environment; set to `false` to skip it |
-| `lodBaseDistance` | Scheduler value | Override the base LOD distance for this input. Must be finite and positive |
-| `lodMultiplier` | Scheduler value | Override the distance multiplier for this input. Must be finite and at least `1` |
-| `manager` | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers |
-| `requestHeader` / `withCredentials` | `{}` / `false` | Request settings. Headers and credentials are not sent to files on other origins |
-| `loadChunk` | Built-in loader | Load chunk files yourself: `(url, signal) => Promise<Splats>`. The scheduler takes ownership of the returned data |
+| Option             | Type                                                    | Default                       | Description                                                                                                              |
+| ------------------ | ------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `url`              | `string`                                                | Required                      | URL of the scene's `lod-meta.json`                                                                                       |
+| `transform`        | `THREE.Matrix4`                                         | Identity                      | Place the input in the group's coordinates. The matrix must be finite and invertible                                     |
+| `shaderModifiers`  | `readonly SplatModifier[]`                              | `[]`                          | Ordered shader modifiers for this input, including meshes loaded later                                                   |
+| `edits`            | `readonly (SplatEdit \| SplatEditBlind)[]`              | `[]`                          | SDF or Blind edit groups for this input                                                                                  |
+| `environment`      | `boolean`                                               | `true`                        | Load the input's environment; set to `false` to skip it                                                                  |
+| `lodBaseDistance`  | `number`                                                | Scheduler value               | Override the base LOD distance for this input. Must be finite and positive                                               |
+| `lodMultiplier`    | `number`                                                | Scheduler value               | Override the distance multiplier for this input. Must be finite and at least `1`. Values below `1.2` are raised to `1.2` |
+| `lodBehindPenalty` | `number`                                                | Scheduler value               | Override how strongly detail behind the camera is reduced for this input. Must be finite and at least `1`                |
+| `manager`          | `THREE.LoadingManager`                                  | `THREE.DefaultLoadingManager` | Three.js loading manager, including its URL modifiers                                                                    |
+| `requestHeader`    | `Record<string, string>`                                | `{}`                          | Request headers. Headers and credentials are not sent to files on other origins                                          |
+| `withCredentials`  | `boolean`                                               | `false`                       | Include credentials for requests to the input’s origin                                                                   |
+| `loadChunk`        | `(url: string, signal: AbortSignal) => Promise<Splats>` | Built-in loader               | Load chunks yourself. The scheduler takes ownership of the returned data                                                 |
 
-## Properties and methods
+## Properties
 
-| API | Description |
-| --- | --- |
-| `group` | Group created by this scheduler to hold the streamed scene |
-| `splatBudget` | Change it at any time to adjust detail. Must be a positive integer; includes the environment when enabled |
-| `maxSh` | Read-only maximum SH degree chosen at creation |
-| `splatBudgetMode` | Switch between `"target"` and `"limit"` without reloading |
-| `lodBaseDistance` | Change the default base LOD distance without reloading; inputs with their own value keep it |
-| `lodMultiplier` | Change the default spacing between LOD levels without reloading; inputs with their own value keep it |
-| `lodBehindPenalty` | Change how strongly detail behind the camera is reduced, in both modes, without reloading |
-| `lodDistanceShrink` | Change the distance correction for oversized regions, in both modes, without reloading |
-| `firstRenderable` | Readiness promise; see [Multiple inputs](#multiple-inputs) for its lifetime and [Error recovery](#error-recovery) for failures |
-| `setCamera(camera)` / `deleteCamera(camera)` | Add or remove a camera that chooses detail. `hasCamera(camera)` and `cameras` report the registered ones |
-| `sourceIds` | Snapshot of the current source IDs in insertion order, including pending additions |
-| `addSource(options)` | Add an input; returns a promise of its stable ID when metadata is ready |
-| `removeSource(id)` | Immediately cancel and release one input; returns whether it existed |
-| `getSceneExtra(id)` | Application-defined JSON from this input's `lod-meta.json.extras`; `undefined` while metadata is pending or if absent. Throws for an unknown or removed ID |
-| `setSourceSettings(id, settings)` / `getSourceSettings(id)` | Change an input's `transform`, `environment`, `lodBaseDistance`, or `lodMultiplier` without reloading, or read a copy of its settings |
-| `update()` | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered |
-| `getBoundingBox()` | Box around the scene in the group's coordinates; includes each input once its `addSource()` promise resolves |
-| `stats` | Visible Splats, loading progress, and estimated CPU/GPU memory use (`residentCpuBytes` / `residentGpuBytes`) |
-| `dispose()` | Stop loading and release the scene. Pending readiness and addition promises reject with `AbortError` |
+| Property           | Description                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `group`            | Group created by this scheduler to hold the streamed scene                                                                     |
+| `splatBudget`      | Change it at any time to adjust detail. Must be a positive integer; includes the environment when enabled                      |
+| `maxSh`            | Read-only maximum SH degree chosen at creation                                                                                 |
+| `splatBudgetMode`  | Switch between `"target"` and `"limit"` without reloading                                                                      |
+| `lodBaseDistance`  | Change the default base LOD distance without reloading; inputs with their own value keep it                                    |
+| `lodMultiplier`    | Change the default spacing between LOD levels without reloading; inputs with their own value keep it                           |
+| `lodBehindPenalty` | Change how strongly detail behind the camera is reduced, in both modes, without reloading                                      |
+| `firstRenderable`  | Readiness promise; see [Multiple inputs](#multiple-inputs) for its lifetime and [Error recovery](#error-recovery) for failures |
+| `cameras`          | Read-only. The registered cameras                                                                                              |
+| `sourceIds`        | Snapshot of the current source IDs in insertion order, including pending additions                                             |
+| `stats`            | Visible Splats, loading progress, and estimated CPU/GPU memory use (`residentCpuBytes` / `residentGpuBytes`)                   |
+
+## Methods
+
+| Method                                                             | Description                                                                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `setCamera(camera)` / `deleteCamera(camera)` / `hasCamera(camera)` | Add or remove a camera that chooses detail, or check whether one is registered                                                      |
+| `addSource(options)`                                               | Add an input and return its stable ID immediately                                                                                   |
+| `removeSource(id)`                                                 | Immediately cancel and release one input; returns whether it existed                                                                |
+| `getSource(id)`                                                    | Return the [StreamSource](StreamSource.md) for this ID, including pending additions. Returns `undefined` for unknown or removed IDs |
+| `update()`                                                         | Advance detail selection, loading, and fades. Call it before every render; it throws if no camera is registered                     |
+| `dispose()`                                                        | Stop loading and release the scene. Pending `firstRenderable` and `source.initialized` promises reject with `AbortError`            |
 
 ### On-demand rendering
 
@@ -175,6 +187,8 @@ Request a redraw from `onChange`, and keep calling `update()` on every animation
 New data reaches the screen only when you render, so keep rendering while waiting for `firstRenderable`, even before anything is visible.
 
 ## Error recovery
+
+Errors thrown by `onChange` or `onError` are reported without stopping streaming.
 
 Temporary chunk download failures are retried automatically, waiting longer after each attempt, up to 30 seconds. This covers network errors and HTTP 408, 425, 429, and 5xx responses. Each retry calls `onChange`, so an on-demand render loop resumes loading when the connection returns.
 

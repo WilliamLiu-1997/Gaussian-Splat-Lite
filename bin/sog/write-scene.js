@@ -1,6 +1,6 @@
 import {
-  constants,
   accessSync,
+  constants,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -8,26 +8,25 @@ import {
   renameSync,
   statSync,
 } from "#gsl/files";
-import { Buffer } from "#gsl/host";
+import { sharedBuffer } from "#gsl/memory";
 import { chunkDirectory, openOutput, publishManifest } from "#gsl/output";
-import { basename, dirname, join } from "#gsl/path";
+import { dirname, join } from "#gsl/path";
+import { initialize } from "../core/input.js";
+import { SH_DIMS } from "../core/lod/records.js";
+import { Progress } from "../core/progress.js";
+import { removePath } from "../core/storage/Workspace.js";
+import { WorkerGroup, clusterers } from "../core/workers.js";
 import { GENERATOR } from "../generator.js";
-import { initialize } from "../rad/input.js";
-import { WorkerGroup, clusterers } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import { removePath, sharedBuffer } from "../rad/storage.js";
 import { orderChunks } from "./chunk-order.js";
 import { planChunks } from "./chunk-plan.js";
 import { encodeChunk } from "./encode.js";
+import { writeManifest } from "./manifest.js";
 import { finishTree } from "./regions.js";
-import { SH_DIMS } from "./splats.js";
 import { releaseWebp } from "./webp.js";
 import { writeChunk } from "./write-chunk.js";
 import { writeFile } from "./write-file.js";
 
 export function checkOutput(output) {
-  if (basename(output) !== "lod-meta.json")
-    throw new Error("Output must end in lod-meta.json");
   let parent = dirname(output);
   let stats = statSync(parent, { throwIfNoEntry: false });
   while (!stats) {
@@ -100,7 +99,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     else workspace.expect(plan.bytes);
     encoder = new WorkerGroup(
       threads,
-      { encoder: true, kernel, cancelled: workspace.cancelled },
+      { type: "encode-sog", kernel, cancelled: workspace.cancelled },
       { handle: (job) => encodeChunk(job, kernel, () => workspace.check()) },
       "SOG encoding",
     );
@@ -111,9 +110,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     }));
     const active = new Set();
 
-    let rangeCount = 0;
     for (const [level, leaves] of regions.leavesByLevel.entries()) {
-      rangeCount += leaves.length;
       const source = rows.levels[level];
       let first = 0;
       for (let start = 0, end; start < leaves.length; start = end) {
@@ -180,13 +177,10 @@ export async function writeScene(rows, regions, output, options, kernel) {
       source.dispose();
     }
     await Promise.all(active);
-    // The manifest may take the threads' memory and their chunks'.
     await closeEncoder();
     idle.length = 0;
     workspace.settle();
-    workspace.expect(
-      regions.leafCount * 1536 + rangeCount * 256 + filenames.length * 512,
-    );
+    workspace.expect(0);
     const manifest = {
       version: 1,
       asset: { generator: GENERATOR },
@@ -200,7 +194,7 @@ export async function writeScene(rows, regions, output, options, kernel) {
     };
     const path = join(staging, "lod-meta.json");
     bytes += await writeFile(openOutput(path, output, workspace), (write) =>
-      write(Buffer.from(JSON.stringify(manifest))),
+      writeManifest(manifest, write),
     );
     workspace.check();
     mkdirSync(chunks);

@@ -1,20 +1,18 @@
 import * as THREE from "three";
-import { CubeRenderTarget, PMREMGenerator } from "three/webgpu";
+import { CubeRenderTarget } from "three/webgpu";
 import { GaussianSplatRenderer } from "../rendering/GaussianSplatRenderer.js";
 import {
   isWebGPURenderer,
   usesNativeWebGPU,
 } from "../rendering/rendererUtils.js";
-import { WebGLCapture } from "./WebGLCapture.js";
-import { WebGPUCapture } from "./WebGPUCapture.js";
 import { downsamplePixels, readPixels } from "./pixels.js";
 import { withCaptureState } from "./rendererState.js";
+import { WebGLCapture } from "./WebGLCapture.js";
+import { WebGPUCapture } from "./WebGPUCapture.js";
 /** Optional offscreen capture and environment maps, independent of core rendering. */
 export class SplatCapture {
   constructor({ splatRenderer, target }) {
     this.disposed = false;
-    // Captures share one Splat renderer and its sort, so they run one at a time.
-    this.pending = Promise.resolve();
     // Keyed by `filter`: an environment capture keeps an earlier cube texture valid.
     this.cubeRenders = new Map();
     this.lastCube = null;
@@ -40,6 +38,13 @@ export class SplatCapture {
     });
     // The display renderer already runs each model's onFrame.
     this.captureRenderer.frameCallbacks = false;
+
+    // Queue the first capture behind effects prepared before this capture existed.
+    this.pending = splatRenderer.modifierPrograms.attachCapture(
+      this.captureRenderer.modifierPrograms,
+    );
+    // The first queued capture reports any initialization error.
+    this.pending.catch(() => {});
   }
   initializeTarget(target) {
     const {
@@ -81,6 +86,9 @@ export class SplatCapture {
   get renderer() {
     return this.splatRenderer.renderer;
   }
+  get needsRender() {
+    return this.captureRenderer.dirty;
+  }
   get stencilBuffer() {
     const { renderer } = this;
     // The attributes are null while the WebGL context is lost.
@@ -97,7 +105,7 @@ export class SplatCapture {
     return result;
   }
   async renderCapture(
-    { scene, camera },
+    { scene, camera, waitForSort },
     draw,
     radial = false,
     hideObjects = [],
@@ -110,6 +118,8 @@ export class SplatCapture {
       minAlpha: source.minAlpha,
       preBlurAmount: source.preBlurAmount,
       blurAmount: source.blurAmount,
+      focusDistance: source.focusDistance,
+      apertureRadius: source.apertureRadius,
       clipXY: source.clipXY,
       focalAdjustment: source.focalAdjustment,
       fastSort: source.fastSort,
@@ -131,26 +141,25 @@ export class SplatCapture {
     captureMaterial.stencilFail = sourceMaterial.stencilFail;
     captureMaterial.stencilZFail = sourceMaterial.stencilZFail;
     captureMaterial.stencilZPass = sourceMaterial.stencilZPass;
+
+    // An order from another scene, layer selection or cube can include hidden models.
+    const wait =
+      waitForSort ||
+      radial ||
+      this.targetScene !== scene ||
+      captureRenderer.layers.mask !== camera.layers.mask;
     captureRenderer.layers.mask = camera.layers.mask;
-    const request = {
+
+    await captureRenderer.update({
       scene,
       camera,
+      waitForSort: wait,
       excludedObjects:
         hideObjects.length > 0 ? new Set(hideObjects) : undefined,
-    };
-    // Models and their edits are shared with the display, so every capture
-    // checks them. Version checks reuse generated data and ordering while valid.
-    await captureRenderer.update(request);
-    // The display can update shared models while a WebGL sort is pending.
-    // Appearance changes refresh the data without repeating that sort.
-    if (
-      captureRenderer.display.mapping.some(
-        ({ node, version }) => node.version !== version,
-      )
-    ) {
-      await captureRenderer.update(request);
-    }
+    });
     this.assertActive();
+    this.targetScene = radial ? null : scene;
+
     // Suppress only other Splat draws, preserving their children's visibility.
     const layers = new Map();
     scene.traverse((object) => {
@@ -166,6 +175,9 @@ export class SplatCapture {
       for (const object of visibility.keys()) object.visible = false;
       scene.add(captureRenderer);
       withCaptureState(this.renderer, draw);
+      // A completed batch can still belong to an earlier view.
+      if (!wait && !captureRenderer.display.matchesView(camera))
+        captureRenderer.setDirty();
     } finally {
       scene.remove(captureRenderer);
       for (const [layer, mask] of layers) layer.mask = mask;
@@ -173,7 +185,7 @@ export class SplatCapture {
     }
   }
   /** Snapshots the camera now; the capture may wait for earlier ones. */
-  targetCapture({ scene, camera }) {
+  targetCapture({ scene, camera, waitForSort }) {
     this.assertActive();
     camera.updateWorldMatrix(true, false);
     const Camera = camera.constructor;
@@ -190,10 +202,13 @@ export class SplatCapture {
         target.dispose();
         target.stencilBuffer = stencilBuffer;
       }
-      await this.renderCapture({ scene, camera: captureCamera }, () => {
-        this.renderer.setRenderTarget(target);
-        this.capturePass.render(scene, captureCamera);
-      });
+      await this.renderCapture(
+        { scene, camera: captureCamera, waitForSort },
+        () => {
+          this.renderer.setRenderTarget(target);
+          this.capturePass.render(scene, captureCamera, target);
+        },
+      );
       if (target !== this.target) {
         [this.target, this.backTarget] = [this.backTarget, this.target];
       }
@@ -253,7 +268,7 @@ export class SplatCapture {
         // Generate cube mipmaps only after all six resolved faces are ready.
         if (face === 5) target.texture.mipmapsAutoUpdate = mipmapsAutoUpdate;
         renderer.setRenderTarget(target, face, camera.activeMipmapLevel);
-        this.capturePass.render(scene, camera.children[face]);
+        this.capturePass.render(scene, camera.children[face], target);
       }
       target.texture.needsPMREMUpdate = true;
     } finally {
@@ -360,10 +375,10 @@ export class SplatCapture {
     return this.enqueue(async () => {
       const cube = await capture();
       this.assertActive();
-      this.pmrem ??= isWebGPURenderer(this.renderer)
-        ? new PMREMGenerator(this.renderer)
-        : new THREE.PMREMGenerator(this.renderer);
-      const pmrem = this.pmrem;
+      if (!isWebGPURenderer(this.renderer)) {
+        this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+      }
+      const pmrem = this.pmrem ?? this.renderer.getPMREMGenerator();
       const target = withCaptureState(this.renderer, () =>
         pmrem.fromCubemap(cube),
       );
@@ -393,20 +408,25 @@ export class SplatCapture {
     });
   }
   dispose() {
-    if (this.disposed) return;
+    const done = this.captureRenderer.dispose();
+    if (this.disposed) return done;
     this.disposed = true;
-    this.captureRenderer.dispose();
+    this.splatRenderer.modifierPrograms.detachCapture(
+      this.captureRenderer.modifierPrograms,
+    );
     this.capturePass.dispose();
     this.target?.dispose();
     this.backTarget?.dispose();
     for (const { target } of this.cubeRenders.values()) target.dispose();
     this.pmrem?.dispose();
     this.target = undefined;
+    this.targetScene = null;
     this.backTarget = undefined;
     this.superPixels = undefined;
     this.targetPixels = undefined;
     this.cubeRenders.clear();
     this.lastCube = null;
     this.pmrem = null;
+    return done;
   }
 }

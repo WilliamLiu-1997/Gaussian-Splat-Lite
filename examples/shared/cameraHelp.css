@@ -1,0 +1,124 @@
+@import "./cornerControls.css";
+
+.camera-help-toggle {
+  position: fixed;
+  left: var(--corner-inset);
+  bottom: var(--corner-inset);
+  pointer-events: auto;
+}
+
+.statusbar {
+  padding-inline: calc(var(--camera-mode-width) + var(--camera-mode-right));
+}
+
+@media (max-width: 640px) {
+  .statusbar {
+    padding-inline: 0;
+    padding-bottom: var(--camera-mode-clearance);
+  }
+}
+
+#camera-help {
+  position: fixed;
+  inset: auto auto var(--camera-mode-clearance) var(--corner-inset);
+  width: min(14rem, calc(100% - 24px));
+  max-height: calc(
+    100dvh -
+    var(--site-header-height, 0px) -
+    var(--camera-mode-clearance) -
+    var(--corner-inset)
+  );
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--viewer-surface) 82%, transparent);
+  color: var(--viewer-control);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #camera-help {
+    opacity: 0;
+    transition:
+      opacity 150ms ease-out,
+      display 150ms allow-discrete,
+      overlay 150ms allow-discrete;
+  }
+
+  #camera-help:popover-open {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+body:has(#camera-mode input[value="fly"]:checked) .orbit-help,
+body:has(#camera-mode input[value="orbit"]:checked) .fly-help {
+  display: none;
+}
+
+#camera-help h2 {
+  margin: 0 0 0.5rem;
+  color: var(--viewer-heading);
+  font-size: 0.95rem;
+}
+
+#camera-help dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+#camera-help dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+#camera-help dd {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: var(--viewer-heading);
+}
+
+#camera-help dd svg {
+  width: 29px;
+  height: 22px;
+  fill: currentColor;
+}
+
+#camera-help kbd {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding-inline: 4px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 0.25rem;
+  background: rgb(var(--viewer-contrast) / 7%);
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+@media (pointer: coarse) {
+  #camera-help .mouse-help {
+    display: none;
+  }
+}
+
+@media not (pointer: coarse) {
+  #camera-help .touch-help {
+    display: none;
+  }
+}

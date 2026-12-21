@@ -1,9 +1,8 @@
 import { DefaultLoadingManager } from "three";
 import { ShPalette } from "../../../data/shPalette.js";
-import { WorkerTerminatedError } from "../../../runtime/WorkerRpc.js";
 import { abortable, linkedAbortController } from "../../../runtime/abort.js";
 import { getAssetBaseUrl } from "../../assetUrl.js";
-import { joinBytes, readResponse, requestOptions } from "../../source.js";
+import { readResponse, requestOptions } from "../../source.js";
 import { StreamWorkerPool } from "../StreamWorkerPool.js";
 import { ChunkStreamWorker } from "./ChunkStreamWorker.js";
 /** A retained worker cache; extraction transfers owned packed arrays to the caller. */
@@ -23,8 +22,6 @@ export class ChunkSource {
     return !this.released && !this.worker.disposed;
   }
   async extract(ranges) {
-    if (!this.alive)
-      throw new WorkerTerminatedError("Streaming chunk is no longer cached");
     return this.worker.call("extractRegions", { id: this.id, ranges });
   }
   dispose() {
@@ -37,13 +34,7 @@ export class ChunkSource {
 }
 /** Dedicated LOD worker, bounded decoders and retained chunk cache handles. */
 export class ChunkStreamLoader {
-  constructor(
-    maxConcurrentLoads,
-    maxSh,
-    onChange,
-    format = "sog",
-    blindData = true,
-  ) {
+  constructor(maxConcurrentLoads, maxSh, onChange, format, blindData) {
     this.format = format;
     this.maxSh = maxSh;
     this.blindData = blindData;
@@ -122,10 +113,10 @@ export class ChunkStreamLoader {
         signal,
       );
       signal.throwIfAborted();
-      const bytes = new Uint8Array(joinBytes(chunks, size)).buffer;
       const index = await this.lodWorker.call("parseIndex", {
         id,
-        bytes,
+        chunks,
+        size,
         baseUrl: getAssetBaseUrl(response.url || url) ?? resourceUrl,
         format: this.format,
       });

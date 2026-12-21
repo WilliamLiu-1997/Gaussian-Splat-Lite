@@ -7,7 +7,9 @@
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./examples.css" />
   </head>
-  <body>
+  <body class="site-page">
+    <!-- site-header: Examples -->
+
     <div class="examples-layout">
       <aside class="sidebar" id="examples-sidebar" aria-label="Example navigation">
         <header>
@@ -19,19 +21,11 @@
             </svg>
           </button>
         </header>
+        <input id="example-search" type="search" placeholder="Search…" aria-label="Search examples" aria-controls="example-list" />
+        <p id="example-empty" role="status" hidden>No matching examples.</p>
         <nav id="example-list" aria-label="Examples"></nav>
-        <a class="viewer-link" href="../" aria-label="Viewer" title="Viewer">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" /></svg>
-          <span class="viewer-label">Viewer</span>
-        </a>
       </aside>
-      <main id="example-stage">
-        <a id="example-source" class="corner-button" target="_blank" rel="noopener" aria-label="View source on GitHub" title="View source on GitHub">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-            <path d="m8 6-6 6 6 6m8-12 6 6-6 6" />
-          </svg>
-        </a>
-      </main>
+      <main id="example-stage"></main>
     </div>
     <script type="module" src="./examples.js"></script>
   </body>

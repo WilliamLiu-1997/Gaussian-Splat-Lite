@@ -1,3 +1,4 @@
+import { depthOfFieldOptions } from "../../shared/depthOfFieldOptions.js";
 export const renderOptionGroups = [
   {
     title: "Performance & diagnostics",
@@ -40,7 +41,7 @@ export const renderOptionGroups = [
     options: [
       {
         property: "stochastic",
-        label: "Stochastic",
+        label: "Stochastic (Performance Mode)",
         description:
           "Uses stochastic coverage. Off restores sorted alpha blending.",
         defaultValue: false,
@@ -77,7 +78,7 @@ export const renderOptionGroups = [
       {
         property: "sortRadial",
         description:
-          "Radial is stable while orbiting; Z-depth can match trained scenes more accurately.",
+          "Radial is steadier when turning in place. Z-depth can match trained scenes more accurately.",
         defaultValue: false,
         falseLabel: "Z-depth",
         trueLabel: "Radial",
@@ -87,15 +88,6 @@ export const renderOptionGroups = [
         label: "Fast sort",
         description:
           "Speeds up sorted rendering with a small loss of blending accuracy.",
-        defaultValue: true,
-        falseLabel: "Off",
-        trueLabel: "On",
-      },
-      {
-        property: "stochasticSort",
-        label: "Stochastic front sort",
-        description:
-          "Uses 16-bit front-to-back ordering to reduce overdraw. WebXR eyes share one head-based order. Off draws in source or compacted order.",
         defaultValue: true,
         falseLabel: "Off",
         trueLabel: "On",
@@ -187,6 +179,7 @@ export const renderOptionGroups = [
       },
     ],
   },
+  depthOfFieldOptions,
   {
     title: "Material pipeline",
     description: "How splats blend with the Three.js scene.",

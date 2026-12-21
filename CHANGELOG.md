@@ -7,6 +7,71 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Raised the minimum Three.js version to r188 (`three >=0.188.0`).
+- `addSource()` returns an ID immediately. Await `streaming.getSource(id).initialized` for metadata. For the first visible data from any input, keep rendering while you await `streaming.firstRenderable`.
+- Replace `getSourceSettings()` and `setSourceSettings()` with [methods on `streaming.getSource(id)`](docs/StreamSource.md). Read SOG metadata with `source.getSceneExtra()`. For scene bounds, [combine each input's `getBoundingBox()` result](docs/StreamSource.md#bounds).
+- Create a new streaming scheduler when switching Three.js renderers.
+- Remove `lodDistanceShrink` from SOG and LCC2 settings. Both now behave as if it were set to `0`.
+- `forEachSplat()` passes one object. Change callbacks such as `(index, center) => …` to `({ index, center }) => …`.
+- Reading and picking Splats now use [file indices](docs/Splats.md#indices). RAD indices can have gaps. `getSplat(index)` returns `undefined` for invalid indices and Splats no longer displayed.
+- For [Three.js raycasting](docs/SplatMesh.md#raycasting), replace `hit.index` with `hit.splat.index`. The hit retains the original Splat attributes even after streaming detail changes.
+- Remove `stochasticSort` from renderer options. Stochastic rendering always sorts front to back by Z-depth, regardless of `sortRadial`.
+- Disposing a mesh cancels initialization. Pending and future requests for `mesh.initialized` reject with `AbortError`.
+- `GaussianSplatRenderer.dispose()` and `SplatCapture.dispose()` now return promises. Await both before disposing the Three.js renderer.
+- Replace `SplatMesh.sdfEdits`, `SplatEdits` and `SplatEditGroup` with [SplatEdit](docs/SplatEdit.md) or [SplatEditBlind](docs/SplatEditBlind.md).
+- Use `forEachSplat()` and `forEachCenter()` to read model data. `Splats.copySplatRecords()` is now protected in TypeScript, and `Splats.copySortCenters()` was removed.
+- Removed `GaussianSplatRenderer.sortWorker`, `GaussianSplatRenderer.accumulators` and `utils.uploadU32DataTextureRows()`.
+
+### Added
+
+- Hover over or tap the FPS counter in the viewer and examples to see GPU time per draw on supported WebGPU and WebGL fallback devices.
+- Stack [shader modifiers](docs/SplatModifiers.md) to move, rotate, resize or recolor Splats without changing model data. Set parameters per mesh or streaming input and [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for rendering, picking and captures.
+- Build models from your own arrays or generate them in a worker with [ProceduralSplats](docs/ProceduralSplats.md).
+- [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and modifiers. Use `pick()` for a world-space ray or `pickPoints()` for multiple points in one view. Set the accumulated opacity threshold with `pickOpacity`.
+- Add [depth of field](docs/GaussianSplatRenderer.md#depth-of-field) to perspective views and captures with `focusDistance` and `apertureRadius`.
+- [Move, edit and inspect streaming inputs](docs/StreamSource.md) without reloading. Set `lodBehindPenalty` per input to control detail behind the camera.
+- [Sample every nth Splat](docs/Splats.md#sampling-splats) and skip unwanted attributes with `forEachSplat()`. Estimate texture memory with `getTextureByteLength()`.
+- Compare the same frame before and after denoising with [`NeuralDenoiseNode.getSourceTextureNode()`](docs/NeuralDenoiseNode.md).
+- The browser converter and viewer support ZIP64 scene archives larger than 4 GiB or containing more than 65,535 files.
+- Search the [documentation](https://gaussian-splat-lite.vercel.app/docs/) and explore the [interactive component map](https://gaussian-splat-lite.vercel.app/docs/ComponentMap.html). The site supports light and dark themes.
+- Search the [examples gallery](https://gaussian-splat-lite.vercel.app/examples/) and try 17 new examples, including Bubble Portals, Water Simulation, Paint, Interactive Deform and 3D Tiles.
+
+### Changed
+
+- Quality mode in [neural denoising](docs/NeuralDenoiseNode.md) and the Wind Maple example use fewer texture samples.
+- [SplatCapture](docs/SplatCapture.md) instances using the same `WebGPURenderer` now share its environment map generator. You still own each returned environment map.
+- On WebGL2, [2D captures](docs/SplatCapture.md#render-to-a-target) now draw the current view with the last completed Splat order by default. Pass `waitForSort: true` to sort and draw a screenshot in one frame.
+- SPZ v4 files decode faster and can include multiple Zstandard frames per attribute stream. Unknown extension frames are skipped. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
+- Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. Even small camera movements and rotations trigger a new sort in both rendering modes. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
+- Stochastic rendering uses less GPU memory on WebGPU and both WebGL2 backends.
+- In large scenes, WebGPU draws Splats faster and can sort them faster on devices with subgroup support. Both WebGL2 backends pick individual points faster.
+- The renderer prepares shaders at startup to reduce pauses on the first GPU pick, when switching rendering modes on WebGL2 and when entering WebXR on WebGPU.
+- The default `splatBudget` dropped from 3 million to 1.5 million on mobile and 2.5 million on desktop. Unused detail can now be released immediately (`cooldownMs` defaults to `0`, down from `2000`).
+- On mobile, [RAD](docs/RadStreamScheduler.md) now defaults to 512 MiB of CPU cache and 256 MiB of GPU cache. SOG and LCC2 now use a minimum `lodMultiplier` of `1.2`.
+- Exceptions in streaming callbacks `onChange` and `onError` are reported as uncaught errors. Streaming continues.
+- Neural denoising reduces flicker when the camera is still. `SplatCapture` and `NeuralDenoiseXR` now respect `WebGPURenderer.dithering`.
+- The [RAD](docs/BuildRad.md) and [SOG](docs/BuildSog.md) command-line converters cap `--memory-budget` at 90% of the process memory limit when Node.js reports one.
+- The viewer and examples now offer fly controls and save the selected renderer in the URL. Dragging and zooming target Splats at their displayed positions.
+
+### Deprecated
+
+- For `addSource()` in TypeScript, replace `RadStreamSourceSettings`, `SogStreamSourceSettings` and `Lcc2StreamSourceSettings` with the corresponding `*StreamSourceOptions` type.
+
+### Fixed
+
+- Fixed [neural denoising](docs/NeuralDenoiseNode.md) spreading invalid pixels across subsequent frames after a non-finite color sample or an intense HDR highlight.
+- Splat projection now matches the renderer's viewport size at fractional pixel ratios.
+- When `WebGPURenderer` uses WebGL2, resizing or disposing Splat buffers now releases their framebuffers.
+- In the viewer and examples, the camera keeps moving while the controls pick a new pivot during inertia.
+- Fixed misplaced Splats in [WebXR](docs/RadStreamScheduler.md#webxr) when only one eye is ready. Call `streaming.update()` after Three.js updates the eye cameras, for example in `scene.onBeforeRender`.
+- RAD scenes retain their colors if finer detail fails to load. Removing the last input during loading releases unused memory.
+- On WebGL2, awaiting `update()` or `shrinkResources()` from `onFrame` now waits for the requested work to finish.
+- `forEachCenter()` now reports the correct position for zero-size Splats.
+- Cancelling a queued load releases its data immediately.
+- Reduced texture use on WebGPU so effects such as Water Simulation fit the limit of 16 sampled textures per shader stage.
+
 ## [1.11.1] - 2026-11-28
 
 ### Added

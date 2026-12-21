@@ -1,156 +1,14 @@
 use std::cell::RefCell;
 
 use gaussian_splat_lib::decoder::{ChunkReceiver, MultiDecoder, SplatFileType};
-use js_sys::{Float32Array, Float64Array, Reflect, Uint32Array};
+use js_sys::{Float32Array, Uint32Array};
 use wasm_bindgen::prelude::*;
 
 use crate::{
     decoder::ChunkDecoder,
     raycast::{raycast_splat_ellipsoids, RaycastTables},
-    sort::{self, sort32_centers_internal, Sort32Buffers},
     splats::SplatsData,
 };
-
-thread_local! {
-    static SORT32_BUFFERS: RefCell<Sort32Buffers> = RefCell::new(Sort32Buffers::default());
-}
-
-#[wasm_bindgen]
-pub fn set_sort_center_state(
-    center_update_range_indices: Uint32Array,
-    update_centers: Float32Array,
-    matrix_update_range_indices: Uint32Array,
-    update_matrices: Float64Array,
-    range_mesh_ids: Uint32Array,
-    range_bases: Uint32Array,
-    range_counts: Uint32Array,
-) {
-    if range_mesh_ids.length() != range_bases.length()
-        || range_bases.length() != range_counts.length()
-    {
-        wasm_bindgen::throw_str("Sort range mesh/base/count arrays must have equal lengths");
-    }
-    let mut expected_update_values = 0_u64;
-    for index in 0..center_update_range_indices.length() {
-        let range_index = center_update_range_indices.get_index(index);
-        if range_index >= range_counts.length() {
-            wasm_bindgen::throw_str("Sort center update range index is out of bounds");
-        }
-        expected_update_values =
-            expected_update_values.saturating_add(range_counts.get_index(range_index) as u64 * 3);
-    }
-    if expected_update_values != update_centers.length() as u64 {
-        wasm_bindgen::throw_str("Sort center update data length does not match its ranges");
-    }
-    for index in 0..matrix_update_range_indices.length() {
-        if matrix_update_range_indices.get_index(index) >= range_counts.length() {
-            wasm_bindgen::throw_str("Sort matrix update range index is out of bounds");
-        }
-    }
-    if update_matrices.length() != matrix_update_range_indices.length().saturating_mul(16) {
-        wasm_bindgen::throw_str("Sort matrix update data length does not match its ranges");
-    }
-
-    SORT32_BUFFERS.with_borrow_mut(|buffers| {
-        buffers.mesh_generation += 1;
-        let generation = buffers.mesh_generation;
-        for index in 0..range_mesh_ids.length() {
-            let mesh_id = range_mesh_ids.get_index(index) as usize;
-            buffers.ensure_mesh(mesh_id).generation = generation;
-        }
-        let mut previous_mesh_ids = std::mem::take(&mut buffers.range_mesh_ids);
-        for &mesh_id in &previous_mesh_ids {
-            if buffers.meshes[mesh_id as usize].generation != generation {
-                buffers.clear_mesh(mesh_id as usize);
-            }
-        }
-
-        let mut center_offset = 0_u32;
-        for index in 0..center_update_range_indices.length() {
-            let range_index = center_update_range_indices.get_index(index);
-            let mesh_id = range_mesh_ids.get_index(range_index) as usize;
-            let center_values = range_counts.get_index(range_index) * 3;
-            let mesh = buffers.ensure_mesh(mesh_id);
-            mesh.raw_centers.resize(center_values as usize, f32::NAN);
-            update_centers
-                .subarray(center_offset, center_offset + center_values)
-                .copy_to(&mut mesh.raw_centers);
-            mesh.radial_centers.clear();
-            center_offset += center_values;
-        }
-
-        for index in 0..matrix_update_range_indices.length() {
-            let range_index = matrix_update_range_indices.get_index(index);
-            let mesh_id = range_mesh_ids.get_index(range_index) as usize;
-            let mut matrix = [0.0_f64; 16];
-            update_matrices
-                .subarray(index * 16, (index + 1) * 16)
-                .copy_to(&mut matrix);
-            buffers.set_mesh_matrix(mesh_id, matrix);
-        }
-
-        previous_mesh_ids.resize(range_mesh_ids.length() as usize, 0);
-        range_mesh_ids.copy_to(&mut previous_mesh_ids);
-        buffers.range_mesh_ids = previous_mesh_ids;
-        buffers.range_bases.resize(range_bases.length() as usize, 0);
-        range_bases.copy_to(&mut buffers.range_bases);
-        buffers
-            .range_counts
-            .resize(range_counts.length() as usize, 0);
-        range_counts.copy_to(&mut buffers.range_counts);
-    });
-}
-
-#[wasm_bindgen]
-#[allow(clippy::too_many_arguments)] // Flat scalars keep the JS/WASM sort call allocation-free.
-pub fn sort32_centers(
-    num_splats: u32,
-    camera_x: f64,
-    camera_y: f64,
-    camera_z: f64,
-    direction_x: f32,
-    direction_y: f32,
-    direction_z: f32,
-    radial: bool,
-    fast_sort: bool,
-    front_sort: bool,
-    ordering: Uint32Array,
-) -> u32 {
-    let max_splats = ordering.length() as usize;
-
-    let result: Result<u32, String> = SORT32_BUFFERS.with_borrow_mut(|buffers| {
-        let camera = [camera_x, camera_y, camera_z];
-        let direction = [direction_x, direction_y, direction_z];
-        let active_splats = if front_sort {
-            sort::sort16_centers_front_internal(
-                buffers,
-                max_splats,
-                num_splats as usize,
-                camera,
-                direction,
-            )
-        } else {
-            sort32_centers_internal(
-                buffers,
-                max_splats,
-                num_splats as usize,
-                camera,
-                direction,
-                radial,
-                fast_sort,
-            )
-        }?;
-
-        if active_splats > 0 {
-            ordering
-                .subarray(0, active_splats)
-                .copy_from(&buffers.ordering[..active_splats as usize]);
-        }
-        Ok(active_splats)
-    });
-    // JS exceptions do not unwind Rust; release the RefCell borrow first.
-    result.unwrap_or_else(|err| wasm_bindgen::throw_str(&err))
-}
 
 fn parse_file_type(file_type: Option<String>) -> Result<Option<SplatFileType>, JsValue> {
     file_type
@@ -164,10 +22,9 @@ fn parse_file_type(file_type: Option<String>) -> Result<Option<SplatFileType>, J
 pub fn decode_to_splats(
     file_type: Option<String>,
     path_name: Option<String>,
-    max_sh: Option<u32>,
+    max_sh: u32,
 ) -> Result<ChunkDecoder, JsValue> {
     let file_type = parse_file_type(file_type)?;
-    let max_sh = max_sh.unwrap_or(4);
     if max_sh > 4 {
         return Err(JsValue::from_str("maxSh must be between 0 and 4"));
     }
@@ -179,14 +36,7 @@ pub fn decode_to_splats(
     );
     let on_finish = |receiver: Box<dyn ChunkReceiver>| {
         let decoder: Box<MultiDecoder<SplatsData>> = receiver.into_any().downcast().unwrap();
-        let file_type = decoder.file_type.unwrap();
-        let object = decoder.into_splats().into_splat_object();
-        Reflect::set(
-            &object,
-            &JsValue::from_str("fileType"),
-            &JsValue::from(file_type.to_enum_str()),
-        )?;
-        Ok(JsValue::from(object))
+        Ok(decoder.into_splats().into_splat_object().into())
     };
 
     Ok(ChunkDecoder::new(Box::new(decoder), Box::new(on_finish)))

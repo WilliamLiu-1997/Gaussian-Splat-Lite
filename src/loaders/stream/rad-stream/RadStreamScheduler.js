@@ -3,23 +3,47 @@ import { RAD_POOL_PAGE_COUNT } from "../../../data/defines.js";
 import { PendingUploads } from "../../../data/pendingUploads.js";
 import { getSplatByteLength } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
-import { StreamCameras, streamViews } from "../StreamCameras.js";
+import { StreamCameras, streamViewKey, streamViews } from "../StreamCameras.js";
+import { StreamSourceEffects } from "../StreamSourceEffects.js";
 import {
+  checkLodBehindPenalty,
   checkStreamTransform,
+  mobileStreamBudgets,
   notifyStreamChange,
   notifyStreamError,
   positiveInteger,
   streamRetryAt,
   streamSettings,
 } from "../streamOptions.js";
+import { selectionIndexBytes } from "./prepareRadSelection.js";
+import { RadDisplay } from "./RadDisplay.js";
 import { RadPagePools } from "./RadPagePools.js";
-import { RadStreamBatch } from "./RadStreamBatch.js";
 import { RadStreamLoader } from "./RadStreamLoader.js";
-import {
-  preparationRequestBytes,
-  selectionIndexBytes,
-} from "./prepareRadSelection.js";
+import { RadStreamSource } from "./RadStreamSource.js";
 import { radChunkIndex, radPageCosts, radPoolBytes } from "./radLod.js";
+
+function pixelScale(camera, resolution) {
+  const viewport = camera.viewport;
+  const width = viewport?.z ?? resolution?.x;
+  const height = viewport?.w ?? resolution?.y;
+  if (width === undefined || height === undefined)
+    throw new Error(
+      "RAD camera has no resolution; call setResolution() or setResolutionFromRenderer()",
+    );
+  const p = camera.projectionMatrix.elements;
+  return Math.max(Math.abs(p[0]) * width, Math.abs(p[5]) * height) / 2;
+}
+
+// A retained hit follows its input's published page location without keeping the input alive.
+function resolvePageView(inputRef, index) {
+  const input = inputRef.deref();
+  if (!input || input.controller.signal.aborted) return;
+  const meta = input.metadata.header.meta;
+  if (!Number.isSafeInteger(index) || index < 0 || index >= meta.count) return;
+  const page = input.pages.get(radChunkIndex(meta, index));
+  return page?.storage?.pool?.views.get(input)?.source;
+}
+
 function pendingPageBytes(page) {
   // Registration copies are charged separately once decoding completes.
   if (page.storage?.phase === "decoded")
@@ -40,8 +64,6 @@ export class RadStreamScheduler {
     this.abort = new AbortController();
     this.streamCameras = new StreamCameras();
     this.pages = new Set();
-    this.pools = new RadPagePools(this);
-    this.matrix = new THREE.Matrix4();
     this.inputs = new Map();
     this.nextSourceId = 0;
     this.sourceRevision = 0;
@@ -61,6 +83,7 @@ export class RadStreamScheduler {
     this.uploads = new PendingUploads(this.group);
     const settings = streamSettings(options, 3);
     this._splatBudget = settings.splatBudget;
+    this._lodBehindPenalty = settings.lodBehindPenalty;
     this._maxSh = settings.maxSh;
     this._splatBudgetTolerance = budgetTolerance(
       options.splatBudgetTolerance ?? 0.1,
@@ -69,11 +92,15 @@ export class RadStreamScheduler {
     this.fadeDurationMs = settings.fadeDurationMs;
     this.maxConcurrentLoads = settings.maxConcurrentLoads;
     this.maxResidentCpuBytes = positiveInteger(
-      options.maxResidentCpuBytes ?? 2 * 1024 * 1024 * 1024,
+      options.maxResidentCpuBytes ??
+        mobileStreamBudgets?.maxResidentCpuBytes ??
+        2 * 1024 * 1024 * 1024,
       "maxResidentCpuBytes",
     );
     this.maxResidentGpuBytes = positiveInteger(
-      options.maxResidentGpuBytes ?? 1024 * 1024 * 1024,
+      options.maxResidentGpuBytes ??
+        mobileStreamBudgets?.maxResidentGpuBytes ??
+        1024 * 1024 * 1024,
       "maxResidentGpuBytes",
     );
     this.loader = new RadStreamLoader(
@@ -82,6 +109,8 @@ export class RadStreamScheduler {
       () => this.changed(),
       (error) => this.stopRefinement(error),
     );
+    this.display = new RadDisplay(this);
+    this.pools = new RadPagePools(this);
     this.firstRenderable = new Promise((resolve, reject) => {
       this.resolveFirst = resolve;
       this.rejectFirst = reject;
@@ -92,8 +121,8 @@ export class RadStreamScheduler {
   get sourceIds() {
     return [...this.inputs.keys()];
   }
-  /** Resolves to a stable ID once this input's metadata is ready. */
-  addSource(options) {
+  /** Add an input and return its stable ID immediately. */
+  addSource({ shaderModifiers, edits, lodBehindPenalty, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("RAD detail selection has stopped");
@@ -104,14 +133,17 @@ export class RadStreamScheduler {
       transform: checkStreamTransform(
         options.transform ?? new THREE.Matrix4(),
       ).clone(),
+      lodBehindPenalty:
+        lodBehindPenalty === undefined
+          ? undefined
+          : checkLodBehindPenalty(lodBehindPenalty),
       bounds: new THREE.Box3(),
       controller: new AbortController(),
       pages: new Map(),
     };
-    this.inputs.set(input.id, input);
-    const ready = this.initializeSource(input, options);
-    void ready.catch(() => {});
-    return ready;
+    input.effects = new StreamSourceEffects({ shaderModifiers, edits });
+    input.resolveView = resolvePageView.bind(null, new WeakRef(input));
+    return RadStreamSource.register(this, this.inputs, input, options);
   }
   /** Cancel and release one input without changing other IDs or displayed cuts. */
   removeSource(id) {
@@ -124,16 +156,16 @@ export class RadStreamScheduler {
     this.loader.removeSource(id);
     for (const page of input.pages.values()) {
       page.load?.abort();
-      this.releasePage(page);
+      this.pools.release(page);
       this.pages.delete(page);
       this.wanted.delete(page);
-      this.displayed?.pages.delete(page);
+      this.display.current?.pages.delete(page);
       this.rootPages.delete(page);
     }
     input.pages.clear();
     this.pools.removeViews(input);
     this.updatePageBudget();
-    if (!this.rootPages.size) this.displayed = undefined;
+    if (!this.rootPages.size) this.display.current = undefined;
     this.revision++;
     this.pools.releaseEmpty();
     this.checkFirstRenderable();
@@ -142,21 +174,8 @@ export class RadStreamScheduler {
     this.changed();
     return true;
   }
-  /** A source's current settings; IDs are never renumbered or reused. */
-  getSourceSettings(id) {
-    return { transform: this.input(id).transform.clone() };
-  }
-  /** Change an input's transform; loaded data is kept. */
-  setSourceSettings(id, { transform }) {
-    const input = this.input(id);
-    if (transform === undefined) return;
-    input.transform.copy(checkStreamTransform(transform));
-    for (const batch of this.pools.viewsOf(input)) {
-      batch.matrix.copy(input.transform);
-      batch.matrixWorldNeedsUpdate = true;
-    }
-    this.revision++;
-    this.changed();
+  getSource(id) {
+    return this.inputs.get(id)?.handle;
   }
   input(id) {
     const input = this.inputs.get(id);
@@ -181,6 +200,17 @@ export class RadStreamScheduler {
   get maxSh() {
     return this._maxSh;
   }
+  /** Effective distance multiplier directly behind a camera; 1 disables it. */
+  get lodBehindPenalty() {
+    return this._lodBehindPenalty;
+  }
+  set lodBehindPenalty(value) {
+    if (value === this._lodBehindPenalty) return;
+    this._lodBehindPenalty = checkLodBehindPenalty(value);
+    this.invalidatePendingSelection();
+    this.revision++;
+    void this.requestSelection();
+  }
   /** Allowed fractional budget overshoot; zero forbids overshoot. */
   get splatBudgetTolerance() {
     return this._splatBudgetTolerance;
@@ -200,12 +230,12 @@ export class RadStreamScheduler {
     return this.streamCameras.has(camera);
   }
   /**
-   * Select detail for this camera on each update; set its resolution too. For
-   * WebXR register renderer.xr.getCamera(): it selects with its eyes' combined
-   * frustum, sized by an eye's viewport. Returns whether the camera was newly
-   * added.
+   * Select detail at this camera's resolution. For WebXR, register renderer.xr.getCamera()
+   * to select from the midpoint between the eyes using their viewport sizes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera) {
+    if (this.disposed) return false;
     return this.streamCameras.add(camera);
   }
   /** Stop selecting detail for this camera. Returns whether it was registered. */
@@ -225,7 +255,7 @@ export class RadStreamScheduler {
   }
   get stats() {
     const loader = this.loader.stats;
-    const ready = this.ready?.selection;
+    const ready = this.display.ready?.selection;
     const stats = {
       visibleSplats: 0,
       visibleMeshes: 0,
@@ -236,7 +266,7 @@ export class RadStreamScheduler {
       residentGpuBytes: loader.paletteBytes,
       pendingBytes:
         this.loader.pendingRegistrationBytes +
-        (this.preparation?.bytes ?? 0) +
+        (this.display.preparation?.bytes ?? 0) +
         this.pools.pendingBytes +
         selectionIndexBytes(ready?.sources),
       loadingChunks: 0,
@@ -253,12 +283,12 @@ export class RadStreamScheduler {
       stats.allocatedPages += pool.slots.length;
       for (const page of pool.slots) if (!page) stats.freePages++;
       stats.residentCpuBytes += pool.storage.getByteLength();
-      stats.residentGpuBytes += pool.storage.textureByteLength;
+      stats.residentGpuBytes += pool.storage.getTextureByteLength();
     }
     for (const batch of this.pools.views()) {
       stats.residentMeshes++;
       stats.residentCpuBytes += batch.source.getByteLength();
-      stats.residentGpuBytes += batch.source.textureByteLength;
+      stats.residentGpuBytes += batch.source.getTextureByteLength();
       if (this.shown && batch.numSplats > 0) {
         stats.visibleSplats += batch.numSplats;
         stats.visibleMeshes++;
@@ -273,7 +303,7 @@ export class RadStreamScheduler {
       }
       if (page.storage?.phase === "resident") {
         stats.residentChunks++;
-        if (this.wanted.has(page) && this.displayed?.pages.has(page))
+        if (this.wanted.has(page) && this.display.current?.pages.has(page))
           readyPages++;
       }
       if (page.load) stats.loadingChunks++;
@@ -287,27 +317,14 @@ export class RadStreamScheduler {
           ? 1
           : this.wanted.size
             ? readyPages / this.wanted.size
-            : Number(!!this.displayed && !this.refinementStopped);
+            : Number(!!this.display.current && !this.refinementStopped);
     }
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
-  /** Group-local root bounds plus selected Gaussian extents; approximate while streaming. */
-  getBoundingBox() {
-    const box = new THREE.Box3();
-    if (this.disposed) return box;
-    for (const { bounds, transform } of this.inputs.values())
-      if (!bounds.isEmpty()) box.union(bounds.clone().applyMatrix4(transform));
-    // Coarse centers can cluster inside large Gaussians. Include their extent
-    // here so callers can frame the scene without inspecting owned batches.
-    for (const batch of this.pools.views()) {
-      if (!batch.numSplats) continue;
-      box.union(batch.getBoundingBox(false).applyMatrix4(batch.matrix));
-    }
-    return box;
-  }
   async initializeSource(input, options) {
     const { id, controller } = input;
+    controller.signal.throwIfAborted();
     try {
       const metadata = await this.loader.addSource(
         id,
@@ -327,15 +344,7 @@ export class RadStreamScheduler {
       this.updatePageBudget();
       if (this.splatBudget < this.rootPages.size)
         throw new Error("splatBudget must cover every RAD input root");
-      const { cpu, gpu } = this.rootPoolBytes();
-      if (cpu > this.maxResidentCpuBytes)
-        throw new Error(
-          `RAD maxResidentCpuBytes must be at least ${cpu} bytes for these inputs`,
-        );
-      if (gpu > this.maxResidentGpuBytes)
-        throw new Error(
-          `RAD maxResidentGpuBytes must be at least ${gpu} bytes for these inputs`,
-        );
+      this.checkRootBudget();
       if (metadata.header.meta.count) this.wanted.add(this.page(id, 0));
       this.sourceRevision++;
       this.invalidatePendingSelection();
@@ -358,8 +367,8 @@ export class RadStreamScheduler {
       throw error;
     }
   }
-  /** Resident bytes of the pools that hold every input's root page. */
-  rootPoolBytes() {
+  /** Check the pools required to keep every input root resident. */
+  checkRootBudget() {
     const roots = new Map();
     for (const input of this.inputs.values()) {
       if (!input.metadata?.header.meta.count) continue;
@@ -377,7 +386,14 @@ export class RadStreamScheduler {
       cpu += bytes.cpu;
       gpu += bytes.gpu;
     }
-    return { cpu, gpu };
+    if (cpu > this.maxResidentCpuBytes)
+      throw new Error(
+        `RAD maxResidentCpuBytes must be at least ${cpu} bytes for these inputs`,
+      );
+    if (gpu > this.maxResidentGpuBytes)
+      throw new Error(
+        `RAD maxResidentGpuBytes must be at least ${gpu} bytes for these inputs`,
+      );
   }
   updatePageBudget() {
     let pages = 0;
@@ -426,12 +442,11 @@ export class RadStreamScheduler {
     for (const batch of this.pools.views())
       batch.layers.mask = this.group.layers.mask;
     if (this.refinementStopped) {
-      let changed = this.updateFade(now);
+      let changed = this.display.updateFade(now);
       changed = this.pools.releaseUnused(now, true) || changed;
       if (changed) this.changed();
       return changed;
     }
-    this.group.updateWorldMatrix(true, false);
     let shown = cameras.length > 0;
     for (let object = this.group; object; object = object.parent)
       shown &&= object.visible;
@@ -445,37 +460,10 @@ export class RadStreamScheduler {
         this.cancelUnusedLoads();
       }
     }
-    this.views = [];
-    for (const camera of streamViews(cameras)) {
-      // A WebXR camera is sized by an eye's viewport: a headset has only
-      // physical pixels.
-      const viewport = camera.viewport;
-      const resolution = this.streamCameras.getResolution(camera);
-      const width = viewport?.z ?? resolution?.x;
-      const height = viewport?.w ?? resolution?.y;
-      if (width === undefined || height === undefined)
-        throw new Error(
-          "RAD camera has no resolution; call setResolution() or setResolutionFromRenderer()",
-        );
-      this.matrix
-        .copy(camera.matrixWorld)
-        .invert()
-        .multiply(this.group.matrixWorld);
-      const p = camera.projectionMatrix.elements;
-      this.views.push({
-        viewFromObject: this.matrix.elements.slice(),
-        projectionRows: [p[0], p[4], p[8], p[12], p[1], p[5], p[9], p[13]],
-        pixelScale:
-          Math.max(Math.abs(p[0]) * width, Math.abs(p[5]) * height) / 2,
-        orthographic: camera.isOrthographicCamera === true,
-      });
-    }
-    const key = this.views
-      .map(
-        (view) =>
-          `${view.viewFromObject.join(",")}/${view.projectionRows.join(",")}/${view.pixelScale}/${view.orthographic}`,
-      )
-      .join(";");
+    this.views = streamViews(cameras, this.group, (camera) =>
+      pixelScale(camera, this.streamCameras.getResolution(camera)),
+    );
+    const key = streamViewKey(this.views);
     if (key !== this.lastViewKey) {
       this.lastViewKey = key;
       this.revision++;
@@ -483,8 +471,16 @@ export class RadStreamScheduler {
     if (shown)
       for (const page of this.rootPages)
         if (page.storage?.slot === undefined) this.wanted.add(page);
-    changed = this.updateFade(now) || changed;
-    if (shown) this.reservePages();
+    changed = this.display.updateFade(now) || changed;
+    if (shown) {
+      this.reservePages();
+      // Waiting cut pages first, then the latest traversal's priority order.
+      const pages = this.display.ready
+        ? new Set([...this.display.ready.pages, ...this.wanted])
+        : this.wanted;
+      changed = this.pools.write(pages) || changed;
+    }
+
     if (this.pools.busy) {
       changed = this.pools.update() || changed;
       // Traversal and loading do not depend on slot placement.
@@ -495,40 +491,18 @@ export class RadStreamScheduler {
       if (changed) this.changed();
       return changed;
     }
-    // Waiting cut pages first, then the latest traversal's priority order.
-    if (shown)
-      changed =
-        this.pools.write(
-          new Set([...(this.ready?.pages ?? []), ...this.wanted]),
-        ) || changed;
-    const preparation = this.preparation;
-    if (preparation?.result && !this.displayed?.transition) {
-      this.preparation = undefined;
-      if (!preparation.cancelled && shown)
-        changed =
-          this.applySelection(preparation.result, preparation.pools, now) ||
-          changed;
-    }
+    changed = this.display.publishPrepared(now, shown) || changed;
     // Reclaim over-budget pools before another cut starts preparing or fading.
     // Keep expired caches until a pending view/budget decision can reuse them.
     const allowRelease = !shown || this.lastRequestedRevision === this.revision;
     changed = this.pools.releaseUnused(now, allowRelease) || changed;
     // Keep drawing the old cut until its replacement is prepared.
-    if (
-      this.ready &&
-      !this.pools.busy &&
-      !this.preparation &&
-      !this.displayed?.transition &&
-      this.selectionPagesReady(this.ready.selection)
-    ) {
-      const { selection: selected, reselect } = this.ready;
-      this.ready = undefined;
-      if (selected.changedChunks.length) void this.prepareSelection(selected);
-      else
-        changed =
-          this.applySelection({ selection: selected, fade: false }, [], now) ||
-          changed;
-      if (reselect) this.revision++;
+    if (!this.pools.busy) {
+      const ready = this.display.takeReady();
+      if (ready) {
+        changed = this.display.start(ready, now) || changed;
+        if (ready.reselect) this.revision++;
+      }
     }
     if (shown) {
       void this.requestSelection();
@@ -537,11 +511,6 @@ export class RadStreamScheduler {
     if (changed) this.changed();
     return changed;
   }
-  get selectionBaselineId() {
-    return this.preparation && !this.preparation.cancelled
-      ? this.preparation.selectionId
-      : (this.displayed?.selectionId ?? 0);
-  }
   async requestSelection() {
     if (
       this.disposed ||
@@ -549,7 +518,7 @@ export class RadStreamScheduler {
       !this.shown ||
       this.traversal ||
       // Let the waiting cut and budget reclamation run before pinning more pages.
-      (this.ready && this.pools.overBudget) ||
+      (this.display.ready && this.pools.overBudget) ||
       !this.rootPages.size ||
       !this.views.length ||
       this.lastRequestedRevision === this.revision
@@ -566,51 +535,55 @@ export class RadStreamScheduler {
     )
       return;
     const sourceRevision = this.sourceRevision;
-    const previousId = this.selectionBaselineId;
+    const previousId = this.display.selectionBaselineId;
     const splatBudget = this.splatBudget;
     const splatBudgetTolerance = this.splatBudgetTolerance;
+    const lodBehindPenalty = this.lodBehindPenalty;
     this.traversal = traversal;
     this.lastRequestedRevision = this.revision;
     const started = performance.now();
     let accepted = false;
     try {
-      const selection = await this.loader.selectLod({
-        views: this.views,
-        sources: [...this.inputs.values()]
-          .filter((input) => input.metadata)
-          .map((input) => ({
-            id: input.id,
-            numSh: input.storageSh,
-            transform: input.transform.elements,
-            pageCpuBytes: input.costs.cpu,
-            pageGpuBytes: input.costs.gpu,
-          })),
-        splatBudget,
-        splatBudgetTolerance,
-        maxResidentCpuBytes:
-          this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
-        maxResidentGpuBytes:
-          this.maxResidentGpuBytes - this.loader.residentGpuOverheadBytes,
-        pixelThreshold: 1,
-        residentChunks,
-        previousId,
-        displayedId: this.displayed?.selectionId,
-        readyId: this.ready?.selection.selectionId,
-        fade: this.fadeDurationMs > 0,
-      });
+      const { wantedChunks, touchedChunks, ...selection } =
+        await this.loader.selectLod({
+          views: this.views,
+          sources: [...this.inputs.values()]
+            .filter((input) => input.metadata)
+            .map((input) => ({
+              id: input.id,
+              numSh: input.storageSh,
+              transform: input.transform.elements,
+              lodBehindPenalty: input.lodBehindPenalty ?? lodBehindPenalty,
+              pageCpuBytes: input.costs.cpu,
+              pageGpuBytes: input.costs.gpu,
+            })),
+          splatBudget,
+          splatBudgetTolerance,
+          maxResidentCpuBytes:
+            this.maxResidentCpuBytes - this.loader.residentCpuOverheadBytes,
+          maxResidentGpuBytes:
+            this.maxResidentGpuBytes - this.loader.residentGpuOverheadBytes,
+          pixelThreshold: 1,
+          residentChunks,
+          previousId,
+          displayedId: this.display.current?.selectionId,
+          readyId: this.display.ready?.selection.selectionId,
+          fade: this.fadeDurationMs > 0,
+        });
       if (
         this.disposed ||
         sourceRevision !== this.sourceRevision ||
         !this.shown ||
         splatBudget !== this.splatBudget ||
-        splatBudgetTolerance !== this.splatBudgetTolerance
+        splatBudgetTolerance !== this.splatBudgetTolerance ||
+        lodBehindPenalty !== this.lodBehindPenalty
       )
         return;
       this.lodTimeMs = performance.now() - started;
       // Keep the selected tree path while its reserved pages await writing.
-      this.wanted = new Set(this.selectionPages(selection.wantedChunks));
-      for (const page of this.selectionPages(selection.touchedChunks))
-        this.wanted.add(page);
+      this.wanted = new Set(this.selectionPages(wantedChunks));
+      const pages = new Set(this.selectionPages(touchedChunks));
+      for (const page of pages) this.wanted.add(page);
       const now = performance.now();
       // Track even undecoded requests under their input for source-local removal.
       for (const page of this.wanted) page.lastUsed = now;
@@ -619,27 +592,11 @@ export class RadStreamScheduler {
       this.pump();
       // Publishing the prepared cut preserves this baseline. Starting or
       // cancelling preparation changes it and requires a fresh fade decision.
-      if (this.selectionBaselineId !== previousId) {
+      if (this.display.selectionBaselineId !== previousId) {
         this.lastRequestedRevision = -1;
-        this.changed();
         return;
       }
-      if (
-        this.ready &&
-        !this.displayed?.transition &&
-        !this.selectionPagesReady(selection)
-      ) {
-        // Finish the waiting cut instead of chasing newly decoded pages forever.
-        // Loading still follows the latest result; refresh after publication.
-        this.ready.reselect = true;
-      } else {
-        this.ready = {
-          selection,
-          pages: new Set(this.selectionPages(selection.touchedChunks)),
-          reselect: false,
-        };
-      }
-      this.changed();
+      this.display.queue(selection, pages);
     } catch (error) {
       if (sourceRevision === this.sourceRevision) this.stopRefinement(error);
     } finally {
@@ -655,14 +612,12 @@ export class RadStreamScheduler {
           performance.now(),
           accepted || !this.shown,
         );
-        if (released || revision !== this.revision) {
-          this.changed();
-          this.pump();
-        }
+        const reclaimed = released || revision !== this.revision;
+        if (reclaimed) this.pump();
+        // Dispatch the latest view before notifying the application.
+        void this.requestSelection();
+        if (reclaimed || (accepted && !this.refinementStopped)) this.changed();
       }
-      // Updates overwrite views/revision while this task runs. Dispatch their
-      // latest snapshot immediately; ready results never block the next task.
-      void this.requestSelection();
     }
   }
   *selectionPages(chunks) {
@@ -670,188 +625,31 @@ export class RadStreamScheduler {
     for (let offset = 0; offset < chunks.length; offset += 2)
       yield this.page(chunks[offset], chunks[offset + 1]);
   }
-  selectionPagesReady(selection) {
-    // Shared and outgoing nodes are already displayed; only changed pages may
-    // still be unwritten. Ancestors need not delay publishing the selected cut.
-    for (const page of this.selectionPages(selection.changedChunks))
-      if (page.storage?.phase !== "resident") return false;
-    return true;
-  }
-  /** Snapshot pool selections for these cuts, locating pages by their storage. */
-  snapshotPools(sources, pools, locate = (page) => page.storage) {
-    const rangesByPool = new Map(pools.map((pool) => [pool, []]));
-    for (const cut of sources) {
-      const input = this.input(cut.source);
-      const indices = cut.fade?.indices ?? cut.indices;
-      // Resolve source-local file indices once per page, including unpublished moves.
-      for (let start = 0; start < indices.length; ) {
-        const chunk = radChunkIndex(input.metadata.header.meta, indices[start]);
-        const page = input.pages.get(chunk);
-        const storage = page && locate(page);
-        const slot = storage?.slot;
-        if (slot === undefined)
-          throw new Error("RAD cut references a retired page");
-        const pageEnd = page.base + page.count;
-        let end = start + 1;
-        let high = indices.length;
-        while (end < high) {
-          const middle = Math.floor((end + high) / 2);
-          if (indices[middle] < pageEnd) end = middle + 1;
-          else high = middle;
-        }
-        rangesByPool.get(storage.pool)?.push({
-          start,
-          end,
-          slot,
-          chunkIndex: page.index,
-          sourceBase: page.base,
-          input: input.id,
-        });
-        start = end;
-      }
-    }
-    return Array.from(rangesByPool, ([pool, ranges]) =>
-      pool.storage.snapshotSelection(ranges),
-    );
-  }
-  async prepareSelection(selection) {
-    let preparation;
-    try {
-      const changedPools = new Set();
-      for (const page of this.selectionPages(selection.changedChunks)) {
-        const pool = page.storage?.pool;
-        if (!pool) throw new Error("RAD transition references a retired page");
-        changedPools.add(pool);
-      }
-      const pools = this.snapshotPools(selection.sources, [...changedPools]);
-      preparation = {
-        selectionId: selection.selectionId,
-        // Pin physical slots until the reply, even when cancelled or hidden.
-        pages: new Set(this.pools.pages()),
-        // Same order as the worker's pool snapshots and results.
-        pools: [...changedPools],
-        cancelled: false,
-        bytes:
-          // Reserve both the displayed and post-fade cuts.
-          preparationRequestBytes(selection.sources, pools, 2) +
-          selection.changedChunks.byteLength +
-          selection.touchedChunks.byteLength +
-          selection.wantedChunks.byteLength,
-      };
-      this.preparation = preparation;
-      const result = await this.loader.prepareSelection({ selection, pools });
-      if (this.preparation !== preparation) return;
-      if (preparation.cancelled) {
-        this.preparation = undefined;
-      } else preparation.result = result;
-    } catch (error) {
-      if (this.disposed || this.preparation !== preparation) return;
-      this.preparation = undefined;
-      this.lastRequestedRevision = -1;
-      if (!preparation?.cancelled) this.stopRefinement(error);
-    }
-    // A cancelled task releases its pool pins on either success or failure.
-    if (preparation?.cancelled)
-      this.pools.releaseUnused(performance.now(), true);
-    this.changed();
-  }
-  applySelection(prepared, pools, now) {
-    const { selection, fade } = prepared;
-    this.commitPools(prepared.pools, pools);
-    this.displayed = {
-      // The worker retains the baseline; the main thread only needs its ID.
-      selectionId: selection.selectionId,
-      pages: new Set(this.selectionPages(selection.touchedChunks)),
-      transition: fade ? { startedAt: now, pools } : undefined,
-    };
-    this.cancelUnusedLoads();
-    if (selection.sources.some((cut) => cut.indices.length) && !fade)
-      this.resolveFirst(this);
-    return pools.length > 0;
-  }
-  commitPools(prepared, pools) {
-    for (const [index, pool] of pools.entries()) {
-      const result = prepared[index];
-      pool.storage.commitSelection(result);
-      const views = new Map();
-      for (const cut of result.cuts) {
-        const input = this.inputs.get(cut.input);
-        const batch = pool.views.get(input) ?? this.createView(pool, input);
-        batch.commitSelection(cut);
-        if (batch.parent !== this.group) this.group.add(batch);
-        views.set(input, batch);
-        pool.views.delete(input);
-      }
-      for (const batch of pool.views.values()) batch.dispose();
-      pool.views = views;
-    }
-  }
   invalidatePendingSelection() {
     this.pools.cancel();
-    this.ready = undefined;
-    // A cancelled preparation still owns its physical slots until the reply.
-    if (this.preparation?.result) this.preparation = undefined;
-    else if (this.preparation) this.preparation.cancelled = true;
+    this.display.invalidate();
   }
   clearSelectionState() {
     this.invalidatePendingSelection();
-    this.displayed = undefined;
+    this.display.current = undefined;
     this.wanted.clear();
   }
   /** Worker snapshots and waiting cuts pin pages without renewing cooldown. */
   isPagePinned(page) {
-    return (
-      this.traversal?.has(page) ||
-      this.ready?.pages.has(page) ||
-      this.preparation?.pages.has(page) ||
-      this.pools.isMerging(page)
-    );
+    return this.traversal?.has(page) || this.display.pins(page);
   }
   cancelUnusedLoads() {
     for (const page of this.pages.values()) {
       if (
         !this.wanted.has(page) &&
         !this.isPagePinned(page) &&
+        !this.pools.isMerging(page) &&
         !this.rootPages.has(page)
       ) {
         page.load?.abort();
-        if (page.storage?.phase === "decoded") this.releasePage(page);
+        if (page.storage?.phase === "decoded") this.pools.release(page);
       }
     }
-  }
-  updateFade(now) {
-    const displayed = this.displayed;
-    const transition = displayed?.transition;
-    if (!displayed || !transition) return false;
-    const progress = THREE.MathUtils.clamp(
-      (now - transition.startedAt) / this.fadeDurationMs,
-      0,
-      1,
-    );
-    if (
-      progress > 0 &&
-      this.group.children.some((batch) => batch.numSplats > 0)
-    )
-      this.resolveFirst(this);
-    let changed = false;
-    if (progress === 1) displayed.transition = undefined;
-    for (const pool of transition.pools) {
-      // A pool released mid-fade has no views left to fade.
-      if (!this.pools.has(pool)) continue;
-      if (progress === 1) {
-        const faded = pool.storage.finishFade();
-        for (const [input, batch] of pool.views) {
-          changed = batch.finishFade(faded) || changed;
-          if (batch.numSplats === 0) {
-            batch.dispose();
-            pool.views.delete(input);
-          }
-        }
-      } else if (pool.storage.setFadeProgress(progress))
-        for (const batch of pool.views.values())
-          changed = batch.fadeChanged() || changed;
-    }
-    return changed;
   }
   page(sourceId, index) {
     const input = this.input(sourceId);
@@ -925,7 +723,7 @@ export class RadStreamScheduler {
       this.revision++;
     } catch (error) {
       if (active()) {
-        if (registration) this.releasePage(page);
+        if (registration) this.pools.release(page);
         page.error = error;
         page.retryAt = streamRetryAt(error, page.failures++);
         this.checkFirstRenderable();
@@ -950,29 +748,11 @@ export class RadStreamScheduler {
     if (input.bounds.min.equals(input.bounds.max))
       input.bounds.expandByScalar(Math.max(0.001, data.rootRadius));
   }
-  /** One input's records in this pool, with its own transform. */
-  createView(pool, input) {
-    const batch = new RadStreamBatch(
-      pool.storage,
-      input.numSh,
-      pool.storage.indexedSh ? this.loader.palette(input.id) : undefined,
-    );
-    batch.matrixAutoUpdate = false;
-    batch.matrix.copy(input.transform);
-    batch.matrixWorldNeedsUpdate = true;
-    batch.layers.mask = this.group.layers.mask;
-    return batch;
-  }
-  /** File indices of the displayed cut, for rebuilding views after page moves. */
-  async snapshotDisplayed() {
-    const id = this.displayed?.selectionId;
-    return id ? this.loader.snapshotSelection(id) : [];
-  }
   reservePages() {
     if (this.pools.busy) return;
     // Missing pages are ordered by the LOD traversal's refinement priority.
     for (const page of this.wanted) {
-      const storage = page?.storage;
+      const storage = page.storage;
       if (storage?.phase !== "decoded" || storage.slot !== undefined) continue;
       if (!this.pools.reserve(page)) {
         // Reclaim capacity when no slot is free and no new pool fits.
@@ -982,20 +762,24 @@ export class RadStreamScheduler {
       if (!page.registration) this.revision++;
     }
   }
-  releasePage(page) {
-    this.pools.release(page);
+  pageReleased(page) {
     page.registration = undefined;
     // Removing an input releases both worker caches in one message per worker.
     if (!page.input.controller.signal.aborted)
       this.loader.releaseChunk(page.index, page.input.id);
     this.revision++;
   }
+  get canConsolidate() {
+    return (
+      !this.traversal && !this.display.preparation && !this.refinementStopped
+    );
+  }
   isPageRequired(page) {
     const storage = page.storage;
     const slot = storage?.slot;
     return (
       this.rootPages.has(page) ||
-      this.displayed?.pages.has(page) ||
+      this.display.current?.pages.has(page) ||
       this.wanted.has(page) ||
       (slot !== undefined && storage.pool.storage.isPageSelected(slot))
     );
@@ -1014,14 +798,16 @@ export class RadStreamScheduler {
     if (this.disposed || this.refinementStopped) return;
     this.pools.cancel();
     this.refinementStopped = true;
-    this.ready = undefined;
-    this.preparation = undefined;
+    this.display.stop();
     this.wanted.clear();
     this.retryTimer.dispose();
     for (const page of this.pages.values()) page.load?.abort(error);
-    this.loader.dispose();
+    this.loader.stop();
+    for (const input of this.inputs.values())
+      if (input.indexedSh && this.pools.viewsOf(input).next().done)
+        this.loader.removeSource(input.id);
     for (const page of this.pages.values())
-      if (page.storage?.phase === "decoded") this.releasePage(page);
+      if (page.storage?.phase === "decoded") this.pools.release(page);
     // No future update is guaranteed after the last source was removed.
     this.pools.releaseEmpty();
     this.rejectFirst(error);
@@ -1033,7 +819,7 @@ export class RadStreamScheduler {
   }
   *retryDeadlines() {
     for (const page of this.wanted) {
-      if (page && !page.storage) yield page.retryAt;
+      if (!page.storage) yield page.retryAt;
     }
   }
   dispose() {
@@ -1046,7 +832,7 @@ export class RadStreamScheduler {
     for (const input of this.inputs.values()) input.controller.abort(reason);
     for (const page of this.pages.values()) page.load?.abort(reason);
     this.loader.dispose();
-    this.preparation = undefined;
+    this.display.stop();
     this.clearSelectionState();
     this.pools.dispose();
     this.pages.clear();

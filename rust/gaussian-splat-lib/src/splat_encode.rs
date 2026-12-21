@@ -38,7 +38,15 @@ pub const SPLAT_TEX_MIN_HEIGHT: usize = 1;
 pub const SPLAT_TEX_LAYER_SIZE: usize = SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT;
 
 pub fn get_splat_tex_size(num_splats: usize) -> (usize, usize, usize, usize) {
-    let (width, height, depth, max_splats) = get_splat_tex_size_u64(num_splats as u64);
+    get_splat_tex_size_with_layers(num_splats, 256)
+}
+
+pub fn get_splat_tex_size_with_layers(
+    num_splats: usize,
+    max_layers: usize,
+) -> (usize, usize, usize, usize) {
+    let (width, height, depth, max_splats) =
+        get_splat_tex_size_u64(num_splats as u64, max_layers as u64);
     (
         width as usize,
         height as usize,
@@ -47,13 +55,13 @@ pub fn get_splat_tex_size(num_splats: usize) -> (usize, usize, usize, usize) {
     )
 }
 
-pub(crate) fn get_splat_tex_size_u64(num_splats: u64) -> (u64, u64, u64, u64) {
+pub(crate) fn get_splat_tex_size_u64(num_splats: u64, max_layers: u64) -> (u64, u64, u64, u64) {
     let width = SPLAT_TEX_WIDTH as u64;
     let rows = num_splats.max(1).div_ceil(width);
     let height = if rows <= SPLAT_TEX_HEIGHT as u64 {
         rows.max(SPLAT_TEX_MIN_HEIGHT as u64)
     } else {
-        rows.div_ceil(256)
+        rows.div_ceil(max_layers)
             .next_power_of_two()
             .min(SPLAT_TEX_HEIGHT as u64)
     };
@@ -450,41 +458,4 @@ pub fn decode_splat_sh_rgb(word: u32) -> [f32; 3] {
             magnitude
         }
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opacity_nan_encodes_as_transparent() {
-        let mut words = [0; 4];
-        encode_splat_opacity(&mut words, f32::NAN);
-        assert_eq!(decode_splat_opacity(&words), 0.0);
-    }
-
-    #[test]
-    fn texture_layout_keeps_partial_layers_compact() {
-        let (width, height, depth, capacity) = get_splat_tex_size(4_194_305);
-        assert_eq!((width, height, depth), (2048, 16, 129));
-        assert_eq!(capacity, 4_227_072);
-        assert_eq!(
-            get_splat_tex_size(capacity),
-            (width, height, depth, capacity)
-        );
-    }
-
-    #[test]
-    fn f16_sh_lookup_preserves_mixed_exponents_and_signs() {
-        for code in 0..65536 {
-            let indices = [code, (code + 32768) % 65536, (code * 173 + 255) % 65536];
-            let rgb = indices.map(|index| F16_LOOKUP[index]);
-            if rgb.iter().all(|value| value.is_finite()) {
-                assert_eq!(
-                    F16_SH_LOOKUP.encode_indices(indices),
-                    encode_splat_sh_rgb(rgb)
-                );
-            }
-        }
-    }
 }

@@ -5,8 +5,11 @@ import { linkedAbortController } from "../runtime/abort.js";
 import { wasmCall, wasmFree } from "../runtime/wasmCall.js";
 import { RadSource } from "./rad/RadSource.js";
 import { collectRadHeader, getRadChunkSpan } from "./rad/radFormat.js";
+
 export { isRadPrefix } from "./rad/radFormat.js";
+
 import { collectBytes, prefetchOrdered } from "./source.js";
+
 const TEXTURE_KEYS = ["splat0", "splat1", ...SH_KEYS, "shLabels"];
 /** Rust validates each page's ranges; check ownership and cycles across pages. */
 function validateRadTree(start, count) {
@@ -30,20 +33,35 @@ function validateRadTree(start, count) {
   }
   if (end !== start.length) throw new Error("RAD: tree contains a cycle");
 }
-function createRadOutput(numSplats, mapAttributes) {
-  const capacity = getTextureSize(numSplats).maxSplats;
-  return {
+// Direct RAD supports through SH3. Allocate each pair together, including when
+// trimming away parent nodes, so uploading the two planes needs no extra copy.
+function allocateSh3(result, capacity) {
+  const words = capacity * 4;
+  for (let i = 0; i < 2; i++) {
+    const data = new Uint32Array(words * 2);
+    for (let plane = 0; plane < 2; plane++) {
+      const key = SH_KEYS[i + 2 * plane];
+      const block = data.subarray(plane * words, (plane + 1) * words);
+      if (result[key]) block.set(result[key].subarray(0, words));
+      result[key] = block;
+    }
+  }
+}
+function createRadOutput(numSplats, hasLod, directSh3) {
+  const capacity = getTextureSize(numSplats, directSh3 ? 128 : 256).maxSplats;
+  const result = {
     numSplats: 0,
     splat0: new Uint32Array(capacity * 4),
     splat1: new Uint32Array(capacity * 4),
-    sortCenters: new Float32Array(numSplats * 3),
-    sourceIds: mapAttributes ? new Uint32Array(numSplats) : undefined,
+    sourceIds: hasLod ? new Uint32Array(numSplats) : undefined,
   };
+  if (directSh3) allocateSh3(result, capacity);
+  return result;
 }
 /** Copy one chunk without retaining its arrays across reads. */
 function copyRadChunk(result, chunk, offset) {
   let output = offset;
-  const { sortCenters: centers, childCount } = chunk;
+  const { childCount } = chunk;
   for (const key of TEXTURE_KEYS) {
     const source = chunk[key];
     if (!source?.length) continue;
@@ -62,29 +80,22 @@ function copyRadChunk(result, chunk, offset) {
       out++;
     }
   }
-  if (!childCount) {
-    if (result.sourceIds)
-      for (let i = 0; i < chunk.numSplats; i++)
-        result.sourceIds[output + i] = chunk.base + i;
-    result.sortCenters.set(
-      centers.subarray(0, chunk.numSplats * 3),
-      output * 3,
-    );
-    return output + chunk.numSplats;
-  }
+  if (!childCount) return output + chunk.numSplats;
   for (let i = 0; i < chunk.numSplats; i++) {
     if (childCount[i]) continue;
-    if (result.sourceIds) result.sourceIds[output] = chunk.base + i;
-    result.sortCenters[output * 3] = centers[i * 3];
-    result.sortCenters[output * 3 + 1] = centers[i * 3 + 1];
-    result.sortCenters[output * 3 + 2] = centers[i * 3 + 2];
+    result.sourceIds[output] = chunk.base + i;
     output++;
   }
   return output;
 }
 /** Replace oversized buffers; subarray views would retain the full allocation. */
 function trimRadOutput(result, numSplats) {
-  const capacity = getTextureSize(numSplats).maxSplats;
+  const capacity = getTextureSize(
+    numSplats,
+    result.shBlock2 ? 128 : 256,
+  ).maxSplats;
+  if (result.shBlock2 && result.shBlock2.length !== capacity * 4)
+    allocateSh3(result, capacity);
   result.numSplats = numSplats;
   for (const key of TEXTURE_KEYS) {
     const array = result[key];
@@ -92,8 +103,6 @@ function trimRadOutput(result, numSplats) {
     if (array && array.length !== capacity * stride)
       result[key] = array.slice(0, capacity * stride);
   }
-  if (result.sortCenters.length !== numSplats * 3)
-    result.sortCenters = result.sortCenters.slice(0, numSplats * 3);
   if (result.sourceIds && result.sourceIds.length !== numSplats)
     result.sourceIds = result.sourceIds.slice(0, numSplats);
   return result;
@@ -106,10 +115,8 @@ export async function loadRad(args) {
   let decoder;
   let parsedHeader;
   const validateHeader = (bytes) => {
-    const header = wasmCall(() => decode_rad_header(bytes));
-    if (!header) throw new Error("RAD: truncated header");
-    parsedHeader = header;
-    return header;
+    parsedHeader = wasmCall(() => decode_rad_header(bytes));
+    return parsedHeader;
   };
   let { file, fileBytes } = args;
   let loaded = 0;
@@ -140,7 +147,7 @@ export async function loadRad(args) {
     }
     source = new RadSource(
       {
-        url: file || fileBytes ? undefined : args.url,
+        url: args.url,
         file,
         fileBytes,
         baseUrl: args.baseUrl,
@@ -155,18 +162,15 @@ export async function loadRad(args) {
     );
     const header =
       parsedHeader ?? validateHeader(await source.readHeader(signal));
-    if (args.url && !file && !fileBytes) {
+    if (args.url) {
       total =
         header.chunksStart +
         header.meta.chunks.reduce((sum, chunk) => sum + chunk.bytes, 0);
       report(source.stats.downloadedBytes);
     }
+    const degree = Math.min(header.meta.maxSh ?? 0, args.maxSh);
     decoder = wasmCall(
-      () =>
-        new RadDecoder(
-          JSON.stringify(header.meta),
-          Math.min(header.meta.maxSh ?? 0, args.maxSh ?? 3),
-        ),
+      () => new RadDecoder(JSON.stringify(header.meta), degree),
     );
     const activeDecoder = decoder;
     const tree = header.meta.lodTree
@@ -175,10 +179,10 @@ export async function loadRad(args) {
           count: new Uint16Array(header.meta.count),
         }
       : undefined;
-    // Only postDecode attributes need original node IDs after leaf filtering.
     const result = createRadOutput(
       header.meta.count,
-      tree && args.postDecode?.attributes.length > 0,
+      !!tree,
+      degree === 3 && !header.meta.shCodeCount,
     );
     let chunkIndex = 0;
     const input = source;

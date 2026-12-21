@@ -31,7 +31,6 @@ export declare function createChunkStreamHandlers(
       ...args
     }: SplatLoadArgs & {
       id: number;
-      maxSh: number;
     },
     options: {
       sendStatus: (data: SplatLoadStatus) => void;
@@ -58,14 +57,11 @@ export declare function createChunkStreamHandlers(
       count: number;
     }[];
   }) => ReorderedSplatResult[];
-  releaseChunk: ({
-    id,
-  }: {
-    id: number;
-  }) => void;
+  releaseChunk: ({ id }: { id: number }) => void;
   parseIndex: (request: {
     id: number;
-    bytes: ArrayBuffer;
+    chunks: Uint8Array[];
+    size: number;
     baseUrl: string;
     format?: "sog" | "lcc2";
   }) => ChunkStreamMetadata;

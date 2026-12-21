@@ -5,6 +5,7 @@ import type {
 } from "../chunk-stream/ChunkStreamScheduler.js";
 import { LodTreeScheduler } from "../chunk-stream/LodTreeScheduler.js";
 export type SogStreamSchedulerOptions = ChunkStreamSchedulerOptions;
+/** @deprecated Use SogStreamSourceOptions for initial settings and getSource(id) to change them. */
 export type SogStreamSourceSettings = ChunkStreamSourceSettings;
 export type SogStreamStats = ChunkStreamStats;
 export declare class SogStreamScheduler extends LodTreeScheduler {

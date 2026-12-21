@@ -1,6 +1,6 @@
-import { area } from "../rad/math.js";
-import { PAGE_BYTES } from "../rad/storage.js";
-import { SH_DIMS } from "./splats.js";
+import { SH_DIMS } from "../core/lod/records.js";
+import { area } from "../core/math.js";
+import { PAGE_BYTES } from "../core/storage/spill.js";
 
 const bandRows = new Uint16Array(PAGE_BYTES / Uint16Array.BYTES_PER_ELEMENT);
 

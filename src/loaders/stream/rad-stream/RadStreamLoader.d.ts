@@ -6,14 +6,15 @@ import type {
   RadHeader,
   RadStreamChunk,
 } from "../../rad/radFormat.js";
-import type { RadSelectionRequest } from "./RadSelectionState.js";
+import type { StreamSourceEffectSettings } from "../StreamSourceEffects.js";
 import type {
   RadSelectionPreparation,
   prepareRadMerge,
   prepareRadSelection,
 } from "./prepareRadSelection.js";
+import type { RadSelectionRequest } from "./RadSelectionState.js";
 import type { RadStreamSelection } from "./radFade.js";
-import type { RadSourceCut } from "./radLod.js";
+import type { RadChunkedCut } from "./radLod.js";
 
 export type RadStreamSourceOptions = Pick<
   RadSourceOptions,
@@ -24,10 +25,13 @@ export type RadStreamSourceOptions = Pick<
   | "manager"
   | "requestHeader"
   | "withCredentials"
-> & {
-  /** Model-to-group transform; identity when omitted. Change with setSourceSettings(). */
-  transform?: Matrix4;
-};
+> &
+  Partial<StreamSourceEffectSettings> & {
+    /** Model-to-group transform; identity when omitted. */
+    transform?: Matrix4;
+    /** Behind-camera distance multiplier; inherits the scheduler's value when omitted. Must be finite and at least 1. */
+    lodBehindPenalty?: number;
+  };
 export type RadStreamSourceMetadata = {
   header: RadHeader & {
     meta: { chunks: (RadChunkRange & { base: number; count: number })[] };
@@ -39,6 +43,7 @@ export declare class RadStreamLoader {
   private readonly onRegistrationSettled;
   private readonly onWorkerError;
   private readonly sources;
+  private readonly palettes;
   private readonly lodWorker;
   private readonly preparationWorker;
   private readonly pool;
@@ -76,7 +81,7 @@ export declare class RadStreamLoader {
   loadChunk(
     sourceId: number,
     index: number,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<{ data: RadStreamChunk; registration: Promise<void> }>;
   private registerChunk;
   getChunkUrl(sourceId: number, index: number): string;
@@ -88,7 +93,7 @@ export declare class RadStreamLoader {
   prepareSelection(
     request: Parameters<typeof prepareRadSelection>[0],
   ): Promise<RadSelectionPreparation>;
-  snapshotSelection(id: number): Promise<RadSourceCut[]>;
+  snapshotSelection(id: number): Promise<RadChunkedCut[]>;
   prepareMerge(
     request: Parameters<typeof prepareRadMerge>[0],
   ): Promise<ReturnType<typeof prepareRadMerge>>;
@@ -98,5 +103,7 @@ export declare class RadStreamLoader {
     indexedSh: boolean,
   ): Promise<Uint32Array<ArrayBuffer>[]>;
   releaseChunk(index: number, source: number, generation?: number): void;
+  /** Stop loading while the displayed cut still borrows its palettes. */
+  stop(): void;
   dispose(): void;
 }

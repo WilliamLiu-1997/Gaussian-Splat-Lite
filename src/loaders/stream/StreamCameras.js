@@ -1,37 +1,34 @@
 import * as THREE from "three";
+import { getMeanViewMatrix, getPoseViews } from "../../utils/cameraViews.js";
+
 const size = new THREE.Vector2();
-const identity = new THREE.Matrix4();
-/**
- * Bring a registered camera's world matrices up to date and report whether it
- * can select detail. WebXR uses the eye matrices supplied by Three, preserving
- * their rig transforms. Wait until the eyes have a projection and viewport.
- */
-function prepareStreamCamera(camera) {
-  if (camera.isArrayCamera) {
-    return (
-      camera.cameras.length > 0 &&
-      camera.cameras.every(
-        (eye) =>
-          (eye.viewport?.z ?? 0) > 0 &&
-          (eye.viewport?.w ?? 0) > 0 &&
-          !eye.projectionMatrix.equals(identity) &&
-          !(eye.matrixWorld.equals(identity) && !eye.matrix.equals(identity)),
-      )
-    );
-  }
-  camera.updateWorldMatrix(true, false);
-  return true;
-}
-/** Capture actual eye poses; the ArrayCamera rig can be unset on its first frame. */
-export function streamViews(cameras) {
+
+/** Capture one LOD view per camera, with the mean pose and finest projection scale of its ready eyes. */
+export function streamViews(cameras, group, projectionScale) {
+  group.updateWorldMatrix(true, false);
   const views = [];
   for (const camera of cameras) {
-    if (!prepareStreamCamera(camera)) continue;
-    if (camera.isArrayCamera) views.push(...camera.cameras);
-    else views.push(camera);
+    let eyes = [camera];
+    if (camera.isArrayCamera) {
+      eyes = getPoseViews(camera);
+      if (!eyes.length) continue;
+    } else camera.updateWorldMatrix(true, false);
+    views.push({
+      modelView: getMeanViewMatrix(eyes, new THREE.Matrix4())
+        .invert()
+        .multiply(group.matrixWorld).elements,
+      scale: Math.max(...eyes.map((eye) => projectionScale(eye))),
+    });
   }
   return views;
 }
+
+export function streamViewKey(views) {
+  return views
+    .map(({ modelView, scale }) => `${modelView.join(",")}/${scale}`)
+    .join(";");
+}
+
 /** Cameras that select a streamed model's detail, with their resolutions. */
 export class StreamCameras {
   constructor() {

@@ -4,16 +4,23 @@ import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
 import { registerStochasticSplatMaterial } from "../StochasticSplatMaterial.js";
 import { ORDERING_TEXTURE_WIDTH } from "../uniforms.js";
 import { createProjectionProgram } from "./ProjectionProgram.js";
+import { readAccumulator } from "./readAccumulator.js";
+import {
+  fragmentParameters,
+  splatCorner,
+  splatCoverage,
+  stochasticValue,
+} from "./SplatKernel.js";
 import {
   N,
-  load2D,
+  cacheTexCoord,
   loadArray,
-  splatTexCoord,
   textureBinding,
   uniformBinding,
 } from "./shaderUtils.js";
 import { stochasticCoverage } from "./stochasticCoverage.js";
 import { splatViewUniforms } from "./viewUniforms.js";
+
 /**
  * Splat colors and alpha are never negative, so the output skips
  * NodeMaterial's clamp to zero: one max per channel and fragment.
@@ -23,52 +30,24 @@ class UnclampedNodeMaterial extends NodeMaterial {
     return super.setupOutput(builder, N.diffuseColor);
   }
 }
-const stochasticHash = N.Fn(([seed]) => {
-  const value = N.uint(seed).toVar();
-  value.bitXorAssign(value.shiftRight(16));
-  value.mulAssign(N.uint(0x7feb352d));
-  value.bitXorAssign(value.shiftRight(15));
-  value.mulAssign(N.uint(0x846ca68b));
-  value.bitXorAssign(value.shiftRight(16));
-  return value;
-}).setLayout({
-  name: "gslStochasticHash",
-  type: "uint",
-  inputs: [{ name: "seed", type: "uint" }],
-});
-function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
+
+function createSplatFragment(
+  fragmentParams,
+  stochasticNoise,
+  vSplatUv,
+  coverage,
+) {
   // Per-Splat constants share one flat varying: RGB and kernel power as
   // halves, alpha and squared support radius as float32 bits. See
   // packSplatVarying and ProjectionCodec.
   const vSplat = N.varyingProperty("uvec4", "gslSplat");
-  const vSplatUv = N.varyingProperty("vec2", "gslSplatUv");
   // Atlas offset: x in bits 0-4, y in 5-9, time in 10-14. See stochasticTileOffset.
   const vStochasticOffset = stochasticNoise
     ? N.varyingProperty("uint", "gslStochasticOffset")
     : null;
   const fragmentNode = N.Fn(() => {
-    const z2 = vSplatUv.dot(vSplatUv);
-    z2.greaterThan(N.uintBitsToFloat(vSplat.w)).discard();
-    const blueKernelPower = N.unpackHalf2x16(vSplat.y);
-    const kernelPower = blueKernelPower.y;
-    const kernelAlpha = z2.mul(-0.5).exp().toVar();
-    const peakAlpha = N.uintBitsToFloat(vSplat.z);
-    // A kernel still above minAlpha where its support ends fades to minAlpha
-    // there: it is rescaled about its peak. A Gaussian's fade follows from
-    // its alpha; a wide kernel carries its own in the low half of its squared
-    // radius.
-    const fade = N.float(0).toVar();
-    N.If(kernelPower.notEqual(0), () => {
-      kernelAlpha.assign(
-        N.float(1).sub(N.float(1).sub(kernelAlpha).pow(kernelPower)),
-      );
-      fade.assign(N.unpackHalf2x16(vSplat.w).x);
-    }).Else(() => {
-      fade.assign(peakAlpha.mul(fragmentParams.x).sub(fragmentParams.y).max(0));
-    });
-    const alpha = peakAlpha.add(fade).mul(kernelAlpha).sub(fade).toVar();
-    alpha.lessThan(fragmentParams.z).discard();
-    if (stochasticNoise && vStochasticOffset) {
+    let noise;
+    if (stochasticNoise) {
       // Stagger blocks per Splat, then vary their spatial offset quadratically.
       // The offset stays fixed over time, preserving each pixel's STBN sequence.
       const seedOffset = N.uvec2(
@@ -78,39 +57,41 @@ function createSplatFragment(fragmentParams, stochasticNoise, coverage) {
       const pixel = N.uvec2(N.screenCoordinate.xy).add(seedOffset).toVar();
       const tile = pixel.shiftRight(N.uvec2(5)).toVar();
       const shift = tile
-        .mul(tile.add(1))
-        .shiftRight(N.uvec2(1))
-        .add(tile.x.mul(tile.y))
-        .add(tile.yx);
+        .add(1)
+        .mul(tile.add(tile.yx.mul(2)))
+        .shiftRight(N.uvec2(1));
       const sample = pixel.add(shift).bitAnd(31).toVar();
       const coord = N.ivec2(
         sample.x,
         sample.y.add(vStochasticOffset.shiftRight(10).mul(32)),
       );
-      const randomValue = N.float(load2D(stochasticNoise, coord).r)
-        .add(0.5)
-        .div(32768);
-      if (coverage) coverage(alpha, randomValue);
-      else randomValue.greaterThanEqual(alpha).discard();
+      noise = stochasticNoise.load(coord).r;
     }
+
+    const { alpha, blue } = splatCoverage(
+      vSplat,
+      vSplatUv,
+      fragmentParams,
+      coverage ? undefined : noise,
+    );
+    if (coverage) coverage(alpha, stochasticValue(noise));
+
     // Decode color only after the fragment survives coverage tests.
     return N.vec4(
       N.unpackHalf2x16(vSplat.x),
-      blueKernelPower.x,
+      blue,
       stochasticNoise ? 1 : alpha,
     );
   })();
   return {
     vSplat,
-    vSplatUv,
     vStochasticOffset,
     fragmentNode,
   };
 }
 // Keep XY fixed while advancing the STBN time axis. Independent per-Splat XYZ
 // offsets decorrelate overlapping coverage tests without translating the field.
-const stochasticTileOffset = N.Fn(([seed, sampleIndex, viewportOrigin]) => {
-  const hash = stochasticHash(seed).toVar();
+const stochasticTileOffset = N.Fn(([hash, sampleIndex, viewportOrigin]) => {
   const origin = N.uvec2(viewportOrigin);
   const x = hash.sub(origin.x);
   const y = hash.shiftRight(5).sub(origin.y);
@@ -123,7 +104,7 @@ const stochasticTileOffset = N.Fn(([seed, sampleIndex, viewportOrigin]) => {
   name: "gslStochasticTileOffset",
   type: "uint",
   inputs: [
-    { name: "seed", type: "uint" },
+    { name: "hash", type: "uint" },
     { name: "sampleIndex", type: "uint" },
     { name: "viewportOrigin", type: "vec2" },
   ],
@@ -155,7 +136,6 @@ const packSplatVarying = N.Fn(([rgba, supportRadiusSquared, kernelPower]) => {
  */
 export function createSplatNodeMaterial({
   uniforms,
-  orderingNode,
   vertexData,
   premultipliedAlpha,
   transparent,
@@ -163,20 +143,7 @@ export function createSplatNodeMaterial({
   depthWrite,
   stochastic,
 }) {
-  // Pack edge fade and minAlpha into one vec4. ANGLE on Metal turns separate
-  // members of the uniform block, read per fragment, into markedly slower code.
-  const fragmentParamsValue = new THREE.Vector4();
-  const fragmentParams = N.uniform(fragmentParamsValue, "vec4").onObjectUpdate(
-    () => {
-      const edgeFade = uniforms.edgeFade.value;
-      return fragmentParamsValue.set(
-        edgeFade.x,
-        edgeFade.y,
-        uniforms.minAlpha.value,
-        0,
-      );
-    },
-  );
+  const fragmentParams = fragmentParameters(uniforms);
   const encodeLinear = uniformBinding(uniforms, "encodeLinear", "bool");
   const stochasticSample = stochastic
     ? uniformBinding(uniforms, "stochasticSample", "uint")
@@ -185,6 +152,7 @@ export function createSplatNodeMaterial({
   const accumulator = vertexData
     ? null
     : {
+        ordering: textureBinding(uniforms, "ordering", true),
         splats: textureBinding(uniforms, "splats"),
         splats2: textureBinding(uniforms, "splats2"),
         seeds: stochastic ? textureBinding(uniforms, "stochasticSeeds") : null,
@@ -192,9 +160,24 @@ export function createSplatNodeMaterial({
   const stochasticNoise = stochastic
     ? textureBinding(uniforms, "stochasticNoise", true)
     : null;
+  // All corners share clip-space w. WebGL2 lacks noperspective interpolation.
+  const vSplatUv = vertexData
+    ? N.varying(N.vec2(0), "gslSplatUv").setInterpolation("linear")
+    : N.varyingProperty("vec2", "gslSplatUv");
   const fragment = (coverage) =>
-    createSplatFragment(fragmentParams, stochasticNoise, coverage);
-  const { vSplat, vSplatUv, vStochasticOffset, fragmentNode } = fragment();
+    createSplatFragment(fragmentParams, stochasticNoise, vSplatUv, coverage);
+  const { vSplat, vStochasticOffset, fragmentNode } = fragment();
+
+  function assignVaryings(packed, { splatUv, stochasticSeed, viewportOrigin }) {
+    vSplat.assign(packed);
+    vSplatUv.assign(splatUv);
+    if (vStochasticOffset && stochasticSample && stochasticSeed) {
+      vStochasticOffset.assign(
+        stochasticTileOffset(stochasticSeed, stochasticSample, viewportOrigin),
+      );
+    }
+  }
+
   function buildVertex(builder) {
     const camera = builder.camera;
     if (vertexData) {
@@ -213,18 +196,7 @@ export function createSplatNodeMaterial({
             .bitOr(N.packHalf2x16(N.vec2(rgb.b, 0))),
         );
       });
-      vSplat.assign(packed);
-      vSplatUv.assign(data.splatUv);
-      if (vStochasticOffset && stochasticSample && data.stochasticSeed) {
-        // Coverage uses the same offset across every fragment of this Splat.
-        vStochasticOffset.assign(
-          stochasticTileOffset(
-            data.stochasticSeed,
-            stochasticSample,
-            data.viewportOrigin,
-          ),
-        );
-      }
+      assignVaryings(packed, data);
       return data.clipPosition;
     }
     const clipPosition = N.vec4(0, 0, 2, 1).toVar();
@@ -240,73 +212,51 @@ export function createSplatNodeMaterial({
         rgba.rgb.assign(N.sRGBTransferEOTF(rgba.rgb));
       });
       clipPosition.assign(data.clipPosition);
-      vSplat.assign(
+      assignVaryings(
         packSplatVarying(rgba, data.supportRadiusSquared, data.kernelPower),
+        data,
       );
-      vSplatUv.assign(data.splatUv);
-      if (vStochasticOffset && stochasticSample && data.stochasticSeed) {
-        // Coverage uses the same offset across every fragment of this Splat.
-        vStochasticOffset.assign(
-          stochasticTileOffset(
-            data.stochasticSeed,
-            stochasticSample,
-            data.viewportOrigin,
-          ),
-        );
-      }
     };
-    if (!accumulator || !orderingNode) {
-      throw new Error("Accumulator splat drawing requires an ordering texture");
-    }
     const view = splatViewUniforms(uniforms, camera);
-    const project = createProjectionProgram(uniforms, view);
+    const { project } = createProjectionProgram(uniforms);
     const index = N.uint(N.instanceIndex)
       .mul(SPLATS_PER_INSTANCE)
       .add(N.uint(N.positionGeometry.z))
       .toVar();
     const splatIndex = N.uint(0xffffffff).toVar();
     // Every view, including both WebXR eyes, draws the one shared order.
-    const loadOrdered = () => {
+    N.If(index.lessThan(uniformBinding(uniforms, "splatCount", "uint")), () => {
       const texel = index.shiftRight(2);
       const coord = N.ivec2(
         texel.mod(ORDERING_TEXTURE_WIDTH),
         texel.div(N.uint(ORDERING_TEXTURE_WIDTH)),
       );
-      splatIndex.assign(load2D(orderingNode, coord).element(index.bitAnd(3)));
-    };
-    N.If(index.lessThan(uniformBinding(uniforms, "splatCount", "uint")), () => {
-      if (!stochastic) {
-        loadOrdered();
-        return;
-      }
-      // Unsorted stochastic draws use source indices directly.
-      splatIndex.assign(index);
-      N.If(uniformBinding(uniforms, "stochasticOrdering", "bool"), loadOrdered);
+      splatIndex.assign(
+        accumulator.ordering.load(coord).element(index.bitAnd(3)),
+      );
     });
     N.If(splatIndex.notEqual(N.uint(0xffffffff)), () => {
-      const texCoord = splatTexCoord(splatIndex);
-      const first = loadArray(accumulator.splats, texCoord);
-      const projected = project({
-        first,
-        second: loadArray(accumulator.splats2, texCoord),
-      });
+      const layout = uniformBinding(uniforms, "splatLayout", "uvec4");
+      const texCoord = cacheTexCoord(splatIndex, layout).toVar();
+      const source = readAccumulator(accumulator, texCoord);
+      const projected = project(view, source);
       N.If(projected.valid, () => {
-        const ndcOffset = projected.axis1
-          .mul(N.positionGeometry.x)
-          .add(projected.axis2.mul(N.positionGeometry.y));
-        const ndcCenter = projected.clipCenter.xyz.div(projected.clipCenter.w);
+        const { xy, uv, radiusSquared } = splatCorner(
+          projected,
+          fragmentParams.z,
+        );
         assignVertexData({
           clipPosition: N.vec4(
-            ndcCenter.xy.add(ndcOffset).mul(projected.clipCenter.w),
+            xy.mul(projected.clipCenter.w),
             projected.clipCenter.zw,
           ),
           rgba: projected.rgba,
-          splatUv: N.positionGeometry.xy.mul(projected.supportRadius),
-          // Fetch stable coverage seeds only after all projection cutoffs.
+          splatUv: uv,
+          // Only the low 15 bits of the packed depth feed the atlas offset.
           stochasticSeed: accumulator.seeds
             ? loadArray(accumulator.seeds, texCoord).r
             : undefined,
-          supportRadiusSquared: projected.supportRadiusSquared,
+          supportRadiusSquared: radiusSquared,
           kernelPower: projected.kernelPower,
           viewportOrigin: view.viewportOrigin,
         });

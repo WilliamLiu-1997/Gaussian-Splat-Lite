@@ -5,8 +5,6 @@ export declare function wasmFailure(): {
   error: unknown;
 };
 /** Free a WASM object unless a failure left its instance unrecoverable. */
-export declare function wasmFree(value?: {
-  free(): void;
-}): void;
+export declare function wasmFree(value?: { free(): void }): void;
 /** Traps and glue allocation failures can leave Rust borrows unrecoverable. */
 export declare function wasmCall<T>(call: () => T): T;

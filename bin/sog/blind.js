@@ -1,4 +1,4 @@
-import { halfBits } from "../rad/math.js";
+import { halfBits } from "../core/math.js";
 
 const bytes = {
   u8: 1,
@@ -18,9 +18,9 @@ const integerType = (max) =>
 export function parseBlind(values = []) {
   const names = new Set();
   const textures = values.map((value) => {
-    const fields = value.split(/,(?![^\[]*\])/).map((text) => {
+    const fields = value.split(/,(?![^[]*\])/).map((text) => {
       const match =
-        /^([^\s:,\[\]]+)(?::(u8|u16|u24|u32|f16|f32|unorm8|unorm16)(?:\[([^,]+),([^\]]+)\])?)?$/.exec(
+        /^([^\s:,[\]]+)(?::(u8|u16|u24|u32|f16|f32|unorm8|unorm16)(?:\[([^,]+),([^\]]+)\])?)?$/.exec(
           text.trim(),
         );
       if (!match) throw new Error(`Invalid --sog-blind field: ${text}`);
@@ -33,6 +33,8 @@ export function parseBlind(values = []) {
       if (low !== undefined) {
         const range = [Number(low), Number(high)];
         if (
+          !low.trim() ||
+          !high.trim() ||
           !type.startsWith("unorm") ||
           !range.every(Number.isFinite) ||
           range[0] >= range[1] ||

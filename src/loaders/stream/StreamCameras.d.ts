@@ -3,10 +3,19 @@ import type * as THREE from "three";
 export type StreamResolutionSource = {
   getSize(target: THREE.Vector2): THREE.Vector2;
 };
-/** Capture actual eye poses; the ArrayCamera rig can be unset on its first frame. */
+export type StreamView = {
+  /** Group-to-camera transform in double precision. */
+  modelView: number[];
+  /** Finest projection scale among the camera's ready views. */
+  scale: number;
+};
+/** Capture one LOD view per camera, with the mean pose and finest projection scale of its ready eyes. */
 export declare function streamViews(
   cameras: readonly THREE.Camera[],
-): THREE.Camera[];
+  group: THREE.Object3D,
+  projectionScale: (camera: THREE.Camera) => number,
+): StreamView[];
+export declare function streamViewKey(views: readonly StreamView[]): string;
 /** Cameras that select a streamed model's detail, with their resolutions. */
 export declare class StreamCameras {
   private readonly resolutions;

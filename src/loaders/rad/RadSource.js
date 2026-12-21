@@ -7,6 +7,7 @@ import {
   requestOptions,
 } from "../source.js";
 import { collectRadHeader, getRadHeaderSize } from "./radFormat.js";
+
 function baseUrl() {
   return typeof document === "undefined" ? undefined : document.baseURI;
 }
@@ -229,7 +230,7 @@ export class RadSource {
     // Workers transfer buffers; never detach the caller's source bytes.
     return new Uint8Array(slice);
   }
-  async readRemote(remote, offset, length, signal, wholeFile = false) {
+  async readRemote(remote, offset, length, signal, wholeFile) {
     checkRange(offset, length, remote.total);
     if (!length) return new Uint8Array();
     if (remote.full)

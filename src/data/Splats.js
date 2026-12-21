@@ -5,19 +5,26 @@ import { decodeBlindFields } from "./blindFields.js";
 import {
   SPLAT_BLOCKS_DISABLED,
   SPLAT_BOUNDS_BLOCK_SIZE,
+  SPLAT_TEX_HEIGHT,
+  SPLAT_TEX_WIDTH,
   SPLAT_TEX_WIDTH_BITS,
 } from "./defines.js";
 import { ShPalette } from "./shPalette.js";
 import { decodeShRgbToArray } from "./splatCodec.js";
 import {
   SH_KEYS,
+  checkForEachSplatArgs,
   getSplatByteLength,
   getSplatShDegree,
+  lowerBound,
   resetSplatBounds,
 } from "./splatData.js";
 import { disposeDataTexture, getTextureSize } from "./textureLayout.js";
-import { decodeSplat } from "./unpack.js";
-const SH_TEXTURE_KEYS = [...SH_KEYS, "shLabels"];
+import { createSplatReader, createSplatSample, decodeSplat } from "./unpack.js";
+
+function packedCenters(words) {
+  return new Float32Array(words.buffer, words.byteOffset, words.length);
+}
 function validateInitializationInputs(options) {
   if ("splatArrays" in options)
     throw new Error(
@@ -52,13 +59,11 @@ function createDecodedState(data) {
     throw new Error("numSplats must be an integer within splatArrays");
   }
   if (
-    data.sortCenters !== undefined &&
-    data.sortCenters.length < numSplats * 3
-  ) {
-    throw new Error("sortCenters is smaller than numSplats");
-  }
-  if (data.storageOrder && data.storageOrder.length < numSplats)
-    throw new Error("storageOrder is smaller than numSplats");
+    data.storageOrder?.length !== numSplats ||
+    data.inputToStorage?.length !== numSplats ||
+    (data.fileIndices && data.fileIndices.length !== numSplats)
+  )
+    throw new Error("Incomplete splat index mapping");
   if (data.centerOnlyBoundingBox?.length !== 6)
     throw new Error("Decoded center bounds must contain six values");
   if (data.boundingBox?.length !== 6)
@@ -112,17 +117,21 @@ export class Splats {
     this.splatExtra = {};
     this.isInitialized = false;
     this.needsUpdate = true;
-    this.shTextures = {};
+    this.textureSets = new Map();
     this.blindTexture = undefined;
-    this.textures = [Splats.emptyTexture, Splats.emptyTexture];
     this.initialized = Promise.resolve(this);
     this.initialize(options);
   }
   initialize(options = {}) {
     const isAsync = validateInitializationInputs(options);
+    return this.startInitialization(
+      isAsync ? (signal) => loadSplatData({ ...options, signal }) : undefined,
+    );
+  }
+  startInitialization(load) {
     const state = createEmptyState();
     this.loadController?.abort();
-    const controller = isAsync ? new AbortController() : undefined;
+    const controller = load ? new AbortController() : undefined;
     this.loadController = controller;
     this.isInitialized = false;
     this.commitState(state);
@@ -131,11 +140,11 @@ export class Splats {
       this.initialized = Promise.resolve()
         .then(() => {
           controller.signal.throwIfAborted();
-          return this.asyncInitialize(options, controller.signal);
+          return load(controller.signal);
         })
-        .then((state) => {
+        .then((decoded) => {
           if (this.loadController === controller) {
-            this.commitState(state);
+            this.commitState(createDecodedState(decoded));
             this.isInitialized = true;
           }
           return this;
@@ -157,8 +166,9 @@ export class Splats {
     this.maxSplats = state.maxSplats;
     this.numSplats = state.numSplats;
     this.splatArrays = state.splatArrays;
-    this.sortCenters = state.sortCenters;
+    this.fileIndices = state.fileIndices;
     this.storageOrder = state.storageOrder;
+    this.inputToStorage = state.inputToStorage;
     this.centerOnlyBounds = state.centerOnlyBoundingBox;
     this.bounds = state.boundingBox;
     this.spatialBounds = state.spatialBounds;
@@ -178,24 +188,22 @@ export class Splats {
     this.initialize();
     this.commitState(state);
   }
-  async asyncInitialize(options, signal) {
-    const decoded = await loadSplatData({ ...options, signal });
-    return createDecodedState(decoded);
-  }
   dispose() {
     this.loadController?.abort();
     this.loadController = undefined;
     this.isInitialized = false;
     this.commitState(createEmptyState());
   }
+  *cachedSplatTextures() {
+    for (const textures of this.textureSets.values())
+      yield* Object.values(textures);
+  }
   disposeTextures() {
     this.palette?.dispose();
     this.palette = undefined;
-    this.disposeMainTextures();
-    for (const texture of Object.values(this.shTextures)) {
-      if (texture) disposeDataTexture(texture);
-    }
-    this.shTextures = {};
+    for (const texture of this.cachedSplatTextures())
+      disposeDataTexture(texture);
+    this.textureSets.clear();
     if (this.blindTexture) disposeDataTexture(this.blindTexture);
     this.blindTexture = undefined;
   }
@@ -242,14 +250,23 @@ export class Splats {
     }
     return this.blindTexture;
   }
-  /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
+  /** Estimated GPU storage for this source's cached textures. */
+  getTextureByteLength() {
+    let bytes = this.blindTexture?.image.data.byteLength ?? 0;
+    for (const texture of this.cachedSplatTextures())
+      bytes += texture.image.data.byteLength;
+    if (this.textureSets.size) bytes += this.palette?.byteLength ?? 0;
+    return bytes;
+  }
+  /** Estimated CPU storage. */
   getByteLength() {
     return (
       (this.palette?.byteLength ?? 0) +
       getSplatByteLength({
         splatArrays: this.splatArrays,
-        sortCenters: this.sortCenters,
         storageOrder: this.storageOrder,
+        fileIndices: this.fileIndices,
+        inputToStorage: this.inputToStorage,
         centerOnlyBoundingBox: this.centerOnlyBounds,
         boundingBox: this.bounds,
         spatialBounds: this.spatialBounds,
@@ -263,8 +280,9 @@ export class Splats {
     const data = {
       numSplats: this.numSplats,
       splatArrays: this.splatArrays,
-      sortCenters: this.sortCenters,
       storageOrder: this.storageOrder,
+      fileIndices: this.fileIndices,
+      inputToStorage: this.inputToStorage,
       centerOnlyBoundingBox: this.centerOnlyBounds,
       boundingBox: this.bounds,
       spatialBounds: this.spatialBounds,
@@ -275,11 +293,23 @@ export class Splats {
     this.dispose();
     return data;
   }
-  getSplat(index, includeSh = true, includeBlind = true) {
-    if (index < 0 || index >= this.numSplats) {
-      throw new Error("Invalid splat index");
-    }
-
+  getStorageIndex(fileIndex) {
+    // Full-file RAD loads retain only leaves. Their file indices can have gaps.
+    const index = this.fileIndices
+      ? lowerBound(this.fileIndices, fileIndex)
+      : fileIndex;
+    if (
+      !Number.isSafeInteger(fileIndex) ||
+      index < 0 ||
+      index >= this.numSplats ||
+      (this.fileIndices && this.fileIndices[index] !== fileIndex)
+    )
+      return;
+    return this.inputToStorage[index];
+  }
+  getSplat(inputIndex, includeSh = true, includeBlind = true) {
+    const index = this.getStorageIndex(inputIndex);
+    if (index === undefined) return;
     const splat = decodeSplat(this.splatArrays, index);
     if (includeBlind)
       splat.blind = decodeBlindFields(this.splatExtra.blind, index);
@@ -305,58 +335,50 @@ export class Splats {
     firstTarget.set(this.splatArrays[0].subarray(wordStart, wordEnd));
     secondTarget.set(this.splatArrays[1].subarray(wordStart, wordEnd));
   }
-  copySortCenters(target, targetStart, count) {
-    if (count > this.numSplats || targetStart + count * 3 > target.length) {
-      throw new Error("Invalid sort center copy range");
-    }
-    target.set(this.getSortCenters().subarray(0, count * 3), targetStart);
+  getFileIndex(storageIndex) {
+    const index = this.storageOrder[storageIndex];
+    return this.fileIndices ? this.fileIndices[index] : index;
   }
-  getSortCenters() {
-    if (this.sortCenters) return this.sortCenters;
-    const centers = new Float32Array(this.numSplats * 3);
-    const [splatA, splatB] = this.splatArrays;
-    const centerView = new Float32Array(
-      splatA.buffer,
-      splatA.byteOffset,
-      splatA.length,
-    );
-    for (let index = 0; index < this.numSplats; index += 1) {
-      const i3 = index * 3;
-      const i4 = index * 4;
-      const disabled =
-        splatB[i4 + 1] >>> 16 === 0xfc00 && splatB[i4 + 2] === 0xfc00fc00;
-      centers[i3] = disabled ? Number.NaN : centerView[i4];
-      centers[i3 + 1] = disabled ? Number.NaN : centerView[i4 + 1];
-      centers[i3 + 2] = disabled ? Number.NaN : centerView[i4 + 2];
-    }
-    this.sortCenters = centers;
-    return centers;
+  createPickReader() {
+    const { storageOrder, fileIndices } = this;
+    const { blind } = this.splatExtra;
+    return {
+      read(slot) {
+        const index = storageOrder[slot];
+        return {
+          index: fileIndices ? fileIndices[index] : index,
+          blind: decodeBlindFields(blind, slot),
+        };
+      },
+    };
   }
   forEachCenter(callback) {
-    const centers = this.getSortCenters();
+    const centers = packedCenters(this.splatArrays[0]);
     for (let index = 0; index < this.numSplats; index += 1) {
-      const i3 = index * 3;
-      callback(index, centers[i3], centers[i3 + 1], centers[i3 + 2]);
-    }
-  }
-  forEachSplat(callback) {
-    let splat;
-    for (let index = 0; index < this.numSplats; index += 1) {
-      splat = decodeSplat(this.splatArrays, index, splat);
+      const offset = index * 4;
       callback(
-        index,
-        splat.center,
-        splat.scales,
-        splat.quaternion,
-        splat.opacity,
-        splat.color,
+        this.getFileIndex(index),
+        centers[offset],
+        centers[offset + 1],
+        centers[offset + 2],
       );
     }
   }
-  setTextureUniforms(uniforms) {
-    const [splats, splats2] = this.getSplatTextures();
-    const sh = this.getShTextures();
-    const height = splats.image.height;
+  forEachSplat(callback, options = {}) {
+    const { step = 1 } = options;
+    checkForEachSplatArgs(callback, step);
+    if (!this.numSplats) return;
+    const sample = createSplatSample(options);
+    const centers = sample.center
+      ? packedCenters(this.splatArrays[0])
+      : undefined;
+    const read = createSplatReader(sample, centers, this.splatArrays);
+    for (let slot = 0; slot < this.numSplats; slot += step)
+      callback(read(this.getFileIndex(slot), slot));
+  }
+  setTextureUniforms(uniforms, maxTextureHeight = SPLAT_TEX_HEIGHT) {
+    const textures = this.getSplatTextures(maxTextureHeight);
+    const { height, depth } = textures.splats.image;
     const layerBits = SPLAT_TEX_WIDTH_BITS + Math.ceil(Math.log2(height));
     uniforms.sourceLayerBits.value = layerBits;
     uniforms.sourceLayerMask.value = 2 ** layerBits - 1;
@@ -364,75 +386,65 @@ export class Splats {
     uniforms.sourcePackedGroups.value = false;
     uniforms.sourceBlocks.value = Splats.emptyTexture;
     uniforms.sourceOpacities.value = Splats.emptyTexture;
-    uniforms.sourceIndexed.value = false;
+    uniforms.sourceIndexMode.value = 0;
     uniforms.sourceIndices.value = Splats.emptyTexture;
-    uniforms.sourceSplats.value = splats;
-    uniforms.sourceSplats2.value = splats2;
-    uniforms.shBlock0Texture.value = sh.shBlock0 ?? Splats.emptyTexture;
-    uniforms.shBlock1Texture.value = sh.shBlock1 ?? Splats.emptyTexture;
-    uniforms.shBlock2Texture.value = sh.shBlock2 ?? Splats.emptyTexture;
-    uniforms.shBlock3Texture.value = sh.shBlock3 ?? Splats.emptyTexture;
-    uniforms.shBlock4Texture.value = sh.shBlock4 ?? Splats.emptyTexture;
-    uniforms.shBlock5Texture.value = sh.shBlock5 ?? Splats.emptyTexture;
-    uniforms.shLabelsTexture.value = sh.shLabels ?? Splats.emptyTexture;
+    uniforms.sourceSplats.value = textures.splats;
+    uniforms.sourceSplats2.value = textures.splats2;
+    uniforms.shBlock0Texture.value = textures.shBlock0 ?? Splats.emptyTexture;
+    uniforms.shBlock1Texture.value = textures.shBlock1 ?? Splats.emptyTexture;
+    uniforms.shLayout.value.set(0, depth, 0, 2 * depth);
     uniforms.shPaletteStride.value = 0;
-    this.palette?.bind(uniforms);
+    this.palette?.bind(uniforms, textures.shLabels);
     this.needsUpdate = false;
   }
-  getSplatTextures() {
-    if (this.maxSplats === 0 || this.splatArrays[0].length === 0) {
-      return [Splats.emptyTexture, Splats.emptyTexture];
+  getSplatTextures(maxTextureHeight) {
+    if (!this.numSplats)
+      return { splats: Splats.emptyTexture, splats2: Splats.emptyTexture };
+
+    // A source may be shared by renderers with different texture limits.
+    const rows = Math.ceil(this.numSplats / SPLAT_TEX_WIDTH);
+    const singleLayer = this.maxSplats <= maxTextureHeight * SPLAT_TEX_WIDTH;
+    if (this.needsUpdate) {
+      for (const texture of this.cachedSplatTextures())
+        texture.needsUpdate = true;
     }
-    if (this.textures[0] === Splats.emptyTexture) {
-      const { width, height, depth } = getTextureSize(this.maxSplats);
-      this.textures = [
-        newUintArrayTexture(this.splatArrays[0], width, height, depth),
-        newUintArrayTexture(this.splatArrays[1], width, height, depth),
-      ];
-    } else if (this.needsUpdate) {
-      this.textures[0].needsUpdate = true;
-      this.textures[1].needsUpdate = true;
-    }
-    return this.textures;
-  }
-  disposeMainTextures() {
-    for (const texture of this.textures) {
-      if (texture !== Splats.emptyTexture) {
-        disposeDataTexture(texture);
-      }
-    }
-    this.textures = [Splats.emptyTexture, Splats.emptyTexture];
-  }
-  getShTextures() {
-    for (const key of SH_TEXTURE_KEYS) {
-      this.shTextures[key] = this.ensureShTexture(key, this.shTextures[key]);
-    }
-    return this.shTextures;
-  }
-  ensureShTexture(key, current) {
-    if (current) {
-      if (this.needsUpdate) current.needsUpdate = true;
-      return current;
-    }
-    const data = this.splatExtra[key];
-    if (!data) return undefined;
-    const stride = key === "shLabels" ? 1 : 4;
-    const { width, height, depth, maxSplats } = getTextureSize(
-      key === "shLabels" ? this.maxSplats : Math.max(1, data.length / stride),
-    );
-    let padded = data;
-    if (data.length < maxSplats * stride) {
-      padded = new Uint32Array(maxSplats * stride);
-      padded.set(data);
-      this.splatExtra[key] = padded;
-    }
-    return newUintArrayTexture(
-      padded,
-      width,
-      height,
-      depth,
-      stride === 1 ? THREE.RedIntegerFormat : THREE.RGBAIntegerFormat,
-    );
+
+    const cached = this.textureSets.get(singleLayer);
+    if (cached) return cached;
+
+    const planes = this.palette ? 1 : Math.max(1, this.getNumSh() - 1);
+    // Only multi-layer addressing needs power-of-two layer heights.
+    const { height, depth } = singleLayer
+      ? { height: rows, depth: 1 }
+      : getTextureSize(this.numSplats, Math.floor(256 / planes));
+    const count = SPLAT_TEX_WIDTH * height * depth;
+    const create = (data, stride) =>
+      newUintArrayTexture(
+        data.subarray(0, count * stride),
+        SPLAT_TEX_WIDTH,
+        height,
+        depth,
+        stride === 1 ? THREE.RedIntegerFormat : THREE.RGBAIntegerFormat,
+      );
+    const textures = {
+      splats: create(this.splatArrays[0], 4),
+      splats2: create(this.splatArrays[1], 4),
+    };
+    const { shLabels, shBlock0, shBlock1 } = this.splatExtra;
+    if (shLabels) textures.shLabels = create(shLabels, 1);
+    // Only stacked SH planes need to retain the padded stride of the buffer.
+    const shCount = planes > 1 ? this.maxSplats : count;
+    const shTexture = (block) =>
+      newUintArrayTexture(
+        new Uint32Array(block.buffer, block.byteOffset, shCount * 4 * planes),
+        SPLAT_TEX_WIDTH,
+        shCount / (SPLAT_TEX_WIDTH * depth),
+        depth * planes,
+      );
+    if (shBlock0) textures.shBlock0 = shTexture(shBlock0);
+    if (shBlock1) textures.shBlock1 = shTexture(shBlock1);
+    this.textureSets.set(singleLayer, textures);
+    return textures;
   }
   static emptyTexture = newUintArrayTexture(new Uint32Array(4), 1, 1, 1);
 }

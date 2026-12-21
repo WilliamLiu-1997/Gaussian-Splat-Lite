@@ -51,19 +51,117 @@ vec3 decodeSplatCenter(uvec4 splatData) {
     );
 }
 
-void encodeWorkSplat(
-    out uvec4 splatData, out uvec4 splatData2,
+// Camera-relative 24-byte accumulator record. `first` holds everything culling
+// reads: 20-bit center axes x, y and z followed by the low 4 bits of their
+// exponent in x and y, the high RGB bit, range (3) and low 28 ln scale bits
+// in z, and in w alpha (11), shape (10), reserved (1), center exponent high
+// (2) and ln scale z high (8). `second` holds the low 32 RGB bits and the
+// quaternion. Unused records have zero alpha.
+
+// Three 20-bit sign-magnitude axes in xyz and their shared 6-bit exponent in
+// w: integers times 2^(exponent - 39), so steps of 2^-39 below 2^-20 and
+// magnitudes up to 2^43. The largest axis sets the step, 2^-19 of its
+// magnitude at most: finer steps on the smaller axes would not make the
+// position more exact.
+uvec4 encodeCenter(vec3 center) {
+    vec3 magnitude = abs(center);
+    float largest = max(magnitude.x, max(magnitude.y, magnitude.z));
+    // Not-a-number and out-of-range centers take the largest exponent.
+    uint exponent = uint(clamp(int(floatBitsToUint(largest) >> 23u) - 106, 0, 63));
+    float scale = uintBitsToFloat((166u - exponent) << 23u);
+    // Rounding can carry the largest axis into the next exponent.
+    if (largest * scale + 0.5 >= 524288.0 && exponent < 63u) {
+        exponent += 1u;
+        scale *= 0.5;
+    }
+    uvec3 steps = uvec3(min(magnitude * scale + 0.5, 524287.0));
+    uvec3 sign = (floatBitsToUint(center) >> 31u) << 19u;
+    return uvec4(steps | sign, exponent);
+}
+
+uint encodeLnScale(float value) {
+    // Below -25 a scale is zero, which keeps flat Splats flat.
+    if (!(value >= -25.0)) return 0u;
+    return uint(clamp((value + 20.0) * 102.35 + 1.5, 1.0, 4095.0));
+}
+
+// Three 11-bit channels in xyz and the range they share in w. Range 0 holds
+// 0..4 in steps of 1/512. Ranges 1 to 7 are signed, in steps of
+// 2^(2 range - 11): 1/512 below 2, then four times coarser per range, up to
+// 8184.
+uvec4 encodeRgb(vec3 rgb) {
+    uint range = 0u;
+    float invStep = 512.0;
+    float bias = 0.0;
+    float lowest = min(rgb.r, min(rgb.g, rgb.b));
+    float highest = max(rgb.r, max(rgb.g, rgb.b));
+    // Written so that not-a-number takes the signed path.
+    if (!(lowest >= 0.0 && highest < 4.0 - 0.5 / 512.0)) {
+        float largest = max(highest, -lowest);
+        range = min((max(floatBitsToUint(largest) >> 23u, 126u) - 124u) >> 1u, 7u);
+        invStep = uintBitsToFloat((138u - (range << 1u)) << 23u);
+        bias = 1024.0;
+    }
+    return uvec4(uvec3(clamp(rgb * invStep + bias, 0.0, 2047.0) + 0.5), range);
+}
+
+void encodeMeshSplat(
+    out uvec4 first, out uvec2 second,
     vec3 center, vec3 lnScales, vec4 quaternion, vec4 rgba, float shapeAmount
 ) {
-    splatData.x = floatBitsToUint(center.x);
-    splatData.y = floatBitsToUint(center.y);
-    splatData.z = floatBitsToUint(center.z);
-    splatData.w = packHalf2x16(clamp(vec2(rgba.a, shapeAmount), 0.0, 1.0));
+    uvec4 axes = encodeCenter(center);
+    uvec2 alphaShape = uvec2(
+        clamp(vec2(rgba.a, shapeAmount), 0.0, 1.0) * vec2(2047.0, 1023.0) + 0.5
+    );
+    uvec4 rgb = encodeRgb(rgba.rgb);
+    uint lnX = encodeLnScale(lnScales.x);
+    uint lnY = encodeLnScale(lnScales.y);
+    uint lnZ = encodeLnScale(lnScales.z);
+    first = uvec4(
+        axes.x | (axes.y << 20u),
+        (axes.y >> 12u) | (axes.z << 8u) | (axes.w << 28u),
+        (rgb.z >> 10u) | (rgb.w << 1u) | (lnX << 4u) | (lnY << 16u) | (lnZ << 28u),
+        alphaShape.x | (alphaShape.y << 11u)
+            | ((axes.w >> 4u) << 22u) | ((lnZ >> 4u) << 24u)
+    );
+    second = uvec2(
+        rgb.x | (rgb.y << 11u) | (rgb.z << 22u),
+        encodeQuatSmallestThree32(quaternion)
+    );
+}
 
-    splatData2.x = packHalf2x16(rgba.rg);
-    splatData2.y = packHalf2x16(vec2(rgba.b, lnScales.x));
-    splatData2.z = packHalf2x16(lnScales.yz);
-    splatData2.w = encodeQuatSmallestThree32(quaternion);
+vec3 decodeAccumulatorCenter(uvec4 first) {
+    uvec3 axes = uvec3(first.x, (first.x >> 20u) | (first.y << 12u), first.y >> 8u);
+    uint exponent = (first.y >> 28u) | (((first.w >> 22u) & 3u) << 4u);
+    float scale = uintBitsToFloat((exponent + 88u) << 23u);
+    return vec3(axes & 0x7ffffu) * scale
+        * (1.0 - 2.0 * vec3((axes >> 19u) & 1u));
+}
+
+vec2 decodeAccumulatorAlphaShape(uvec4 first) {
+    return vec2(uvec2(first.w, first.w >> 11u) & uvec2(0x7ffu, 0x3ffu))
+        * vec2(1.0 / 2047.0, 1.0 / 1023.0);
+}
+
+vec3 decodeAccumulatorLnScales(uvec4 first) {
+    uvec3 codes = uvec3(
+        first.z >> 4u,
+        first.z >> 16u,
+        (first.z >> 28u) | ((first.w >> 24u) << 4u)
+    ) & 0xfffu;
+    // Code 0 is a zero scale: a finite value that exp() takes to zero.
+    return (vec3(codes) - 1.0) * (1.0 / 102.35) - 20.0
+        - vec3(equal(codes, uvec3(0u))) * 1000.0;
+}
+
+vec3 decodeAccumulatorRgb(uvec4 first, uvec2 second) {
+    uint range = (first.z >> 1u) & 7u;
+    float step = uintBitsToFloat(((max(range, 1u) << 1u) + 116u) << 23u);
+    return (vec3(uvec3(
+        second.x,
+        second.x >> 11u,
+        (second.x >> 22u) | (first.z << 10u)
+    ) & 0x7ffu) - float(min(range, 1u)) * 1024.0) * step;
 }
 
 vec2 decodeSplatAlphaShapeAmount(uvec4 splatData) {
@@ -79,19 +177,13 @@ vec4 decodeSplatRgba(uvec4 data, float alpha) {
 }
 
 vec3 decodeSplatShRgb(uint encoded) {
-    uint biasedBase = (encoded >> 27u) & 0x1fu;
-    // Re-bias the exponent from the packed bias of 15 to float32's bias of 127,
-    // then construct the exact power of two directly (127 - 15 = 112).
-    float divisor = uintBitsToFloat((biasedBase + 112u) << 23u) / 255.0;
-
-    vec3 rgb = vec3(uvec3(encoded & 0xffu, (encoded >> 8u) & 0xffu, (encoded >> 16u) & 0xffu));
-    rgb *= divisor;
-
-    return vec3(
-        ((encoded & 0x1000000u) != 0u) ? -rgb.r : rgb.r,
-        ((encoded & 0x2000000u) != 0u) ? -rgb.g : rgb.g,
-        ((encoded & 0x4000000u) != 0u) ? -rgb.b : rgb.b
-    );
+    // Add the packed exponent to 2^-15 / 255 to scale all three bytes.
+    const float base = 1.0 / (32768.0 * 255.0);
+    float scale = uintBitsToFloat(floatBitsToUint(base) + ((encoded >> 27u) << 23u));
+    uvec3 bytes = uvec3(encoded, encoded >> 8u, encoded >> 16u) & 0xffu;
+    vec3 rgb = vec3(bytes) * scale;
+    uvec3 signs = uvec3(encoded) & uvec3(0x1000000u, 0x2000000u, 0x4000000u);
+    return mix(rgb, -rgb, notEqual(signs, uvec3(0u)));
 }
 
 // Rotate vector v by quaternion q

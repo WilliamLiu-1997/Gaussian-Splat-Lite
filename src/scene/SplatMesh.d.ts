@@ -1,12 +1,18 @@
 import * as THREE from "three";
-import type { Splats } from "../data/Splats.js";
 import type { SplatFileType } from "../data/defines.js";
+import type { DecodedSplatWithSh, Splats } from "../data/Splats.js";
 import type {
   SplatFileResolver,
   SplatProgressEvent,
 } from "../loaders/loadTypes.js";
 import type { SplatPostDecodeProgram } from "../loaders/postDecode/program.js";
-import type { SplatEdit, SplatEdits } from "./SplatEdit.js";
+import type { SplatModifier } from "../rendering/SplatModifier.js";
+import type { SplatModifierStack } from "../rendering/SplatModifierStack.js";
+import type {
+  SplatParameterValue,
+  SplatParameters,
+} from "../rendering/SplatParameters.js";
+import type { SplatEdit, SplatEditTexture } from "./SplatEdit.js";
 import type { SplatEditBlind } from "./SplatEditBlind.js";
 export type SplatMeshOptions = {
   url?: string;
@@ -26,6 +32,7 @@ export type SplatMeshOptions = {
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
   editable?: boolean;
   raycastable?: boolean;
+  /** Minimum opacity per Splat for CPU raycasting only. Defaults to 0.1. */
   minRaycastOpacity?: number;
   onFrame?: (context: {
     mesh: SplatMesh;
@@ -40,12 +47,16 @@ export type SplatMeshFrameContext = {
   /** Compact edit storage during an explicit renderer shrink. */
   shrinkResources?: boolean;
 };
-export type SplatIntersection = THREE.Intersection<SplatMesh> & {
-  /** Current readable index in this mesh's Splats. */
-  index: number;
+export type SplatIntersection = Omit<THREE.Intersection<SplatMesh>, "index"> & {
+  /** Model-local attributes at the time of the hit, before display edits. */
+  splat: DecodedSplatWithSh & {
+    /** Original record index in the hit file or procedural input. */
+    index: number;
+  };
 };
 /** A scene object backed by a fixed encoded splat source and RGBA edits. */
 export declare class SplatMesh extends THREE.Object3D {
+  private readonly initializationController;
   private lastInitialization?;
   private readiness;
   private onLoad?;
@@ -62,11 +73,15 @@ export declare class SplatMesh extends THREE.Object3D {
   edits: (SplatEdit | SplatEditBlind)[] | null;
   editable: boolean;
   raycastable: boolean;
+  /** Minimum opacity per Splat for CPU raycasting only. Defaults to 0.1. */
   minRaycastOpacity: number;
-  sdfEdits: SplatEdits | null;
+  /** @internal Encoded edits for the renderer. */
+  editTexture: SplatEditTexture | null;
   onFrame?: SplatMeshOptions["onFrame"];
   version: number;
   sortVersion: number;
+  /** @internal Mesh and streaming opacity baked into WebGL render data. */
+  fadeVersion: number;
   centerVersion: number;
   mappingVersion: number;
   private lastSplats?;
@@ -76,16 +91,28 @@ export declare class SplatMesh extends THREE.Object3D {
   private lastRecolor;
   private sdfCoordinateOrigin;
   constructor(options?: SplatMeshOptions);
-  forEachSplat(
-    callback: (
-      index: number,
-      center: THREE.Vector3,
-      scales: THREE.Vector3,
-      quaternion: THREE.Quaternion,
-      opacity: number,
-      color: THREE.Color,
-    ) => void,
+  forEachSplat: Splats["forEachSplat"];
+  /** @internal Ordered shader bindings. */
+  readonly shaderModifierStack: SplatModifierStack | null;
+  /** @internal Stable seed mixed with the physical source index. */
+  readonly stochasticSeedBase: number;
+  /** Set a modifier uniform for this instance. */
+  setParameter(name: string, value: SplatParameterValue): void;
+  /** Read the value set on this target, or undefined. */
+  getParameter(name: string): SplatParameterValue | undefined;
+  /** Remove this target's override for one uniform. */
+  deleteParameter(name: string): void;
+  /** A copy of this mesh's modifiers, in the order they run. */
+  readonly shaderModifiers: SplatModifier[];
+  private shaderModifierChanged;
+  private setShaderModifierStack;
+  /** @internal Apply the owning streaming input's ordered modifiers. */
+  setSourceModifiers(
+    modifiers: readonly SplatModifier[],
+    parameters: SplatParameters,
   ): void;
+  /** Replace this mesh's ordered modifiers. Pass [] to clear them. */
+  setShaderModifiers(modifiers: readonly SplatModifier[]): void;
   dispose(): void;
   /** Copy cached local bounds; false includes scale/rotation and shape at source alpha 0.01. */
   getBoundingBox(centersOnly?: boolean, target?: THREE.Box3): THREE.Box3;
@@ -95,12 +122,10 @@ export declare class SplatMesh extends THREE.Object3D {
   ): void;
   /** Edits applying to this mesh, in order, each with its SDF shapes. */
   private collectEditGroups;
-  updateVersion({
-    sort,
-  }?: {
-    sort?: boolean;
-  }): void;
+  updateVersion({ sort }?: { sort?: boolean }): void;
   updateMappingVersion(): void;
+  /** @internal Record a streaming fade without requesting another depth sort. */
+  updateFadeVersion(): void;
   set needsUpdate(value: boolean);
   raycast(raycaster: THREE.Raycaster, intersects: THREE.Intersection[]): void;
 }

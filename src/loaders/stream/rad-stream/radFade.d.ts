@@ -1,15 +1,14 @@
 import type { RadStreamSourceMetadata } from "./RadStreamLoader.js";
-import type { RadLodSelection, RadSourceCut } from "./radLod.js";
+import type { RadChunkedCut, RadLodSelection } from "./radLod.js";
 export type RadFade = {
   indices: Uint32Array;
   fades: Uint8Array;
 };
-export type RadVersionedSelection = RadLodSelection & {
+export type RadStreamSourceCut = RadChunkedCut & { fades?: Uint8Array };
+export type RadStreamSelection = Omit<RadLodSelection, "sources"> & {
   selectionId: number;
-};
-export type RadStreamSourceCut = RadSourceCut & { fade?: RadFade };
-export type RadStreamSelection = RadVersionedSelection & {
   sources: RadStreamSourceCut[];
+  hasSelectedSplats: boolean;
   /** Source ID / local chunk pairs whose displayed records changed. */
   changedChunks: Uint32Array;
 };

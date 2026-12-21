@@ -1,5 +1,5 @@
 // RAD v1 encoding adapted from MIT-licensed code. See THIRD_PARTY_LICENSES.md.
-import { HALF, half, halfBits, opacityRadius } from "./math.js";
+import { HALF, half, halfBits, opacityRadius } from "../core/math.js";
 
 // Fixed s8 range with SPZ's 1/128 SH step; -1 clips to -127/128.
 export const SH_MAX = 127 / 128;

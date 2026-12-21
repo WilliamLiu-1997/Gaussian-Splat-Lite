@@ -16,6 +16,7 @@ export class WebGPUCapture {
     this.outputColorSpace = "";
     this.storageColorSpace = "";
     this.toneMapping = null;
+    this.dithering = false;
     this.material.blending = THREE.NoBlending;
     this.material.depthFunc = THREE.AlwaysDepth;
     this.material.toneMapped = false;
@@ -23,10 +24,8 @@ export class WebGPUCapture {
       N.ivec2(N.screenCoordinate.xy),
     ).r;
   }
-  render(scene, camera) {
+  render(scene, camera, output) {
     const { renderer, target, material } = this;
-    const output = renderer.getRenderTarget();
-    if (!output) throw new Error("WebGPU capture requires a render target");
     const face = renderer.getActiveCubeFace();
     const mip = renderer.getActiveMipmapLevel();
     const workingColorSpace = THREE.ColorManagement.workingColorSpace;
@@ -47,7 +46,8 @@ export class WebGPUCapture {
       output.texture.type === THREE.FloatType
         ? output.texture.type
         : renderer.outputColorSpace !== workingColorSpace ||
-            renderer.toneMapping !== THREE.NoToneMapping
+            renderer.toneMapping !== THREE.NoToneMapping ||
+            renderer.dithering
           ? renderer.getOutputBufferType()
           : THREE.UnsignedByteType;
     if (
@@ -81,7 +81,8 @@ export class WebGPUCapture {
       this.workingColorSpace !== workingColorSpace ||
       this.outputColorSpace !== renderer.outputColorSpace ||
       this.storageColorSpace !== storageColorSpace ||
-      this.toneMapping !== renderer.toneMapping
+      this.toneMapping !== renderer.toneMapping ||
+      this.dithering !== renderer.dithering
     ) {
       const color = N.texture(target.texture).load(
         N.ivec2(N.screenCoordinate.xy),
@@ -90,6 +91,7 @@ export class WebGPUCapture {
         color,
         renderer.toneMapping,
         renderer.outputColorSpace,
+        renderer.dithering,
       );
       material.fragmentNode = N.premultiplyAlpha(
         N.convertColorSpace(
@@ -103,6 +105,7 @@ export class WebGPUCapture {
       this.outputColorSpace = renderer.outputColorSpace;
       this.storageColorSpace = storageColorSpace;
       this.toneMapping = renderer.toneMapping;
+      this.dithering = renderer.dithering;
     }
     material.depthTest = output.depthBuffer;
     material.depthWrite = output.depthBuffer;

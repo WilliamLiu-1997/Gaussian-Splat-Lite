@@ -1,7 +1,7 @@
 import { Object3D } from "three";
 import { getBlindFieldLayout } from "../data/blindFields.js";
 
-// A Blind selection fills one SplatEdits record (six RGBA32UI texels). Its
+// A Blind selection fills one SplatEditTexture record (six RGBA32UI texels). Its
 // header flags keep the invert and RGBA mask bits; the generate
 // shaders read the Blind bits below, and splatGenerate.glsl repeats them.
 /** The field exists and the options are valid; shaders skip other records. */

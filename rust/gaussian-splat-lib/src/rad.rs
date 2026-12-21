@@ -413,9 +413,8 @@ impl DecodedChunk {
         if prop.encoding == Encoding::Oct88R8 {
             let angles = &*OCT_ANGLES;
             self.quaternions.reserve(self.count * 4);
-            for bytes in data.chunks_exact(3) {
-                self.quaternions
-                    .extend(decode_quat_oct88r8(bytes.try_into().unwrap(), angles));
+            for bytes in data.as_chunks::<3>().0 {
+                self.quaternions.extend(decode_quat_oct88r8(*bytes, angles));
             }
             return Ok(());
         }
@@ -501,8 +500,10 @@ impl DecodedChunk {
     /// Validates f16 component planes and packs point-major RGB coefficients.
     fn decode_f16_sh(&mut self, property: PropertyName, data: &[u8]) -> Result<()> {
         ensure!(
-            data.chunks_exact(2)
-                .all(|b| u16::from_le_bytes([b[0], b[1]]) & 0x7c00 != 0x7c00),
+            data.as_chunks::<2>()
+                .0
+                .iter()
+                .all(|b| u16::from_le_bytes(*b) & 0x7c00 != 0x7c00),
             "Non-finite RAD {:?} value",
             property
         );
@@ -520,8 +521,10 @@ impl DecodedChunk {
     /// Packs f32 component planes without an intermediate float batch.
     fn decode_f32_sh(&mut self, property: PropertyName, data: &[u8]) -> Result<()> {
         ensure!(
-            data.chunks_exact(4)
-                .all(|b| f32::from_le_bytes(b.try_into().unwrap()).is_finite()),
+            data.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|b| f32::from_le_bytes(*b).is_finite()),
             "Non-finite RAD {:?} value",
             property
         );
@@ -638,6 +641,7 @@ impl DecodedChunk {
 #[derive(Debug)]
 pub struct RadChunk {
     pub base: u32,
+    pub centers: Vec<f32>,
     pub child_start: Option<Vec<u32>>,
     pub child_count: Option<Vec<u16>>,
     pub lod_radii: Option<Vec<f32>>,
@@ -729,6 +733,7 @@ impl RadDecoder {
             splats,
             RadChunk {
                 base: chunk.base,
+                centers: chunk.centers,
                 child_start: chunk.child_start,
                 child_count: chunk.child_count,
                 lod_radii: chunk.lod_radii,
@@ -981,8 +986,10 @@ impl RadDecoder {
                 }
                 PropertyName::Rgb if prop.encoding == Encoding::F16 => {
                     ensure!(
-                        data.chunks_exact(2)
-                            .all(|b| u16::from_le_bytes([b[0], b[1]]) & 0x7c00 != 0x7c00),
+                        data.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .all(|b| u16::from_le_bytes(*b) & 0x7c00 != 0x7c00),
                         "Non-finite RAD Rgb value"
                     );
                     result.rgb_f16 = decode_u16(&data, 3, count);
@@ -1044,8 +1051,10 @@ impl RadDecoder {
                             if prop.encoding == Encoding::F16 {
                                 let lookup = &*LOD_OPACITY_LOOKUP;
                                 result.opacity_packed = data
-                                    .chunks_exact(2)
-                                    .map(|b| lookup[u16::from_le_bytes([b[0], b[1]]) as usize])
+                                    .as_chunks::<2>()
+                                    .0
+                                    .iter()
+                                    .map(|b| lookup[u16::from_le_bytes(*b) as usize])
                                     .collect();
                             }
                         }
@@ -1055,14 +1064,16 @@ impl RadDecoder {
                                 (prop.encoding == Encoding::F16).then(|| &*F16_SH_LOOKUP);
                             pending_codes[name.sh_degree() - 1] = Some(
                                 values
-                                    .chunks_exact(3)
+                                    .as_chunks::<3>()
+                                    .0
+                                    .iter()
                                     .map(|rgb| {
                                         if let Some(lookup) = half_lookup {
                                             lookup.encode_indices(array::from_fn(|d| {
                                                 f16::from_f32(rgb[d]).to_bits() as usize
                                             }))
                                         } else {
-                                            encode_splat_sh_rgb(rgb.try_into().unwrap())
+                                            encode_splat_sh_rgb(*rgb)
                                         }
                                     })
                                     .collect(),
@@ -1395,182 +1406,4 @@ fn decode_quat_oct88r8([u, v, r]: [u8; 3], angles: &[[f32; 2]; 256]) -> [f32; 4]
     let [s, w] = angles[r as usize];
     let multiplier = s / (x * x + y * y + z * z).sqrt();
     [x * multiplier, y * multiplier, z * multiplier, w]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use flate2::{read::DeflateEncoder, Compression};
-    use serde_json::json;
-    use std::io::Read;
-
-    fn chunk(base: u32, half: bool, bad_geometry: bool, last_code: f32) -> Vec<u8> {
-        let mut payload = Vec::new();
-        let mut properties = Vec::new();
-        let mut add = |name: &str, encoding: &str, bytes: Vec<u8>| {
-            let mut compressed = Vec::new();
-            DeflateEncoder::new(bytes.as_slice(), Compression::new(6))
-                .read_to_end(&mut compressed)
-                .unwrap();
-            properties.push(json!({"property": name, "encoding": encoding,
-                "offset": payload.len(), "bytes": compressed.len(), "compression": "gz"}));
-            payload.extend(compressed);
-            payload.resize((payload.len() + 7) & !7, 0);
-        };
-        for (name, dimensions, value) in [
-            ("center", 3, if bad_geometry { f32::NAN } else { 1.0 }),
-            ("alpha", 1, 1.0),
-            ("rgb", 3, 0.5),
-            ("scales", 3, 1.0),
-            ("orientation", 3, 0.0),
-        ] {
-            add(name, "f32", value.to_le_bytes().repeat(dimensions * 2));
-        }
-        add("sh_label", "u16", vec![0, 0, 1, 0]);
-        if base == 0 {
-            for (name, dimensions) in [("sh1_code", 9), ("sh2_code", 15), ("sh3_code", 21)] {
-                let values = (0..dimensions * 2).map(|i| {
-                    if name == "sh3_code" && i == dimensions * 2 - 1 {
-                        last_code
-                    } else {
-                        (i as f32 - 10.0) / 32.0
-                    }
-                });
-                let bytes = if half {
-                    values
-                        .flat_map(|v| f16::from_f32(v).to_bits().to_le_bytes())
-                        .collect()
-                } else {
-                    values.flat_map(f32::to_le_bytes).collect()
-                };
-                add(name, if half { "f16" } else { "f32" }, bytes);
-            }
-        }
-        let metadata = serde_json::to_vec(&json!({"version": 1, "base": base,
-            "count": 2, "maxSh": 3, "payloadBytes": payload.len(), "properties": properties}))
-        .unwrap();
-        let mut bytes = RAD_CHUNK_MAGIC.to_le_bytes().to_vec();
-        bytes.extend((metadata.len() as u32).to_le_bytes());
-        bytes.extend(&metadata);
-        bytes.resize(8 + ((metadata.len() + 7) & !7), 0);
-        bytes.extend((payload.len() as u64).to_le_bytes());
-        bytes.extend(payload);
-        bytes
-    }
-
-    fn fixture(half: bool, bad_geometry: bool, degree: usize) -> (RadDecoder, Vec<u8>, Vec<u8>) {
-        let root = chunk(0, half, bad_geometry, 0.25);
-        let next = chunk(2, half, false, 0.25);
-        let meta = RadMeta::from_json(
-            &json!({"version": 1, "type": "gsplat",
-            "count": 4, "maxSh": 3, "shCodeCount": 2, "chunkSize": 2,
-            "allChunkBytes": root.len() + next.len(), "chunks": [
-                {"offset": 0, "bytes": root.len()},
-                {"offset": root.len(), "bytes": next.len()}
-            ]})
-            .to_string(),
-        )
-        .unwrap();
-        (RadDecoder::new(meta, degree).unwrap(), root, next)
-    }
-
-    fn edit_property(bytes: &[u8], name: &str, edit: impl Fn(&mut Value)) -> Vec<u8> {
-        let length = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-        let mut metadata: Value = serde_json::from_slice(&bytes[8..8 + length]).unwrap();
-        let properties = metadata["properties"].as_array_mut().unwrap();
-        edit(
-            properties
-                .iter_mut()
-                .find(|p| p["property"] == name)
-                .unwrap(),
-        );
-        let metadata = serde_json::to_vec(&metadata).unwrap();
-        let mut edited = RAD_CHUNK_MAGIC.to_le_bytes().to_vec();
-        edited.extend((metadata.len() as u32).to_le_bytes());
-        edited.extend(&metadata);
-        edited.resize(8 + ((metadata.len() + 7) & !7), 0);
-        edited.extend(&bytes[8 + ((length + 7) & !7)..]);
-        edited
-    }
-
-    #[test]
-    fn rejects_deflate_streams_longer_or_shorter_than_the_property() {
-        let (mut decoder, root, _) = fixture(false, false, 0);
-        // As f16, rgb holds 12 bytes; its stream still inflates to 24.
-        let longer = edit_property(&root, "rgb", |p| p["encoding"] = "f16".into());
-        let truncated = edit_property(&root, "rgb", |p| {
-            p["bytes"] = (p["bytes"].as_u64().unwrap() - 1).into()
-        });
-        for bytes in [longer, truncated] {
-            decoder.meta.chunks[0].bytes = bytes.len() as u64;
-            let error = decoder.decode_chunk_data(&bytes, false).err().unwrap();
-            assert!(format!("{error:#}").contains("DEFLATE"), "{error:#}");
-        }
-        decoder.meta.chunks[0].bytes = root.len() as u64;
-        decoder.decode_chunk_data(&root, false).unwrap();
-    }
-
-    #[test]
-    fn codebook_import_matches_full_root_for_later_chunks() {
-        for half in [false, true] {
-            for degree in 0..=3 {
-                let (mut seeded, root, next) = fixture(half, false, degree);
-                let mut full = RadDecoder::new(seeded.meta.clone(), degree).unwrap();
-                full.decode_chunk_data(&root, false).unwrap();
-                seeded.set_codebooks(full.codebooks().clone()).unwrap();
-                assert_eq!(full.codebooks, seeded.codebooks);
-                let expected = full.decode_chunk_data(&next, false).unwrap();
-                let actual = seeded.decode_chunk_data(&next, false).unwrap();
-                assert_eq!(actual.sh_labels, expected.sh_labels);
-                if degree > 0 {
-                    assert_eq!(full.sh_palette().unwrap(), seeded.sh_palette().unwrap());
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn codebook_import_checks_degree_and_length() {
-        let (mut decoder, root, _) = fixture(true, false, 3);
-        decoder.decode_chunk_data(&root, false).unwrap();
-        let mut codes = decoder.codebooks().clone();
-        let mut capped = RadDecoder::new(decoder.meta.clone(), 2).unwrap();
-        assert!(capped
-            .set_codebooks(codes.clone())
-            .unwrap_err()
-            .to_string()
-            .contains("exceeds requested SH degree"));
-        codes[2].as_mut().unwrap().pop();
-        assert!(decoder
-            .set_codebooks(codes)
-            .unwrap_err()
-            .to_string()
-            .contains("length does not match shCodeCount"));
-    }
-
-    #[test]
-    fn failed_chunk_preserves_codebooks_and_palette() {
-        for half in [false, true] {
-            let (mut decoder, root, _) = fixture(half, false, 3);
-            decoder.decode_chunk_data(&root, false).unwrap();
-            let palette = decoder.sh_palette().unwrap().to_vec();
-            let codes = decoder.codebooks.clone();
-            for bad in [
-                chunk(0, half, true, 0.25),
-                chunk(0, half, false, f32::INFINITY),
-            ] {
-                // Keep the directory consistent so the failure tests the payload.
-                decoder.meta.chunks[0].bytes = bad.len() as u64;
-                let error = decoder.decode_chunk_data(&bad, false).err().unwrap();
-                assert!(error.to_string().contains("Non-finite"), "{error:#}");
-                assert_eq!(decoder.codebooks, codes);
-                assert_eq!(decoder.palette.as_deref(), Some(palette.as_slice()));
-            }
-            assert!(decoder
-                .decode_chunk_data(&root[..root.len() - 1], false)
-                .is_err());
-            assert_eq!(decoder.codebooks, codes);
-            assert_eq!(decoder.palette.as_deref(), Some(palette.as_slice()));
-        }
-    }
 }

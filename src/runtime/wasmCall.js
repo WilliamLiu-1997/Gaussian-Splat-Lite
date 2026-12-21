@@ -1,4 +1,5 @@
 import { wasm_allocation_failed } from "gaussian-splat-rs";
+
 let failed = false;
 let failure;
 /** Known allocation failures; invalid array lengths and bounds traps are not OOM. */
@@ -23,14 +24,9 @@ export function wasmCall(call) {
   try {
     return call();
   } catch (error) {
-    let outOfMemory = isMemoryAllocationError(error);
-    try {
-      outOfMemory = wasm_allocation_failed() || outOfMemory;
-    } catch {
-      // The WASM instance may not be initialized; preserve the original error.
-    }
     if (
-      outOfMemory ||
+      isMemoryAllocationError(error) ||
+      wasm_allocation_failed() ||
       error instanceof WebAssembly.RuntimeError ||
       error instanceof RangeError ||
       error instanceof TypeError

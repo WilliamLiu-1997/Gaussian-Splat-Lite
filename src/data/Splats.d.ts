@@ -13,14 +13,21 @@ import type {
 } from "./defines.js";
 import type { RaycastRangeCallback, SplatRaycastQuery } from "./raycast.js";
 import type { ShPalette } from "./shPalette.js";
-import type { decodeSplat } from "./unpack.js";
+import type {
+  ForEachSplatOptions,
+  SplatSample,
+  decodeSplat,
+} from "./unpack.js";
 
 type DecodedSplat = ReturnType<typeof decodeSplat> & {
   /** Decoded SOG v3 fields by name; undefined when no Blind data is loaded. */
   blind?: Record<string, number>;
 };
-type DecodedSplatWithSh = DecodedSplat & {
+export type DecodedSplatWithSh = DecodedSplat & {
   sh: THREE.Color[];
+};
+export type SplatPickReader = {
+  read(drawIndex: number): { index: number; blind?: Record<string, number> };
 };
 export type SplatsOptions = {
   url?: string;
@@ -42,29 +49,32 @@ export type SplatsOptions = {
 export declare class Splats {
   maxSplats: number;
   numSplats: number;
-  private splatArrays;
-  private sortCenters?;
-  private storageOrder?;
+  private splatArrays: [Uint32Array, Uint32Array];
+  private fileIndices?;
+  private storageOrder?: Uint32Array;
+  private inputToStorage?: Uint32Array;
   protected centerOnlyBounds: Float32Array;
   protected bounds: Float32Array;
-  private spatialBounds;
+  private spatialBounds: Float32Array;
   protected splatExtra: SplatExtra;
   protected palette?: ShPalette;
-  initialized: Promise<Splats>;
+  initialized: Promise<this>;
   isInitialized: boolean;
   needsUpdate: boolean;
-  private textures;
-  private shTextures;
+  private readonly textureSets;
   protected blindTexture?: THREE.DataArrayTexture;
   protected blindFieldGroups: SplatBlindField[][];
   private loadController?;
   constructor(options?: SplatsOptions);
-  initialize(options?: SplatsOptions): Promise<Splats>;
+  initialize(options?: SplatsOptions): Promise<this>;
   private commitState;
   /** @internal Adopt a loader result with precomputed bounds. */
   initializeDecoded(data: ReorderedSplatResult): void;
-  private asyncInitialize;
+  protected startInitialization(
+    load?: (signal: AbortSignal) => Promise<ReorderedSplatResult>,
+  ): Promise<this>;
   dispose(): void;
+  private cachedSplatTextures;
   private disposeTextures;
   getNumSplats(): number;
   /** @internal Copy cached local bounds into the target box. */
@@ -78,61 +88,57 @@ export declare class Splats {
   get blindFields(): SplatBlindField[][];
   /** @internal Packed SOG application data. */
   getBlindTexture(): THREE.DataArrayTexture | undefined;
-  /** Current retained bytes for encoded Splat, sort-center, and SH arrays. */
+  /** Estimated GPU storage for this source's cached textures. */
+  getTextureByteLength(): number;
+  /** Estimated CPU storage. */
   getByteLength(): number;
   /** @internal Consume owned arrays for transfer to a streaming worker. */
   takeData(): SplatResult;
-  getSplat(index: number): DecodedSplatWithSh;
+  protected getStorageIndex(index: number): number | undefined;
+  getSplat(index: number): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: true | undefined,
     includeBlind?: boolean,
-  ): DecodedSplatWithSh;
+  ): DecodedSplatWithSh | undefined;
   getSplat(
     index: number,
     includeSh: false,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   getSplat(
     index: number,
     includeSh: boolean | undefined,
     includeBlind?: boolean,
-  ): DecodedSplat;
+  ): DecodedSplat | undefined;
   /** @internal Consecutive visible records surviving spatial block picking. */
-  forEachRaycastRange(
+  protected forEachRaycastRange(
     query: SplatRaycastQuery,
     callback: RaycastRangeCallback,
   ): void;
-  copySplatRecords(
+  protected copySplatRecords(
     firstTarget: Uint32Array,
     secondTarget: Uint32Array,
     sourceStart: number,
     count: number,
   ): void;
-  copySortCenters(
-    target: Float32Array,
-    targetStart: number,
-    count: number,
-  ): void;
-  private getSortCenters;
+  /** @internal Convert a draw index to the original file index. */
+  protected getFileIndex(drawIndex: number): number;
+  /** @internal Retain source attributes until GPU picking completes. */
+  protected createPickReader(): SplatPickReader;
   forEachCenter(
     callback: (index: number, x: number, y: number, z: number) => void,
   ): void;
-  forEachSplat(
-    callback: (
-      index: number,
-      center: THREE.Vector3,
-      scales: THREE.Vector3,
-      quaternion: THREE.Quaternion,
-      opacity: number,
-      color: THREE.Color,
-    ) => void,
+  forEachSplat(callback: (splat: SplatSample) => void): void;
+  forEachSplat<const O extends ForEachSplatOptions | undefined>(
+    callback: (splat: SplatSample<O>) => void,
+    options: O,
   ): void;
-  setTextureUniforms(uniforms: Record<string, THREE.IUniform>): void;
+  setTextureUniforms(
+    uniforms: Record<string, THREE.IUniform>,
+    maxTextureHeight?: number,
+  ): void;
   private getSplatTextures;
-  private disposeMainTextures;
-  private getShTextures;
-  private ensureShTexture;
   static emptyTexture: THREE.DataArrayTexture;
 }
 export {};

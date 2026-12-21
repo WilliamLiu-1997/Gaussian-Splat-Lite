@@ -62,6 +62,8 @@ export declare class NeuralDenoiseNode extends Node<"vec4"> {
   get projectionMatrix(): Matrix4;
   /** The denoised image, for chaining effects. */
   getTextureNode(): Node<"vec4">;
+  /** The current scene capture before denoising, resolved when MSAA is enabled. */
+  getSourceTextureNode(): Node<"vec4">;
   setSize(width: number, height: number): void;
   /** Discards earlier frames, as after a camera cut. */
   reset(): void;

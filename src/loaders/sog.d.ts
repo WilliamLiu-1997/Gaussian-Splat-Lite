@@ -1,5 +1,6 @@
 import type { SplatSourceArgs } from "./loadTypes.js";
 import type { PostDecodeSplatData } from "./postDecode/protocol.js";
+
 type LoadArgs = SplatSourceArgs & {
   expectedSogCount?: number;
 };

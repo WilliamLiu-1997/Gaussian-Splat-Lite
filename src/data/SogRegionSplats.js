@@ -1,11 +1,21 @@
-import { IndexedSplats } from "./IndexedSplats.js";
+import { getBlindUploadBytes } from "./blindData.js";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "./defines.js";
-import { resetSplatBounds, unionSplatBounds } from "./splatData.js";
+import { IndexedSplats } from "./IndexedSplats.js";
+import {
+  readRegionIndex,
+  regionIndexWordCount,
+  writeRegionIndices,
+} from "./regionIndices.js";
+import {
+  getSplatTextureBytes,
+  resetSplatBounds,
+  unionSplatBounds,
+} from "./splatData.js";
 import { getTextureSize } from "./textureLayout.js";
+
 // Small allocation blocks avoid a separate 2048-Splat texture row per region.
 const BLOCK_BITS = 6;
 const BLOCK_SIZE = 1 << BLOCK_BITS;
-const MIN_LAYER_SIZE = 8192;
 export function sogBatchAllocationSize(count) {
   return Math.ceil(count / BLOCK_SIZE) * BLOCK_SIZE;
 }
@@ -15,13 +25,40 @@ export function sogBatchTextureLayout(count) {
   const aligned = getTextureSize(count).maxSplats;
   const layerSize = Math.min(
     SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT,
-    Math.max(MIN_LAYER_SIZE, 2 ** Math.ceil(Math.log2(aligned / 256))),
+    Math.max(SPLAT_TEX_WIDTH, 2 ** Math.ceil(Math.log2(aligned / 256))),
   );
   return {
     capacity: Math.ceil(aligned / layerSize) * layerSize,
     layerSize,
   };
 }
+
+/** Charge only new dirty layers, including the first write before allocation. */
+export function regionUploadBytes(
+  source,
+  capacity,
+  start,
+  count,
+  numSh,
+  extra,
+) {
+  const layout = source?.packed ?? sogBatchTextureLayout(capacity);
+  const { layerSize } = layout;
+  const first = Math.floor(start / layerSize);
+  const end = Math.ceil((start + sogBatchAllocationSize(count)) / layerSize);
+  if (source) return layout.getUploadBytes(first, end);
+  return (
+    getSplatTextureBytes((end - first) * layerSize, numSh, !!extra.shDegree) +
+    getBlindUploadBytes(
+      layout.capacity,
+      extra.blind?.length ?? 0,
+      layerSize,
+      first,
+      end,
+    )
+  );
+}
+
 /** Independently visible regions in fixed source slots. */
 export class SogRegionSplats extends IndexedSplats {
   constructor({ capacity, numSh, palette, blindFields, extra, sceneExtra }) {
@@ -40,18 +77,17 @@ export class SogRegionSplats extends IndexedSplats {
     this.boundsDirty = true;
     this.regionBounds = new Map();
   }
-  write(start, data) {
-    if (
-      data.centerOnlyBoundingBox?.length !== 6 ||
-      data.boundingBox?.length !== 6
-    )
-      throw new Error("SOG region bounds must contain six values");
-    this.writeRecords(start, data, sogBatchAllocationSize(data.numSplats));
+  write(start, fileStart, data) {
+    this.writeRecords(
+      start,
+      fileStart,
+      data,
+      sogBatchAllocationSize(data.numSplats),
+    );
     this.regionBounds.set(start, {
       centers: data.centerOnlyBoundingBox.slice(),
       full: data.boundingBox.slice(),
     });
-    if (this.activeRanges.has(start)) this.boundsDirty = true;
   }
   setOpacity(start, count, opacity) {
     this.assertLive();
@@ -64,6 +100,7 @@ export class SogRegionSplats extends IndexedSplats {
       if (visible) this.activeRanges.set(start, count);
       else this.activeRanges.delete(start);
       this.numSplats += visible ? count : -count;
+      this.setIndexRanges([]);
       this.indicesDirty = true;
       this.boundsDirty = true;
     }
@@ -73,7 +110,7 @@ export class SogRegionSplats extends IndexedSplats {
   release(start) {
     this.assertLive();
     this.regionBounds.delete(start);
-    this.releaseSpatialBounds(start);
+    this.releaseChunk(start);
   }
   getBoundingBox(centersOnly = true, target = undefined) {
     this.assertLive();
@@ -82,7 +119,6 @@ export class SogRegionSplats extends IndexedSplats {
       resetSplatBounds(this.bounds);
       for (const start of this.activeRanges.keys()) {
         const bounds = this.regionBounds.get(start);
-        if (!bounds) throw new Error("Visible SOG region has no cached bounds");
         unionSplatBounds(this.centerOnlyBounds, bounds.centers);
         unionSplatBounds(this.bounds, bounds.full);
       }
@@ -99,7 +135,7 @@ export class SogRegionSplats extends IndexedSplats {
     // Each active region occupies one consecutive visible-index range.
     let visibleStart = 0;
     for (const [start, count] of this.activeRanges) {
-      const { bounds } = this.spatialChunks.get(start);
+      const { bounds } = this.chunks.get(start);
       query.forEachRange(bounds, count, (base, length) => {
         callback(visibleStart + base, length);
       });
@@ -108,12 +144,24 @@ export class SogRegionSplats extends IndexedSplats {
   }
   ensureIndices() {
     if (!this.indicesDirty) return;
-    const indices = this.prepareIndices(this.numSplats);
-    let target = 0;
-    for (const [start, count] of this.activeRanges)
-      for (let source = start; source < start + count; source++)
-        indices[target++] = source;
+    const count = this.numSplats;
+    this.setIndexRanges(
+      Array.from(this.activeRanges.keys(), (start) =>
+        this.chunks.get(start),
+      ).sort((a, b) => a.start - b.start),
+    );
+
+    const words = regionIndexWordCount(this.activeRanges, count);
+    const compact = words < count;
+    this.indexMode = compact ? 2 : 1;
+    const indices = this.prepareIndexWords(Math.min(words, count));
+    writeRegionIndices(indices, this.activeRanges, count, compact);
     this.indicesDirty = false;
+  }
+  getSourceIndex(index) {
+    return this.indexMode === 2
+      ? readRegionIndex(this.sourceIndices, index)
+      : this.sourceIndices[index];
   }
   dispose() {
     super.dispose();

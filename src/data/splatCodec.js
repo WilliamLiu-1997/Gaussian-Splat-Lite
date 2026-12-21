@@ -1,4 +1,5 @@
 import { fromHalf, toHalf } from "../utils/numeric.js";
+
 const F32_EPSILON = 1.192_092_895_507_812_5e-7;
 const SMALLEST_THREE_SCALE = 511 * Math.SQRT2;
 const SMALLEST_THREE_DECODE_SCALE = 1 / SMALLEST_THREE_SCALE;
@@ -25,12 +26,12 @@ export function encodeSplatOpacity(opacity) {
   }
   return toHalf(value);
 }
-export function decodeShRgbToArray(word, output, base = 0, stride = 1) {
+export function decodeShRgbToArray(word, output) {
   const exponentAndSigns = word >>> 24;
   const multiplier = SH_SCALE_LOOKUP[exponentAndSigns >>> 3];
   for (let component = 0; component < 3; component += 1) {
     const magnitude = ((word >>> (component * 8)) & 0xff) * multiplier;
-    output[base + component * stride] =
+    output[component] =
       exponentAndSigns & (1 << component) ? -magnitude : magnitude;
   }
 }

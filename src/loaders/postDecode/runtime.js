@@ -23,6 +23,7 @@ import {
   allocateSplatPostDecodeRegisters,
   getInstructionCount,
 } from "./registers.js";
+
 const MAX_BLOCK_SIZE = 512;
 const MAX_REGISTER_BYTES = 4 * 1024 ** 2;
 function getBlockSize(registerValueCount, processCount) {
@@ -65,8 +66,6 @@ function createOutputWritePlan(program, registerBases) {
   setOutputBase(OUTPUT_OPACITY, outputs.opacity);
   return {
     outputBases,
-    updatesSortCenter:
-      outputs.position !== undefined || outputs.scale !== undefined,
     writesOutputs: outputFieldCount !== 0,
   };
 }
@@ -147,7 +146,7 @@ function collectConditionFlowBlock(
   nextIndices,
   sourceIndices,
   stage,
-  initialCount = 0,
+  initialCount,
 ) {
   let count = initialCount;
   let sourceIndex = heads[stage];
@@ -236,7 +235,7 @@ function runProgram(
   for (let blockStart = 0; blockStart < processCount; blockStart += blockSize) {
     let blockCount = Math.min(blockSize, processCount - blockStart);
     let sourceIndices;
-    if (attributeIndices && data.sourceIds) {
+    if (attributeIndices) {
       let count = 0;
       for (let lane = 0; lane < blockCount; lane++) {
         if (data.sourceIds[blockStart + lane] < attributeCount)
@@ -449,29 +448,13 @@ function writeOutputBlock(
       );
     }
   }
-  if (plan.updatesSortCenter) {
+  if (positionBase !== MISSING_OUTPUT_BASE) {
     for (let blockIndex = 0; blockIndex < blockCount; blockIndex += 1) {
       const wordBase = outputWordBases[blockIndex];
-      if (positionBase !== MISSING_OUTPUT_BASE) {
-        const registerBase = positionBase + blockIndex;
-        splat0Float[wordBase] = registers[registerBase];
-        splat0Float[wordBase + 1] = registers[registerBase + blockSize];
-        splat0Float[wordBase + 2] = registers[registerBase + blockSize * 2];
-      }
-      const disabled =
-        data.splat1[wordBase + 1] >>> 16 === 0xfc00 &&
-        (data.splat1[wordBase + 2] & 0xffff) === 0xfc00 &&
-        data.splat1[wordBase + 2] >>> 16 === 0xfc00;
-      const centerBase = (wordBase >>> 2) * 3;
-      if (disabled) {
-        data.sortCenters[centerBase] = Number.NaN;
-        data.sortCenters[centerBase + 1] = Number.NaN;
-        data.sortCenters[centerBase + 2] = Number.NaN;
-      } else {
-        data.sortCenters[centerBase] = splat0Float[wordBase];
-        data.sortCenters[centerBase + 1] = splat0Float[wordBase + 1];
-        data.sortCenters[centerBase + 2] = splat0Float[wordBase + 2];
-      }
+      const registerBase = positionBase + blockIndex;
+      splat0Float[wordBase] = registers[registerBase];
+      splat0Float[wordBase + 1] = registers[registerBase + blockSize];
+      splat0Float[wordBase + 2] = registers[registerBase + blockSize * 2];
     }
   }
 }

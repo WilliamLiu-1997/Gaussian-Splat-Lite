@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
     build: {
       minify: isMinify,
       lib: {
-        entry: path.resolve(__dirname, "src/index.js"),
+        entry: path.resolve(import.meta.dirname, "src/index.js"),
         name: "GaussianSplatLite",
         formats: [isCommonJS ? "cjs" : "es"],
         fileName: (format) => {
@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) => {
         },
       },
       sourcemap: true,
-      rollupOptions: {
+      rolldownOptions: {
         // Share Three's core and TSL state with the application in both formats.
         external: ["three", /^three\//],
         output: {
@@ -57,8 +57,12 @@ export default defineConfig(({ mode }) => {
     },
 
     worker: {
-      rollupOptions: {
-        treeshake: "smallest",
+      rolldownOptions: {
+        treeshake: {
+          moduleSideEffects: false,
+          propertyReadSideEffects: false,
+          unknownGlobalSideEffects: false,
+        },
       },
       plugins: () => [
         arraybuffer(),

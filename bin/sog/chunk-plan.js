@@ -1,5 +1,5 @@
-import { clusterBytes, scratchEstimator } from "../rad/cluster.js";
-import { GIB } from "../rad/storage.js";
+import { clusterBytes, scratchEstimator } from "../core/cluster/cluster.js";
+import { GIB } from "../units.js";
 import { entries } from "./cluster.js";
 import { imageBytes } from "./encode.js";
 import { chunkBufferBytes } from "./gather.js";

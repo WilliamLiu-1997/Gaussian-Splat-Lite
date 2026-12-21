@@ -1,9 +1,16 @@
 import * as THREE from "three";
-import type { SplatWorker } from "../runtime/SplatWorker.js";
+import type { SplatMaterial } from "./backend.js";
+import type {
+  SplatPickHit,
+  SplatPickOptions,
+  SplatPickPointsOptions,
+} from "./picking/SplatPicker.js";
+import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
 import type { SplatAccumulator } from "./SplatAccumulator.js";
 import type { SplatGeometry } from "./SplatGeometry.js";
-import type { SplatMaterial } from "./backend.js";
-import type { GaussianSplatCompatibleRenderer } from "./rendererUtils.js";
+import type { SplatModifier } from "./SplatModifier.js";
+import type { SplatModifierPrograms } from "./SplatModifierPrograms.js";
+import type { makeSplatUniforms } from "./uniforms.js";
 export interface GaussianSplatRendererOptions {
   /**
    * Pass in a THREE.WebGLRenderer or an initialized THREE.WebGPURenderer so
@@ -80,6 +87,10 @@ export interface GaussianSplatRendererOptions {
    * @default 0.0
    */
   blurAmount?: number;
+  /** Distance along the viewing direction to the focal plane, in world units. @default 10 */
+  focusDistance?: number;
+  /** Perspective lens aperture radius in world units. Zero disables depth of field. @default 0 */
+  apertureRadius?: number;
   /**
    * X/Y clipping boundary factor for Gsplat centers against view frustum.
    * 1.0 clips any centers that are exactly out of bounds, while 1.25 clips
@@ -96,10 +107,8 @@ export interface GaussianSplatRendererOptions {
    */
   focalAdjustment?: number;
   /**
-   * Whether to sort splats radially (geometric distance) from the viewpoint (true)
-   * or by Z-depth (false). Most scenes are trained with the Z-depth sort metric
-   * and will render more accurately at certain viewpoints. However, radial sorting
-   * is more stable under viewpoint rotations.
+   * Sort by camera distance instead of Z-depth for alpha blending.
+   * Stochastic rendering always uses Z-depth.
    * @default false
    */
   sortRadial?: boolean;
@@ -116,7 +125,7 @@ export interface GaussianSplatRendererOptions {
    */
   minSortIntervalMs?: number;
   /**
-   * Enables stochastic transparency. Also applies to WebXR.
+   * Enables front-to-back sorted stochastic transparency. Also applies to WebXR.
    * @default false
    */
   stochastic?: boolean;
@@ -127,14 +136,6 @@ export interface GaussianSplatRendererOptions {
    * @default true
    */
   autoAdvanceStochasticSample?: boolean;
-  /**
-   * 16-bit front-to-back ordering for stochastic frames.
-   * WebXR eyes share one order based on their mean position and direction.
-   * WebGL and WebGL fallback sort asynchronously; native WebGPU sorts on the GPU.
-   * Disable to draw in source/compacted order.
-   * @default true
-   */
-  stochasticSort?: boolean;
   /**
    * Set the splat shader material to be transparent which determines if the
    * splats are rendered during the first opaque THREE.js render pass or the
@@ -173,6 +174,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   minAlpha: number;
   preBlurAmount: number;
   blurAmount: number;
+  focusDistance: number;
+  apertureRadius: number;
   clipXY: number;
   focalAdjustment: number;
   sortRadial: boolean;
@@ -186,7 +189,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   autoAdvanceStochasticSample: boolean;
   private _stochastic;
   private stochasticFrame;
-  private _stochasticSort;
   private _premultipliedAlpha;
   private _encodeLinear;
   private _transparent;
@@ -202,138 +204,50 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private readonly backend;
   private readonly geometries;
   private readonly materialState;
-  private orderingBuffer;
-  private orderingReady;
+  private readonly webglSort?;
   private readonly headCamera;
   maxSplats: number;
   activeSplats: number;
   display: SplatAccumulator;
   current: SplatAccumulator;
-  accumulators: SplatAccumulator[];
   sorting: boolean;
   sortDirty: boolean;
   lastSortTime: number;
-  sortWorker: SplatWorker | null;
   sortedCenter: THREE.Vector3;
   sortedDir: THREE.Vector3;
-  private sortedRadial;
-  private sortedFastSort;
-  private sortedMode;
-  private sortCenterCache;
-  private sortStateRevision;
-  private uploadedSortStateRevision;
-  private updateRunning;
-  private updatePromise;
-  private queuedUpdate;
   private disposed;
   private unsupportedCameraReported;
   constructor(options: GaussianSplatRendererOptions);
   raycast(_raycaster: THREE.Raycaster, _intersects: THREE.Intersection[]): void;
-  static makeUniforms(): {
-    renderSize: {
-      value: THREE.Vector2;
-    };
-    viewportOrigin: {
-      value: THREE.Vector2;
-    };
-    renderOrigin: {
-      value: THREE.Vector3;
-    };
-    near: {
-      value: number;
-    };
-    far: {
-      value: number;
-    };
-    renderToViewQuat: {
-      value: THREE.Quaternion;
-    };
-    renderToViewPos: {
-      value: THREE.Vector3;
-    };
-    renderToViewScale: {
-      value: number;
-    };
-    maxStdDev: {
-      value: number;
-    };
-    minPixelRadius: {
-      value: number;
-    };
-    minAlpha: {
-      value: number;
-    };
-    edgeFade: {
-      value: THREE.Vector2;
-    };
-    preBlurAmount: {
-      value: number;
-    };
-    blurAmount: {
-      value: number;
-    };
-    clipXY: {
-      value: number;
-    };
-    focalAdjustment: {
-      value: number;
-    };
-    encodeLinear: {
-      value: boolean;
-    };
-    splatCount: {
-      value: number;
-    };
-    ordering: {
-      type: string;
-      value: THREE.DataTexture;
-    };
-    splats: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    splats2: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    stochasticSeeds: {
-      type: string;
-      value: THREE.Texture<unknown, THREE.TextureEventMap>;
-    };
-    stochasticNoise: {
-      value: THREE.DataTexture;
-    };
-    stochasticSample: {
-      value: number;
-    };
-    stochastic: {
-      value: boolean;
-    };
-    stochasticOrdering: {
-      value: boolean;
-    };
-  };
-  dispose(): void;
-  /** Native WebGPU sorts on the GPU before drawing; WebGL sorts in a worker. */
+  static makeUniforms(): ReturnType<typeof makeSplatUniforms>;
+  private modifierScene;
+  private readonly onShaderModifierChanged;
+  private setModifierScene;
+  /**
+   * Precompile and cache an ordered modifier list for rendering, GPU picking
+   * and all captures attached to this renderer.
+   * Without this call, each shader is prepared on first use.
+   */
+  prepareShaderModifiers(modifiers: readonly SplatModifier[]): Promise<void>;
+  /** Return a copy of each ordered modifier list currently cached by this renderer. */
+  getCachedShaderModifiers(): SplatModifier[][];
+  /**
+   * Remove one ordered modifier list from this renderer and its captures.
+   * Meshes and inputs keep using it until they switch to another list.
+   */
+  releaseShaderModifiers(modifiers: readonly SplatModifier[]): void;
+  /** @internal */ readonly modifierPrograms: SplatModifierPrograms;
+  private disposal?;
+  /** Stops updates immediately. Await this before disposing the Three.js renderer. */
+  dispose(): Promise<void>;
+  /** Only native WebGPU guarantees a fresh order before every draw. */
   get synchronousSort(): boolean;
   setDirty(): void;
-  private resetSortWorker;
   /**
-   * Frees the worker, its sort state and the ordering, which unsorted draws
-   * never read. Re-enabling sorting reallocates them and uploads centers.
+   * WebGL switches draw mode when an accumulator for the new mode is displayed.
+   * Native WebGPU switches at the update boundary, outside an active draw.
    */
-  private releaseOrdering;
-  private takeAccumulator;
-  private releaseAccumulator;
-  private disposeOversizedAccumulators;
-  /**
-   * Draw stochastically exactly while the displayed accumulator was generated
-   * for it: only stochastic accumulators carry sampling seeds, and only
-   * sorted ones a back-to-front order. WebGL backends therefore switch modes
-   * once an update for the new mode is displayed. Native WebGPU switches at
-   * the update boundary too, keeping mode changes outside an active draw.
-   */
-  private syncStochasticFrame;
+  private syncDrawState;
   private applyMaterialState;
   private reportedRenderError;
   private runAutomaticUpdate;
@@ -345,14 +259,29 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
     camera: THREE.Camera,
   ): void;
   private prepareDraw;
+  private updateViewUniforms;
+  private readonly picker;
+  /** Estimated surface hit on the current display, or null. */
+  pick(
+    options: SplatPickOptions & { includeSplat: true },
+  ): Promise<Required<SplatPickHit> | null>;
+  pick(options: SplatPickOptions): Promise<SplatPickHit | null>;
+  /** One hit or null per point, in input order. */
+  pickPoints(
+    options: SplatPickPointsOptions & { includeSplat: true },
+  ): Promise<(Required<SplatPickHit> | null)[]>;
+  pickPoints(options: SplatPickPointsOptions): Promise<(SplatPickHit | null)[]>;
   clearSplats(): void;
   update({
     scene,
     camera,
+    waitForSort,
     excludedObjects,
   }: {
     scene: THREE.Scene;
     camera: THREE.Camera;
+    /** Set to false to spread WebGL sorting across updates after the first sort. Defaults to true. */
+    waitForSort?: boolean;
     /** @internal Models excluded during capture preparation, including descendants. */
     excludedObjects?: ReadonlySet<THREE.Object3D>;
   }): Promise<void>;
@@ -365,14 +294,13 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
     camera: THREE.Camera;
   }): Promise<void>;
   private updateInternal;
-  private drainUpdates;
-  private performUpdate;
+  private updateFrame;
+  private prepareFrame;
   /**
    * Viewpoint for generation, spherical harmonics, the render origin and
    * sorting: the camera, or for WebXR eyes their mean pose, the shared head.
    */
   private getGenerationCamera;
-  private driveSort;
   /** Decode sRGB before blending; undefined follows the active blend space. */
   get encodeLinear(): boolean | undefined;
   set encodeLinear(value: boolean | undefined);
@@ -382,8 +310,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   set transparent(value: boolean);
   get fastSort(): boolean;
   set fastSort(value: boolean);
-  get stochasticSort(): boolean;
-  set stochasticSort(value: boolean);
   get stochastic(): boolean;
   /**
    * Whether Splats currently draw stochastically. It follows `stochastic`

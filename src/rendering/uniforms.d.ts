@@ -4,6 +4,8 @@ export declare const ORDERING_TEXTURE_WIDTH = 4096;
 export declare const SPLATS_PER_ORDERING_ROW: number;
 export declare const emptyOrdering: THREE.DataTexture;
 export declare const DEFAULT_MIN_ALPHA: number;
+export declare function makeViewUniforms(): Uniforms;
+export declare function makeAccumulatorUniforms(): Uniforms;
 export declare function makeSplatUniforms(): {
   renderSize: {
     value: THREE.Vector2;
@@ -41,11 +43,15 @@ export declare function makeSplatUniforms(): {
   edgeFade: {
     value: THREE.Vector2;
   };
+  blurVariance: { value: THREE.Vector2 };
   preBlurAmount: {
     value: number;
   };
   blurAmount: {
     value: number;
+  };
+  depthOfField: {
+    value: THREE.Vector2;
   };
   clipXY: {
     value: number;
@@ -59,9 +65,10 @@ export declare function makeSplatUniforms(): {
   splatCount: {
     value: number;
   };
+  splatLayout: { value: THREE.Vector4 };
   ordering: {
     type: string;
-    value: THREE.DataTexture;
+    value: THREE.Texture;
   };
   splats: {
     type: string;
@@ -84,8 +91,9 @@ export declare function makeSplatUniforms(): {
   stochastic: {
     value: boolean;
   };
-  stochasticOrdering: {
-    value: boolean;
-  };
 };
+export declare function makeWebGLGenerateUniforms(): Uniforms;
 export declare function makeGenerateUniforms(): Uniforms;
+export declare function blurVarianceScale(height: number): number;
+export declare function updateBlurVariance(uniforms: Uniforms): void;
+export declare function resetGenerateTextures(uniforms: Uniforms): boolean;

@@ -8,6 +8,7 @@ import {
 } from "../../../data/splatData.js";
 import { extractSplatRange } from "../../../data/splatRange.js";
 import { reorderSplats, restoreSplatOrder } from "../../morton.js";
+import { joinBytes } from "../../source.js";
 import { parseLcc2Index } from "../lcc2-stream/lcc2Index.js";
 import { parseSogLodManifest } from "../sog-stream/sogLod.js";
 import { buildSogLodTree } from "../sog-stream/sogLodTree.js";
@@ -21,7 +22,8 @@ export function createChunkStreamHandlers(decodeSplats) {
   const sources = new Map();
   let nextNode = 0;
   let nextFile = 0;
-  function parseIndex({ id, bytes, baseUrl, format = "sog" }) {
+  function parseIndex({ id, chunks, size, baseUrl, format = "sog" }) {
+    const bytes = joinBytes(chunks, size);
     const value = JSON.parse(new TextDecoder().decode(bytes));
     let index;
     let environment;
@@ -49,11 +51,14 @@ export function createChunkStreamHandlers(decodeSplats) {
     const batchCapacities = new Float64Array(index.urls.length);
     // Manifest validation guarantees disjoint ranges within each chunk.
     // Preserve stable slots without rebuilding per-range Maps on the main thread.
+    let hasData = false;
     for (let offset = 0; offset < ranges.length; offset += 4) {
       const file = ranges[offset + 1];
+      const count = ranges[offset + 3];
+      if (count > 0) hasData = true;
       if (file < 0) continue;
       batchStarts[offset / 4] = batchCapacities[file];
-      batchCapacities[file] += sogBatchAllocationSize(ranges[offset + 3]);
+      batchCapacities[file] += sogBatchAllocationSize(count);
       ranges[offset + 1] += fileBase;
     }
     sources.set(id, {
@@ -64,29 +69,25 @@ export function createChunkStreamHandlers(decodeSplats) {
     nextNode = nodeEnd;
     nextFile = fileEnd;
     return {
-      hasData: index.ranges.some((count, i) => i % 4 === 3 && count > 0),
+      hasData,
       extra,
       urls: index.urls,
-      counts: index.counts.slice(),
+      counts: index.counts,
       ranges,
       batchStarts,
       batchCapacities,
-      bounds: index.bounds.slice(),
+      bounds: index.bounds,
       nodeBase,
       fileBase,
       environment: environment < 0 ? -1 : fileBase + environment,
-      parents: index.parents.slice(),
-      emptyCoverage: index.emptyCoverage.slice(),
+      parents: index.parents,
+      emptyCoverage: index.emptyCoverage,
       roots: index.roots.slice(),
       childOffsets: index.childOffsets.slice(),
       children: index.children.slice(),
       retainedIndexBytes:
-        index.bounds.byteLength +
         index.nodeBounds.byteLength +
         index.ranges.byteLength +
-        index.counts.byteLength +
-        index.parents.byteLength +
-        index.emptyCoverage.byteLength +
         index.roots.byteLength +
         index.childOffsets.byteLength +
         index.children.byteLength,
@@ -105,8 +106,16 @@ export function createChunkStreamHandlers(decodeSplats) {
     // Custom loaders may return Blind data this scheduler skips.
     if (!blindData) data.extra.blind = undefined;
     // Custom loaders may return higher SH than this scheduler retains.
-    for (const key of SH_KEYS.slice(SH_ARRAY_COUNTS[maxSh]))
-      delete data.extra[key];
+    const retained = SH_ARRAY_COUNTS[maxSh];
+    if (data.extra[SH_KEYS[retained]]) {
+      // A view into a larger buffer would pin the discarded SH planes.
+      for (const key of SH_KEYS.slice(0, retained)) {
+        const block = data.extra[key];
+        if (block.buffer.byteLength > block.byteLength)
+          data.extra[key] = block.slice();
+      }
+      for (const key of SH_KEYS.slice(retained)) delete data.extra[key];
+    }
     if (data.extra.shDegree && data.extra.shDegree > maxSh) {
       if (maxSh) {
         data.extra.shPalette = truncateShPalette(
@@ -124,6 +133,9 @@ export function createChunkStreamHandlers(decodeSplats) {
     // A custom loader may have reordered the whole chunk. Restore file ranges
     // once; each extracted region is reordered independently below.
     restoreSplatOrder(data);
+    return storeChunk(id, data);
+  }
+  function storeChunk(id, data) {
     const { shPalette, extra } = data.extra;
     data.extra.shPalette = undefined;
     data.extra.extra = undefined;
@@ -147,7 +159,7 @@ export function createChunkStreamHandlers(decodeSplats) {
         options,
       );
       controller.signal.throwIfAborted();
-      return cacheChunk({ id, data, maxSh: args.maxSh });
+      return storeChunk(id, data);
     } finally {
       loads.delete(id);
     }
@@ -155,7 +167,6 @@ export function createChunkStreamHandlers(decodeSplats) {
   function extractRegions({ id, ranges }) {
     const source = chunks.get(id);
     if (!source) throw new Error("Streaming chunk is no longer cached");
-    // Fixed batch storage supplies alignment and reads centers from packed XYZ.
     return ranges.map(({ start, count }) => {
       const data = extractSplatRange(source, start, count);
       reorderSplats(data);

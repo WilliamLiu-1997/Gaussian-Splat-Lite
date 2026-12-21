@@ -1,0 +1,6 @@
+@import "./exampleLayout.css";
+
+.statusbar {
+  row-gap: 0.2rem;
+  text-align: center;
+}

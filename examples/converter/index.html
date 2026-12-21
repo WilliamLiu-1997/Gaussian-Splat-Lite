@@ -8,18 +8,9 @@
   <link rel="icon" href="/examples/favicon.svg">
   <link rel="stylesheet" href="/examples/converter/style.css">
 </head>
-<body>
-  <header class="mast">
-    <a class="brand" href="../"><img src="/examples/favicon.svg" alt="" width="38" height="38"><span>Gaussian Splat Lite<small>Browser converter</small></span></a>
-    <nav aria-label="Project">
-      <a href="../">Viewer ↗</a>
-      <a href="../examples/">Examples ↗</a>
-    </nav>
-    <a class="github-star" href="https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite" target="_blank" rel="noopener">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 3 6.1 6.7 1-4.85 4.7 1.15 6.7-6-3.15-6 3.15 1.15-6.7-4.85-4.7 6.7-1z"/></svg>
-      Star on GitHub
-    </a>
-  </header>
+<body class="site-page">
+  <!-- site-header: Converter -->
+
   <main>
     <h1>Gaussian splat converter</h1>
     <p class="intro">Convert PLY and SPZ files into streamable SOG or RAD scenes, then preview and export them on your device. The new decimation algorithm preserves more fine detail as it reduces the splat count. For faster conversion, use the CLI.</p>
@@ -82,7 +73,7 @@
       <progress id="stage-progress" max="100" value="0"></progress>
       <div class="section-head log-head"><h3>Conversion log</h3><button id="download-log" type="button" disabled>Download log</button></div>
       <small id="log-window" hidden></small>
-      <pre id="log" aria-label="Conversion log" tabindex="0">Waiting for a conversion.</pre>
+      <pre id="log" role="log" aria-live="off" aria-label="Conversion log">Waiting for a conversion.</pre>
     </section>
 
     <section class="panel" id="result" hidden>

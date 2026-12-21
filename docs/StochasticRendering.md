@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Stochastic rendering is an optional way for `GaussianSplatRenderer` to draw transparency. It produces visible noise, so pair it with the experimental neural denoiser to get a smooth image. Sorted alpha blending remains the default.
+Set `stochastic: true` on [GaussianSplatRenderer](GaussianSplatRenderer.md) to draw transparency by sampling. Pair it with [neural denoising](NeuralDenoiseNode.md "Denoise output") to smooth the noise. Sorted alpha blending remains the default.
 
 Stochastic rendering works on WebGPU, WebGL2, and `WebGPURenderer`'s WebGL2 fallback, including WebXR. For immersive rendering, use [NeuralDenoiseXR](NeuralDenoiseNode.md#webxr).
 
@@ -14,13 +14,16 @@ With an existing [GaussianSplatRenderer](GaussianSplatRenderer.md):
 splatRenderer.stochastic = true;
 ```
 
-Splats are sorted from front to back by default. To skip this sorting:
+Stochastic rendering draws Splats from front to back without blending and with depth testing and depth writing on. Your `transparent`, `depthTest`, and `depthWrite` settings apply again when you return to sorted rendering.
 
-```js
-splatRenderer.stochasticSort = false;
-```
+## Renderer settings
 
-Both can be changed at any time. While stochastic rendering is active, Splats are drawn without blending and with depth testing and depth writing on. Your `transparent`, `depthTest`, and `depthWrite` settings apply again when you return to sorted rendering.
+| Renderer setting              | Type      | Default   | Description                                                  |
+| ----------------------------- | --------- | --------- | ------------------------------------------------------------ |
+| `stochastic`                  | `boolean` | `false`   | Request stochastic rendering                                 |
+| `autoAdvanceStochasticSample` | `boolean` | `true`    | Advance the noise pattern on every render                    |
+| `stochasticSample`            | `number`  | `0`       | Set the pattern index manually when automatic advance is off |
+| `stochasticActive`            | `boolean` | Read-only | Check whether stochastic rendering is currently active       |
 
 ## Smooth the noise
 
@@ -37,7 +40,7 @@ import { RenderPipeline } from "three/webgpu";
 splatRenderer.stochastic = true;
 
 const denoise = new NeuralDenoiseNode(scene, camera);
-// Chain Bloom or other effects from denoise here.
+// Chain additional effects from denoise here.
 const pipeline = new RenderPipeline(renderer, denoise);
 
 renderer.setAnimationLoop(() => {
@@ -60,7 +63,7 @@ splatRenderer.stochastic = true;
 const denoise = new NeuralDenoisePass(scene, camera);
 const composer = new EffectComposer(renderer);
 composer.addPass(denoise);
-// Insert Bloom or other effects here.
+// Add other passes here.
 composer.addPass(new OutputPass());
 
 renderer.setAnimationLoop(() => {

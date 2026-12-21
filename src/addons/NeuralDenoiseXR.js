@@ -72,6 +72,7 @@ export class NeuralDenoiseXR {
         color,
         this.renderer.toneMapping,
         this.renderer.outputColorSpace,
+        this.renderer.dithering,
       );
       material.depthTest = false;
       material.depthWrite = false;
@@ -79,7 +80,7 @@ export class NeuralDenoiseXR {
       this.output = new QuadMesh(material);
     } else {
       this.output = new Mesh(new PlaneGeometry(2, 2), this.views[0].pass.copy);
-      this.output.onBeforeRender = (renderer, scene, camera) => {
+      this.output.onBeforeRender = (renderer, _scene, camera) => {
         const { denoise } = this.views.find((view) => view.eye === camera);
         const uniforms = this.output.material.uniforms;
         uniforms.image.value = denoise.textureNode.value;
@@ -121,6 +122,7 @@ export class NeuralDenoiseXR {
     const autoClear = renderer.autoClear;
     const toneMapping = renderer.toneMapping;
     const outputColorSpace = renderer.outputColorSpace;
+    const dithering = renderer.dithering;
     const outputTarget = this.nodeRenderer
       ? renderer.getOutputRenderTarget()
       : null;
@@ -172,12 +174,14 @@ export class NeuralDenoiseXR {
         const output = this.output.material.fragmentNode;
         if (
           output.getToneMapping() !== toneMapping ||
-          output.outputColorSpace !== outputColorSpace
+          output.outputColorSpace !== outputColorSpace ||
+          output.dithering !== dithering
         ) {
           this.output.material.fragmentNode = N.renderOutput(
             output.colorNode,
             toneMapping,
             outputColorSpace,
+            dithering,
           );
           this.output.material.needsUpdate = true;
         }
@@ -185,6 +189,7 @@ export class NeuralDenoiseXR {
         // A mono RenderPipeline / renderer output quad cannot select eyes.
         renderer.toneMapping = NoToneMapping;
         renderer.outputColorSpace = ColorManagement.workingColorSpace;
+        renderer.dithering = false;
         // Three selects native per-eye render passes through its array depth
         // attachment, even for color-only output. XR may have disabled it in
         // anticipation of the renderer's intermediate color-conversion pass.
@@ -203,6 +208,7 @@ export class NeuralDenoiseXR {
       renderer.autoClear = autoClear;
       renderer.toneMapping = toneMapping;
       renderer.outputColorSpace = outputColorSpace;
+      if (this.nodeRenderer) renderer.dithering = dithering;
       if (outputTarget) outputTarget.depthBuffer = outputDepth;
       renderer.setRenderTarget(target, cubeFace, mipLevel);
     }

@@ -7,4 +7,4 @@ export function resolveTimer(timer) {
     ownsTimer: timer === undefined,
   };
 }
-export const threeRevision = Number.parseInt(THREE.REVISION);
+export const threeRevision = Number.parseInt(THREE.REVISION, 10);

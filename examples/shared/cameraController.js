@@ -1,5 +1,6 @@
 import {
   EventDispatcher,
+  Layers,
   MathUtils,
   Matrix4,
   Mesh,
@@ -26,6 +27,7 @@ import {
   vec4,
 } from "three/tsl";
 import { NodeMaterial } from "three/webgpu";
+import { pickCameraPoint } from "./cameraPicking.js";
 
 const CAMERA_CENTER_MODE_DISTANCE_SQ = 3000000 ** 2;
 
@@ -162,7 +164,7 @@ class PointerTracker {
   }
   setHoverEvent(e) {
     if (e.pointerType === "mouse" || e.type === "wheel") {
-      this.getClientPointer(e, this.hoverPosition);
+      this.getAdjustedPointer(e, this.hoverPosition);
       this.hoverSet = true;
     }
   }
@@ -177,15 +179,17 @@ class PointerTracker {
     }
     return null;
   }
-  // Keep pointer positions in viewport coordinates. mouseToCoords converts
-  // them to element-local NDC exactly once when a ray is needed.
-  getClientPointer(e, target) {
-    target.set(e.clientX, e.clientY);
+  getAdjustedPointer(e, target) {
+    const domRef = e.target;
+    const rect = domRef.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    target.set(x, y);
   }
   addPointer(e) {
     const id = e.pointerId;
     const position = new Vector2();
-    this.getClientPointer(e, position);
+    this.getAdjustedPointer(e, position);
     if (this.pointerOrder.indexOf(id) === -1) {
       this.pointerOrder.push(id);
     }
@@ -202,7 +206,7 @@ class PointerTracker {
     if (!(id in this.pointerPositions)) {
       return false;
     }
-    this.getClientPointer(e, this.pointerPositions[id]);
+    this.getAdjustedPointer(e, this.pointerPositions[id]);
     return true;
   }
   deletePointer(e) {
@@ -258,9 +262,9 @@ class PointerTracker {
     return this.getCenterPoint(target, this.startPositions);
   }
   getMoveDistance() {
-    this.getCenterPoint(_vec);
-    this.getPreviousCenterPoint(_vec2);
-    return _vec.sub(_vec2).length();
+    this.getCenterPoint(_pointer1);
+    this.getPreviousCenterPoint(_pointer2);
+    return _pointer1.sub(_pointer2).length();
   }
   getTouchPointerDistance(pointerPositions = this.pointerPositions) {
     if (this.getPointerCount() <= 1 || this.getPointerType() === "mouse") {
@@ -287,15 +291,6 @@ class PointerTracker {
   }
   getPointerButtons() {
     return this.buttons;
-  }
-  isLeftClicked() {
-    return Boolean(this.buttons & 1);
-  }
-  isRightClicked() {
-    return Boolean(this.buttons & 2);
-  }
-  isMiddleClicked() {
-    return Boolean(this.buttons & 4);
   }
 }
 
@@ -468,11 +463,8 @@ class PivotNodeMaterial extends NodeMaterial {
 }
 
 const _matrix = new Matrix4();
-// custom version of set raycaster from camera that relies on the underlying matrices
-// so the ray origin is position at the camera near clip.
-function setRaycasterFromCamera(raycaster, coords, camera) {
-  const ray = raycaster instanceof Ray ? raycaster : raycaster.ray;
-  const { origin, direction } = ray;
+// Drag intersections start at the near plane.
+function setDragRay({ origin, direction }, coords, camera) {
   // With reversed depth the NDC z range is [1, 0] (near→1, far→0)
   // instead of the standard [-1, 1] (near→-1, far→1).
   const nearZ = camera.reversedDepth ? 1 : -1;
@@ -480,20 +472,12 @@ function setRaycasterFromCamera(raycaster, coords, camera) {
   // get the origin and direction of the frustum ray
   origin.set(coords.x, coords.y, nearZ).unproject(camera);
   direction.set(coords.x, coords.y, farZ).unproject(camera).sub(origin);
-  if (!raycaster.isRay) {
-    // compute the far value based on the distance from point on the near
-    // plane and point on the far plane. Then normalize the direction.
-    raycaster.near = 0;
-    raycaster.far = direction.length();
-    raycaster.camera = camera;
-  }
-  // normalize the ray direction
   direction.normalize();
 }
 function mouseToCoords(clientX, clientY, element, target) {
   const rect = element.getBoundingClientRect();
-  target.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-  target.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  target.x = (clientX / rect.width) * 2 - 1;
+  target.y = -(clientY / rect.height) * 2 + 1;
 }
 function makeRotateAroundPoint(point, quat, target) {
   target.makeTranslation(-point.x, -point.y, -point.z);
@@ -507,6 +491,7 @@ export const NONE = 0;
 export const DRAG = 1;
 export const ROTATE = 2;
 export const IDLE = 3;
+export const ZOOM = 4;
 const START_EVENT = { type: "start" };
 const UPDATE_EVENT = { type: "update" };
 const FINISH_EVENT = { type: "finish" };
@@ -520,6 +505,16 @@ const PIVOT_SIZE = 22;
 const PIVOT_THICKNESS = 2.5;
 const PIVOT_MIN_VISIBLE_DURATION = 250;
 const VIRTUAL_HIT_DISTANCE = 50;
+const MIN_FLY_ANCHOR_DISTANCE = 5;
+const FLY_ROTATE_SPEED_FACTOR = 1.5;
+const POINTER_LOCK_SENSITIVITY_FACTOR = 2;
+const FLY_MOVE_DISTANCE_PER_FRAME = 10 / 60;
+const FLY_FAST_MOVE_FACTOR = 5;
+const FLY_SLOW_MOVE_FACTOR = 0.5;
+const FLY_SCROLL_MOVE_DISTANCE = 5;
+const POINTER_LOCK_ROTATION_FINISH_DELAY = 250;
+const FLY_MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyQ"]);
+const FLY_POINTER_LOCK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const ANCHORED_KEEP_UP_ITERATIONS = 4;
 const ROTATION_OFFSETS = [-2 * Math.PI, 0, 2 * Math.PI];
 const _pointer = new Vector2();
@@ -553,7 +548,11 @@ class CameraController extends EventDispatcher {
   zooming;
   touchZooming;
   minDistance;
+  maxDistance = Number.POSITIVE_INFINITY;
   minZoomLimit;
+  wheelZoomEnabled = true;
+  shiftDragPanEnabled = true;
+  flySpeedMultiplier = 1;
   #pointerTracker;
   #domElement;
   #camera;
@@ -561,7 +560,7 @@ class CameraController extends EventDispatcher {
   #pivotMesh;
   #pivotShownAt;
   #pivotHideTimeout;
-  #raycaster;
+  #raycastLayers = new Layers();
   // Remaining input is consumed over subsequent updates; these are not
   // velocities and must never be reapplied without subtracting the amount.
   #zoomDelta;
@@ -579,8 +578,20 @@ class CameraController extends EventDispatcher {
   #ellipsoidMaxRadius;
   #lastTime;
   #hit;
+  #pendingPick;
+  #mouseButtons = { rotate: 0, pan: 2, zoom: null };
+  #cameraMode;
+  #keyboardMoveInertia;
+  #pressedMoveKeys;
+  #keyboardAccelerating;
+  #keyboardSlowing;
+  #pointerLockMovement;
+  #pointerLockRotating;
+  #pointerLockRotationFinishTimeout;
+  #pointerLockRotationFinishGeneration;
+  #pointerLockScrollDelta;
+  #pointerLockScrollInertia;
   #cameraMoving;
-  #pointerDownFilter;
   #raycastHitFilter;
   constructor(renderer, scene, camera, options = {}) {
     super();
@@ -589,15 +600,13 @@ class CameraController extends EventDispatcher {
     this.#scene = scene;
     this.#camera = camera;
     this.#domElement = normalizedOptions.domElement ?? renderer.domElement;
-    this.damping = normalizedOptions.damping ?? 0.15;
+    this.damping = normalizedOptions.damping ?? 0.1;
     this.minDistance = 1;
     this.minZoomLimit = false;
     this.state = NONE;
     this.zooming = false;
     this.touchZooming = false;
     this.#pointerTracker = new PointerTracker();
-    this.#raycaster = new Raycaster();
-    this.#raycaster.params.Points.threshold = 0.1;
     this.#pivotMesh = new PivotPointMesh(renderer, PIVOT_SIZE, PIVOT_THICKNESS);
     this.#pivotMesh.visible = false;
     this.#pivotShownAt = 0;
@@ -619,11 +628,18 @@ class CameraController extends EventDispatcher {
     this.#ellipsoidMaxRadius = 0;
     this.#lastTime = 0;
     this.#hit = null;
+    this.#cameraMode = "orbit";
+    this.#pressedMoveKeys = new Set();
+    this.#keyboardAccelerating = false;
+    this.#keyboardSlowing = false;
+    this.#keyboardMoveInertia = new Vector3();
+    this.#pointerLockMovement = new Vector2();
+    this.#pointerLockRotating = false;
+    this.#pointerLockRotationFinishTimeout = null;
+    this.#pointerLockRotationFinishGeneration = 0;
+    this.#pointerLockScrollDelta = 0;
+    this.#pointerLockScrollInertia = 0;
     this.#cameraMoving = false;
-    this.#pointerDownFilter =
-      typeof normalizedOptions.pointerDownFilter === "function"
-        ? normalizedOptions.pointerDownFilter
-        : null;
     this.#raycastHitFilter =
       typeof normalizedOptions.raycastHitFilter === "function"
         ? normalizedOptions.raycastHitFilter
@@ -637,14 +653,50 @@ class CameraController extends EventDispatcher {
     if (v === this.enabled) {
       return;
     }
+    if (!v) {
+      this.#releasePointerLock();
+    }
     this.#enabled = v;
     this.#resetControlState(true);
   }
   get camera() {
     return this.#camera;
   }
+  get mouseButtons() {
+    return this.#mouseButtons;
+  }
+  set mouseButtons(value) {
+    this.#mouseButtons = { ...value };
+    this.#resetControlState(true);
+  }
+  #isMouseButtonPressed(button) {
+    return (
+      button !== null &&
+      Boolean(this.#pointerTracker.getPointerButtons() & [1, 4, 2][button])
+    );
+  }
+  get cameraMode() {
+    return this.#cameraMode;
+  }
+  set cameraMode(value) {
+    if (value === this.#cameraMode) {
+      return;
+    }
+    if (value !== "fly") {
+      this.#releasePointerLock();
+    }
+    this.#cameraMode = value;
+    if (value === "fly") {
+      this.#domElement.focus({ preventScroll: true });
+    }
+    this.#resetControlState(true);
+  }
   get indicator() {
     return this.#pivotMesh;
+  }
+  /** Layers the pick ray tests: layer 0 unless more are enabled. */
+  get raycastLayers() {
+    return this.#raycastLayers;
   }
   #clearPivotHideTimeout() {
     if (this.#pivotHideTimeout !== null) {
@@ -683,18 +735,32 @@ class CameraController extends EventDispatcher {
       return;
     }
     this.state = state;
-    if (state !== NONE) {
-      this.#showPivot();
+    if (state !== NONE && !this.#isPointerLocked()) {
+      const flyRotationWithoutAnchor =
+        this.#cameraMode === "fly" &&
+        (state === ROTATE || (state === IDLE && this.#hit === null));
+      if (flyRotationWithoutAnchor) {
+        this.#hidePivot();
+      } else if (this.#hit !== null) {
+        this.#showPivot();
+      }
     }
   }
   #setZooming(zooming, touchZooming = false) {
-    if (!this.zooming && this.state === NONE && zooming) {
+    if (
+      !this.zooming &&
+      this.state === NONE &&
+      zooming &&
+      this.#hit &&
+      !this.#isPointerLocked()
+    ) {
       this.#showPivot();
     }
     this.zooming = zooming;
     this.touchZooming = touchZooming;
   }
   #resetState() {
+    this.#pendingPick = null;
     this.state = NONE;
     this.zooming = false;
     this.touchZooming = false;
@@ -705,10 +771,11 @@ class CameraController extends EventDispatcher {
     this.#clearZoomInertia();
     this.#lastScrollPointer.set(0, 0);
     this.#hit = null;
+    this.#clearPointerLockMotion();
     this.#hidePivot();
   }
-  #clearTransformInertia() {
-    this.#rotateInertia.set(0, 0);
+  #clearTransformInertia(keepRotation = false) {
+    if (!keepRotation) this.#rotateInertia.set(0, 0);
     this.#dragInertia.set(0, 0, 0);
     this.#dragInertiaIsRotation = false;
   }
@@ -735,7 +802,12 @@ class CameraController extends EventDispatcher {
     }
     const queuedDelta = nextPending - pending;
     this.#zoomDelta += queuedDelta;
-    if (queuedDelta !== 0 && this.#hit !== null && this.#hit.distance > 0) {
+    if (
+      queuedDelta !== 0 &&
+      this.#hit !== null &&
+      this.#hit.distance > 0 &&
+      !this.#isPointerLocked()
+    ) {
       this.#showPivot(true);
     }
     return queuedDelta !== 0;
@@ -744,7 +816,62 @@ class CameraController extends EventDispatcher {
     // Keep this frame based: using a stalled frame's deltaTime would recreate
     // the large first-frame camera jump this pending-input model avoids.
     const damping = MathUtils.clamp(this.damping, 0.05, 0.5);
-    return Number.isFinite(damping) ? damping : 0.15;
+    return Number.isFinite(damping) ? damping : 0.1;
+  }
+  #clearPointerLockMotion() {
+    this.#clearPointerLockRotationFinishTimeout();
+    this.#pointerLockMovement.set(0, 0);
+    this.#pointerLockRotating = false;
+    this.#pointerLockScrollDelta = 0;
+    this.#pointerLockScrollInertia = 0;
+  }
+  #clearPointerLockRotationFinishTimeout() {
+    this.#pointerLockRotationFinishGeneration += 1;
+    if (this.#pointerLockRotationFinishTimeout !== null) {
+      clearTimeout(this.#pointerLockRotationFinishTimeout);
+      this.#pointerLockRotationFinishTimeout = null;
+    }
+  }
+  #schedulePointerLockRotationFinish() {
+    this.#clearPointerLockRotationFinishTimeout();
+    const generation = this.#pointerLockRotationFinishGeneration;
+    this.#pointerLockRotationFinishTimeout = setTimeout(() => {
+      // A cleared timeout may already be queued; never let it finish newer input.
+      if (generation !== this.#pointerLockRotationFinishGeneration) {
+        return;
+      }
+      this.#pointerLockRotationFinishTimeout = null;
+      if (!this.#isPointerLocked() || !this.#pointerLockRotating) {
+        return;
+      }
+      if (this.#pointerLockMovement.lengthSq() > 0) {
+        this.#schedulePointerLockRotationFinish();
+        return;
+      }
+      this.#pointerLockRotating = false;
+      this.#finishCameraMovementIfIdle();
+    }, POINTER_LOCK_ROTATION_FINISH_DELAY);
+  }
+  #clearInteractionInertia() {
+    this.#clearZoomInertia();
+    this.#clearTransformInertia();
+  }
+  #resetKeyboardInput() {
+    this.#pressedMoveKeys.clear();
+    this.#keyboardAccelerating = false;
+    this.#keyboardSlowing = false;
+  }
+  #clearKeyboardMovement() {
+    this.#resetKeyboardInput();
+    this.#keyboardMoveInertia.set(0, 0, 0);
+  }
+  #isKeyboardMoving() {
+    return this.#cameraMode === "fly" && this.#pressedMoveKeys.size > 0;
+  }
+  #hasKeyboardMovement() {
+    return (
+      this.#isKeyboardMoving() || this.#keyboardMoveInertia.lengthSq() !== 0
+    );
   }
   #startCameraMovement() {
     if (this.#cameraMoving) {
@@ -754,8 +881,22 @@ class CameraController extends EventDispatcher {
     this.dispatchEvent(START_EVENT);
   }
   #hasOngoingCameraMovement() {
-    if (this.zooming || this.#hasTransformInertia() || this.#hasZoomInertia()) {
+    if (
+      this.#hasKeyboardMovement() ||
+      this.zooming ||
+      this.#hasTransformInertia() ||
+      this.#hasZoomInertia() ||
+      this.#pointerLockScrollDelta !== 0 ||
+      this.#pointerLockScrollInertia !== 0
+    ) {
       return true;
+    }
+    if (this.#isPointerLocked()) {
+      return (
+        this.#pointerLockRotating ||
+        this.#pointerLockScrollDelta !== 0 ||
+        this.#pointerLockScrollInertia !== 0
+      );
     }
     return this.state !== NONE;
   }
@@ -767,6 +908,7 @@ class CameraController extends EventDispatcher {
     this.dispatchEvent(FINISH_EVENT);
   }
   #resetControlState(resetPointerTracker) {
+    this.#clearKeyboardMovement();
     if (resetPointerTracker) {
       this.#pointerTracker.reset();
     }
@@ -779,6 +921,50 @@ class CameraController extends EventDispatcher {
     }
     this.#finishCameraMovementIfIdle();
   }
+  #applyKeyboardMovement() {
+    const forwardInput =
+      Number(this.#pressedMoveKeys.has("KeyW")) -
+      Number(this.#pressedMoveKeys.has("KeyS"));
+    const rightInput =
+      Number(this.#pressedMoveKeys.has("KeyD")) -
+      Number(this.#pressedMoveKeys.has("KeyA"));
+    const upInput =
+      Number(this.#pressedMoveKeys.has("KeyE")) -
+      Number(this.#pressedMoveKeys.has("KeyQ"));
+    this.#computeCameraBasis();
+    _vec
+      .copy(_forward)
+      .multiplyScalar(forwardInput)
+      .addScaledVector(_right, rightInput)
+      .addScaledVector(_up, upInput);
+    const movementLengthSq = _vec.lengthSq();
+    if (movementLengthSq !== 0) {
+      if (movementLengthSq > 1) {
+        _vec.normalize();
+      }
+      const moveDistance =
+        FLY_MOVE_DISTANCE_PER_FRAME *
+        this.flySpeedMultiplier *
+        (this.#keyboardSlowing
+          ? FLY_SLOW_MOVE_FACTOR
+          : this.#keyboardAccelerating
+            ? FLY_FAST_MOVE_FACTOR
+            : 1);
+      this.#keyboardMoveInertia.addScaledVector(_vec, moveDistance);
+    }
+    if (this.#keyboardMoveInertia.lengthSq() === 0) {
+      return;
+    }
+    _vec.copy(this.#keyboardMoveInertia).multiplyScalar(this.#getDamping());
+    this.#keyboardMoveInertia.sub(_vec);
+    if (
+      movementLengthSq === 0 &&
+      _vec.lengthSq() <= INPUT_DAMPING_EPSILON * INPUT_DAMPING_EPSILON
+    ) {
+      this.#keyboardMoveInertia.set(0, 0, 0);
+    }
+    this.#camera.position.add(_vec);
+  }
   setCamera(camera) {
     this.#camera = camera;
     this.#resetControlState(false);
@@ -788,10 +974,6 @@ class CameraController extends EventDispatcher {
     const r = ellipsoid.radius;
     this.#ellipsoidMaxRadius = Math.max(r.x, r.y, r.z);
   }
-  setPointerDownFilter(filter) {
-    this.#pointerDownFilter = typeof filter === "function" ? filter : null;
-    this.#resetControlState(true);
-  }
   setRaycastHitFilter(filter) {
     this.#raycastHitFilter = typeof filter === "function" ? filter : null;
     this.#resetControlState(false);
@@ -799,64 +981,126 @@ class CameraController extends EventDispatcher {
   init() {
     this.#domElement.style.touchAction = "none";
     this.#pivotMesh.raycast = () => {};
-    this.#scene.add(this.#pivotMesh);
     this.#bindEvents();
     this.#enabled = true;
   }
-  getPivotPoint(target, fast = false) {
-    setRaycasterFromCamera(this.#raycaster, _pointer.set(0, 0), this.#camera);
-    let targetDistanceSq = Number.POSITIVE_INFINITY;
-    if (fast && this.#hit && this.#hit.distance > 0) {
-      target.copy(this.#hit.point);
-      targetDistanceSq = target.distanceToSquared(this.#camera.position);
+  async getPivotPoint(target, fast = false) {
+    const raycaster = this.#pickRay(new Vector2());
+    if (this.#cameraMode === "fly") {
+      if (fast && this.#hit && this.#hit.distance > 0) {
+        target.copy(this.#hit.point);
+        return;
+      }
+      raycaster.ray.at(VIRTUAL_HIT_DISTANCE, target);
+      return;
     }
-    const sceneHit = this.#normalRaycastClosest(this.#raycaster, this.#scene);
-    if (sceneHit) {
-      const sceneDistanceSq = sceneHit.point.distanceToSquared(
-        this.#camera.position,
-      );
-      if (!fast || sceneDistanceSq < targetDistanceSq) {
+    const sceneHit = await pickCameraPoint(
+      this.#scene,
+      raycaster,
+      this.#raycastHitFilter,
+    );
+    if (fast) {
+      if (this.#hit && this.#hit.distance > 0) target.copy(this.#hit.point);
+      if (
+        sceneHit &&
+        sceneHit.distance < target.distanceTo(this.#camera.position)
+      ) {
         target.copy(sceneHit.point);
       }
-    } else if (!fast) {
-      if (this.#ellipsoid) {
-        this.#ellipsoid.closestPointToRayEstimate(this.#raycaster.ray, target);
-      } else {
-        target.set(0, 0, 0);
-      }
+      return;
+    }
+    if (sceneHit) {
+      target.copy(sceneHit.point);
+    } else if (this.#ellipsoid) {
+      // get the closest point to the ray on the globe in the global coordinate frame
+      this.#ellipsoid.closestPointToRayEstimate(raycaster.ray, target);
+    } else {
+      target.set(0, 0, 0);
     }
   }
-  update(time = performance.now()) {
+  update(time) {
     if (!this.#enabled || !this.#camera || time === this.#lastTime) {
       return;
     }
     this.#lastTime = time;
+    const keyboardMoving = this.#hasKeyboardMovement();
     if (
       this.state === NONE &&
       !this.zooming &&
+      !keyboardMoving &&
       !this.#hasTransformInertia() &&
-      !this.#hasZoomInertia()
+      !this.#hasZoomInertia() &&
+      this.#pointerLockScrollDelta === 0 &&
+      this.#pointerLockScrollInertia === 0
     ) {
       return;
     }
+
+    this.#updatePointer(keyboardMoving);
+
+    if (keyboardMoving) {
+      this.#applyKeyboardMovement();
+      this.#finalizeCamera(false, false);
+      this.dispatchEvent(UPDATE_EVENT);
+    }
+    if (
+      this.#isPointerLocked() ||
+      this.#pointerLockScrollDelta !== 0 ||
+      this.#pointerLockScrollInertia !== 0
+    ) {
+      this.#updatePointerLockScroll();
+    }
+    this.#finishCameraMovementIfIdle();
+  }
+  #updatePointer(keyboardMoving) {
+    // Keep new input queued for its anchor. Fly rotation needs no anchor.
+    if (this.#pendingPick) {
+      if (this.#cameraMode === "fly" && this.state === ROTATE) {
+        this.#captureRotationInput();
+        this.#pointerTracker.updateFrame();
+      }
+      this.#consumeRotationInertia(keyboardMoving);
+      this.#consumeDragInertia();
+      this.#consumeZoomInertia();
+      return;
+    }
+
     switch (this.state) {
       case ROTATE:
-        this.#updateRotation();
+        this.#updateRotation(keyboardMoving);
         break;
       case DRAG:
         this.#updateDrag();
         break;
+      case ZOOM:
+        this.#captureMouseZoomInput();
+        break;
       case IDLE:
-        this.#updateIdle();
+        this.#updateIdle(keyboardMoving);
         break;
     }
     if (this.zooming || this.#hasZoomInertia()) {
       this.#updateZoom();
     }
     this.#pointerTracker.updateFrame();
-    this.#finishCameraMovementIfIdle();
+  }
+  #capturePointerLockRotationInput() {
+    if (this.#pointerLockMovement.lengthSq() === 0) {
+      return false;
+    }
+    _pointer
+      .copy(this.#pointerLockMovement)
+      .multiplyScalar(
+        -this.#getRotateScale() * POINTER_LOCK_SENSITIVITY_FACTOR,
+      );
+    this.#pointerLockMovement.set(0, 0);
+    this.#rotateInertia.add(_pointer);
+    return true;
   }
   #captureRotationInput() {
+    if (this.#isPointerLocked()) {
+      return this.#capturePointerLockRotationInput();
+    }
     if (
       !this.#pointerTracker.getCenterPoint(_pointer1) ||
       !this.#pointerTracker.getPreviousCenterPoint(_pointer2) ||
@@ -864,13 +1108,16 @@ class CameraController extends EventDispatcher {
     ) {
       return false;
     }
-    _pointer
-      .subVectors(_pointer2, _pointer1)
-      .multiplyScalar(this.#getRotateScale());
-    this.#rotateInertia.add(_pointer);
+    _pointer.subVectors(_pointer2, _pointer1);
+    // A quick release can precede the hit that determines orbit sensitivity.
+    if (this.#pendingPick && this.#cameraMode !== "fly") {
+      this.#pendingPick.rotateDelta = _pointer.clone();
+    } else {
+      this.#rotateInertia.addScaledVector(_pointer, this.#getRotateScale());
+    }
     return true;
   }
-  #consumeRotationInertia() {
+  #consumeRotationInertia(keyboardMoving) {
     if (this.#rotateInertia.lengthSq() === 0) {
       return false;
     }
@@ -895,13 +1142,15 @@ class CameraController extends EventDispatcher {
       // user must cancel an invisible pending amount before rotating back.
       this.#rotateInertia.y = 0;
     }
-    this.#finalizeCamera();
-    this.dispatchEvent(UPDATE_EVENT);
+    if (!keyboardMoving) {
+      this.#finalizeCamera();
+      this.dispatchEvent(UPDATE_EVENT);
+    }
     return true;
   }
-  #updateRotation() {
+  #updateRotation(keyboardMoving) {
     this.#captureRotationInput();
-    this.#consumeRotationInertia();
+    this.#consumeRotationInertia(keyboardMoving);
   }
   #captureDragInput() {
     if (
@@ -919,7 +1168,10 @@ class CameraController extends EventDispatcher {
       // ray/plane floating-point error. Existing inertia is still consumed.
       return true;
     }
-    mouseToCoords(_pointer1.x, _pointer1.y, this.#domElement, _pointer1);
+    return this.#dragTo(_pointer1);
+  }
+  #dragTo(point) {
+    mouseToCoords(point.x, point.y, this.#domElement, _pointer1);
     _pointer1.add(this.#dragAnchorPointerOffset);
     if (this.#shouldDragModified()) {
       return this.#modifiedDrag(_pointer1);
@@ -970,22 +1222,39 @@ class CameraController extends EventDispatcher {
     }
     this.#consumeDragInertia();
   }
-  #updateIdle() {
-    let cameraUpdated = this.#consumeRotationInertia();
+  #updateIdle(keyboardMoving) {
+    let cameraUpdated = this.#consumeRotationInertia(keyboardMoving);
     if (this.#rotateInertia.lengthSq() === 0) {
       cameraUpdated = this.#consumeDragInertia() || cameraUpdated;
     }
     if (!this.#hasTransformInertia()) {
       this.#clearTransformInertia();
-      if (!this.zooming && !this.#hasZoomInertia()) {
-        this.#resetStateAndNotify(!cameraUpdated);
+      if (
+        !this.zooming &&
+        !this.#hasZoomInertia() &&
+        this.#pointerLockScrollDelta === 0 &&
+        this.#pointerLockScrollInertia === 0
+      ) {
+        this.#resetStateAndNotify(!cameraUpdated && !keyboardMoving);
       } else {
         this.#setState(NONE);
-        if (!cameraUpdated) {
+        if (!cameraUpdated && !keyboardMoving) {
           this.dispatchEvent(UPDATE_EVENT);
         }
       }
     }
+  }
+  #captureMouseZoomInput() {
+    if (
+      !this.#domElement.clientHeight ||
+      !this.#pointerTracker.getCenterPoint(_pointer1) ||
+      !this.#pointerTracker.getPreviousCenterPoint(_pointer2)
+    ) {
+      return;
+    }
+    this.#queueZoomDelta(
+      ((_pointer2.y - _pointer1.y) / this.#domElement.clientHeight) * 2000,
+    );
   }
   #captureTouchZoomInput() {
     if (this.#pointerTracker.getPointerCount() <= 1) {
@@ -1003,6 +1272,29 @@ class CameraController extends EventDispatcher {
     const delta = ((currentDistance - previousDistance) / diagonal) * 4000;
     return this.#queueZoomDelta(delta);
   }
+  #consumeZoomInertia() {
+    if (this.#zoomInertia === 0) return false;
+    if (
+      !this.#hit ||
+      this.#hit.distance <= 0 ||
+      (this.#zoomInertia < 0 && this.#reachCameraMaxDistance())
+    ) {
+      this.#zoomInertia = 0;
+      return false;
+    }
+
+    const zoomAmount = this.#zoomInertia * this.#getDamping();
+    this.#zoomInertia -= zoomAmount;
+    this.#applyZoom(zoomAmount);
+    if (
+      Math.abs(zoomAmount) <= ZOOM_DAMPING_EPSILON ||
+      (zoomAmount < 0 && this.#reachCameraMaxDistance())
+    ) {
+      this.#zoomInertia = 0;
+    }
+    this.dispatchEvent(UPDATE_EVENT);
+    return true;
+  }
   #updateZoom() {
     if (this.touchZooming) {
       this.#captureTouchZoomInput();
@@ -1011,39 +1303,59 @@ class CameraController extends EventDispatcher {
       this.#zoomInertia += this.#zoomDelta;
       this.#zoomDelta = 0;
     }
-    let cameraUpdated = false;
-    if (this.#zoomInertia !== 0) {
-      if (
-        !this.#hit ||
-        this.#hit.distance <= 0 ||
-        (this.#zoomInertia <= 0 && this.#reachCameraMaxDistance())
-      ) {
-        this.#zoomInertia = 0;
-      } else {
-        const zoomAmount = this.#zoomInertia * this.#getDamping();
-        this.#zoomInertia -= zoomAmount;
-        if (Math.abs(zoomAmount) <= ZOOM_DAMPING_EPSILON) {
-          this.#zoomInertia = 0;
-        }
-        this.#applyZoom(zoomAmount);
-        if (zoomAmount < 0 && this.#reachCameraMaxDistance()) {
-          this.#zoomInertia = 0;
-        }
-        this.dispatchEvent(UPDATE_EVENT);
-        cameraUpdated = true;
-      }
-    }
+    const cameraUpdated = this.#consumeZoomInertia();
     if (
       !this.#hasZoomInertia() &&
       (this.state === NONE || this.state === IDLE)
     ) {
       this.#setZooming(false);
-      if (!this.#hasTransformInertia()) {
+      if (
+        !this.#hasTransformInertia() &&
+        this.#pointerLockScrollDelta === 0 &&
+        this.#pointerLockScrollInertia === 0
+      ) {
         this.#resetStateAndNotify(!cameraUpdated);
       }
     }
   }
+  #updatePointerLockScroll() {
+    if (this.#pointerLockScrollDelta !== 0) {
+      this.#pointerLockScrollInertia += this.#pointerLockScrollDelta;
+      this.#pointerLockScrollDelta = 0;
+    }
+    if (this.#pointerLockScrollInertia === 0) {
+      this.#finishPointerLockScroll(false);
+      return;
+    }
+    const moveDistance = this.#pointerLockScrollInertia * this.#getDamping();
+    this.#pointerLockScrollInertia -= moveDistance;
+    if (Math.abs(moveDistance) <= INPUT_DAMPING_EPSILON) {
+      this.#pointerLockScrollInertia = 0;
+    }
+    this.#camera.getWorldDirection(_forward);
+    this.#camera.position.addScaledVector(_forward, moveDistance);
+    this.#finalizeCamera(false, false);
+    this.dispatchEvent(UPDATE_EVENT);
+    this.#finishPointerLockScroll(true);
+  }
+  #finishPointerLockScroll(cameraUpdated) {
+    if (
+      !this.#isPointerLocked() &&
+      this.state === NONE &&
+      !this.zooming &&
+      !this.#hasTransformInertia() &&
+      !this.#hasZoomInertia() &&
+      this.#pointerLockScrollDelta === 0 &&
+      this.#pointerLockScrollInertia === 0
+    ) {
+      this.#resetStateAndNotify(!cameraUpdated && !this.#hasKeyboardMovement());
+    } else {
+      this.#finishCameraMovementIfIdle();
+    }
+  }
   dispose() {
+    this.#pendingPick = null;
+    this.#releasePointerLock();
     this.#domElement.removeEventListener("contextmenu", this.#contextMenu);
     this.#domElement.removeEventListener("pointerdown", this.#pointerDown);
     this.#domElement.removeEventListener("pointermove", this.#pointerMove);
@@ -1051,6 +1363,13 @@ class CameraController extends EventDispatcher {
     this.#domElement.removeEventListener("pointercancel", this.#pointerUp);
     this.#domElement.removeEventListener("wheel", this.#wheel);
     this.#domElement.removeEventListener("pointerenter", this.#pointerEnter);
+    this.#domElement.removeEventListener("keydown", this.#keyDown);
+    this.#domElement.removeEventListener("keyup", this.#keyUp);
+    this.#domElement.removeEventListener("blur", this.#keyboardBlur);
+    window.removeEventListener("blur", this.#keyboardBlur);
+    document.removeEventListener("pointerlockchange", this.#pointerLockChange);
+    document.removeEventListener("mousemove", this.#pointerLockMove);
+    this.#clearKeyboardMovement();
     this.#hidePivot(true);
     this.#pivotMesh.removeFromParent();
     this.#pivotMesh.dispose();
@@ -1066,32 +1385,117 @@ class CameraController extends EventDispatcher {
     this.#domElement.addEventListener("pointercancel", this.#pointerUp);
     this.#domElement.addEventListener("wheel", this.#wheel);
     this.#domElement.addEventListener("pointerenter", this.#pointerEnter);
+    this.#domElement.addEventListener("keydown", this.#keyDown);
+    this.#domElement.addEventListener("keyup", this.#keyUp);
+    this.#domElement.addEventListener("blur", this.#keyboardBlur);
+    window.addEventListener("blur", this.#keyboardBlur);
+    document.addEventListener("pointerlockchange", this.#pointerLockChange);
+    document.addEventListener("mousemove", this.#pointerLockMove);
   }
   #contextMenu = (e) => {
     e.preventDefault();
+  };
+  #keyDown = (e) => {
+    if (!this.#enabled || this.#cameraMode !== "fly") {
+      return;
+    }
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      this.#keyboardAccelerating = true;
+      return;
+    }
+    if (e.code === "ControlLeft" || e.code === "ControlRight") {
+      this.#keyboardSlowing = true;
+      return;
+    }
+    if (!FLY_MOVE_KEYS.has(e.code)) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const wasMoving = this.#isKeyboardMoving();
+    const alreadyPressed = this.#pressedMoveKeys.has(e.code);
+    this.#pressedMoveKeys.add(e.code);
+    this.#keyboardAccelerating = e.shiftKey || this.#keyboardAccelerating;
+    this.#keyboardSlowing = e.ctrlKey || this.#keyboardSlowing;
+    if (!alreadyPressed && FLY_POINTER_LOCK_KEYS.has(e.code)) {
+      this.#requestPointerLock();
+    }
+    if (alreadyPressed) {
+      return;
+    }
+    if (!wasMoving) {
+      this.#startCameraMovement();
+    }
+    this.dispatchEvent(UPDATE_EVENT);
+  };
+  #keyUp = (e) => {
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      this.#keyboardAccelerating = e.shiftKey;
+      return;
+    }
+    if (e.code === "ControlLeft" || e.code === "ControlRight") {
+      this.#keyboardSlowing = e.ctrlKey;
+      return;
+    }
+    if (!FLY_MOVE_KEYS.has(e.code)) {
+      return;
+    }
+    const wasMoving = this.#isKeyboardMoving();
+    const handled = this.#pressedMoveKeys.delete(e.code);
+    if (!handled) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    this.dispatchEvent(UPDATE_EVENT);
+    if (wasMoving && !this.#isKeyboardMoving()) {
+      this.#finishCameraMovementIfIdle();
+    }
+  };
+  #keyboardBlur = () => {
+    const wasMoving = this.#isKeyboardMoving();
+    this.#resetKeyboardInput();
+    if (wasMoving) {
+      this.dispatchEvent(UPDATE_EVENT);
+      this.#finishCameraMovementIfIdle();
+    }
   };
   #pointerDown = (e) => {
     if (!this.#enabled) {
       return;
     }
-    if (this.#pointerDownFilter && !this.#pointerDownFilter(e)) {
+    this.#domElement.focus({ preventScroll: true });
+    if (this.#isPointerLocked()) {
       return;
     }
     this.#pointerTracker.addPointer(e);
     const pointerCount = this.#pointerTracker.getPointerCount();
     const pointerTouch = this.#pointerTracker.isPointerTouch();
     const twoFingerTouch = pointerCount === 2 && pointerTouch;
+    const rotatePressed =
+      !pointerTouch && this.#isMouseButtonPressed(this.#mouseButtons.rotate);
+    const shiftPan =
+      this.shiftDragPanEnabled &&
+      this.#cameraMode !== "fly" &&
+      rotatePressed &&
+      e.shiftKey;
     if (
       twoFingerTouch ||
-      (!pointerTouch && this.#pointerTracker.isRightClicked()) ||
-      (this.#pointerTracker.isLeftClicked() && e.shiftKey)
+      (!pointerTouch && this.#isMouseButtonPressed(this.#mouseButtons.pan)) ||
+      shiftPan
     ) {
       this.#setState(DRAG);
     } else if (
       (pointerCount === 1 && pointerTouch) ||
-      (!pointerTouch && this.#pointerTracker.isLeftClicked() && !e.shiftKey)
+      (rotatePressed && !shiftPan)
     ) {
       this.#setState(ROTATE);
+    } else if (
+      !pointerTouch &&
+      this.#isMouseButtonPressed(this.#mouseButtons.zoom)
+    ) {
+      this.#setState(ZOOM);
+      this.#setZooming(true);
     }
     if (twoFingerTouch) {
       this.#setZooming(true, true);
@@ -1099,27 +1503,22 @@ class CameraController extends EventDispatcher {
     if (this.state === NONE) {
       this.#setState(IDLE);
     }
-    if (this.state === ROTATE || this.state === DRAG) {
+    if (this.state === ROTATE || this.state === DRAG || this.state === ZOOM) {
       this.#domElement.setPointerCapture(e.pointerId);
     }
     if (this.state === ROTATE || this.state === DRAG || this.zooming) {
-      this.#pointerTracker.getCenterPoint(_pointer1);
-      mouseToCoords(_pointer1.x, _pointer1.y, this.#domElement, _pointer1);
-      setRaycasterFromCamera(this.#raycaster, _pointer1, this.#camera);
-      this.#hit = this.#raycast(this.#raycaster);
-      if (this.#hit.distance > 0) {
-        this.#showPivot();
+      const needsAnchor =
+        this.state === DRAG || this.zooming || this.#cameraMode !== "fly";
+      if (needsAnchor) {
+        this.#pickAnchor(this.#pointerTracker.getCenterPoint(new Vector2()));
       } else {
+        this.#pendingPick = null;
+        this.#hit = null;
         this.#hidePivot();
-      }
-      this.#pivotMesh.position.copy(this.#hit.point);
-      this.#pivotMesh.focus = !this.#hit.onGlobe;
-      if (this.state === DRAG && this.#hit.distance > 0) {
-        this.#initializeDragAnchor(_pointer1);
       }
       this.#startCameraMovement();
     }
-    this.#clearTransformInertia();
+    if (!this.#pendingPick) this.#clearTransformInertia();
     this.dispatchEvent(UPDATE_EVENT);
   };
   #pointerMove = (e) => {
@@ -1127,10 +1526,19 @@ class CameraController extends EventDispatcher {
     if (!this.#enabled) {
       return;
     }
+    if (this.#isPointerLocked()) {
+      return;
+    }
     this.#pointerTracker.setHoverEvent(e);
     this.#pointerTracker.updatePointer(e);
   };
   #pointerUp = (e) => {
+    if (this.#isPointerLocked()) {
+      if (this.#domElement.hasPointerCapture(e.pointerId)) {
+        this.#domElement.releasePointerCapture(e.pointerId);
+      }
+      return;
+    }
     const pointerTracked = this.#pointerTracker.updatePointer(e);
     if (this.#enabled && pointerTracked) {
       // Capture the last pointer position before removing it. A long main-thread
@@ -1138,7 +1546,15 @@ class CameraController extends EventDispatcher {
       if (this.state === ROTATE) {
         this.#captureRotationInput();
       } else if (this.state === DRAG) {
-        this.#captureDragInput();
+        if (this.#pendingPick) {
+          this.#pendingPick.dragEnd = this.#pointerTracker.getCenterPoint(
+            new Vector2(),
+          );
+        } else {
+          this.#captureDragInput();
+        }
+      } else if (this.state === ZOOM) {
+        this.#captureMouseZoomInput();
       }
       if (this.touchZooming) {
         this.#captureTouchZoomInput();
@@ -1158,57 +1574,69 @@ class CameraController extends EventDispatcher {
   };
   #wheel = (e) => {
     e.preventDefault();
-    if (!this.#enabled) {
+    if (!this.#enabled || !this.wheelZoomEnabled) {
+      return;
+    }
+    const pointerLocked = this.#isPointerLocked();
+    if (this.#cameraMode === "fly" && pointerLocked) {
+      const direction = -Math.sign(e.deltaY);
+      if (direction === 0) {
+        return;
+      }
+      this.#setZooming(false);
+      this.#hit = null;
+      this.#hidePivot();
+      this.#pointerLockScrollDelta +=
+        direction * FLY_SCROLL_MOVE_DISTANCE * this.flySpeedMultiplier;
+      this.#startCameraMovement();
+      this.dispatchEvent(UPDATE_EVENT);
       return;
     }
     const tooClose =
+      !this.#pendingPick &&
       this.#pivotMesh.position.distanceTo(this.#camera.position) <=
-      this.#camera.near;
+        this.#camera.near;
     const releasedTransformTail =
-      this.state === IDLE && this.#hasTransformInertia();
+      this.state === IDLE &&
+      (this.#hasTransformInertia() ||
+        this.#pendingPick?.state === ROTATE ||
+        this.#pendingPick?.state === DRAG);
     if (releasedTransformTail) {
-      // A fresh wheel gesture owns its own raycast anchor. Stop the released
-      // rotate / pan tail so it cannot be retargeted to the new zoom hit.
-      this.#clearTransformInertia();
       this.#setState(NONE);
     }
-    const orbitRotating = this.state === ROTATE;
+    const orbitRotating = this.#cameraMode === "orbit" && this.state === ROTATE;
     const panning = this.state === DRAG;
     if (!this.zooming || tooClose) {
       this.#clearZoomInertia();
     }
-    this.#pointerTracker.setHoverEvent(e);
-    this.#pointerTracker.updatePointer(e);
-    this.#pointerTracker.getLatestPoint(_pointer1);
-    const pointerMoved = !this.#lastScrollPointer.equals(_pointer1);
-    this.#lastScrollPointer.copy(_pointer1);
-    const panAnchorDistance = this.#hit
-      ? this.#camera.position.distanceTo(this.#hit.point)
-      : 0;
-    const panAnchorNeedsRefresh =
-      panning &&
-      (!this.#hit ||
-        this.#hit.distance <= 0 ||
-        panAnchorDistance <= this.#camera.near);
-    const preservePanAnchor = panning && !panAnchorNeedsRefresh;
-    if (
-      !orbitRotating &&
-      !preservePanAnchor &&
-      (releasedTransformTail ||
-        panAnchorNeedsRefresh ||
-        !this.zooming ||
-        this.touchZooming ||
-        pointerMoved)
-    ) {
-      mouseToCoords(_pointer1.x, _pointer1.y, this.#domElement, _pointer1);
-      setRaycasterFromCamera(this.#raycaster, _pointer1, this.#camera);
-      this.#hit = this.#raycast(this.#raycaster);
-      if (this.#hit.distance > 0) {
-        this.#showPivot();
-        this.#pivotMesh.position.copy(this.#hit.point);
-        this.#pivotMesh.focus = !this.#hit.onGlobe;
-      } else {
-        this.#hidePivot();
+    // Share one in-flight anchor across a burst of wheel events.
+    if (!pointerLocked && (!this.#pendingPick || releasedTransformTail)) {
+      this.#pointerTracker.setHoverEvent(e);
+      this.#pointerTracker.updatePointer(e);
+      this.#pointerTracker.getLatestPoint(_pointer1);
+      const pointerMoved = !this.#lastScrollPointer.equals(_pointer1);
+      this.#lastScrollPointer.copy(_pointer1);
+      const panAnchorDistance = this.#hit
+        ? this.#camera.position.distanceTo(this.#hit.point)
+        : 0;
+      const panAnchorNeedsRefresh =
+        panning &&
+        (!this.#hit ||
+          this.#hit.distance <= 0 ||
+          panAnchorDistance <= this.#camera.near ||
+          (this.#cameraMode === "fly" &&
+            panAnchorDistance < MIN_FLY_ANCHOR_DISTANCE));
+      const preservePanAnchor = panning && !panAnchorNeedsRefresh;
+      if (
+        !orbitRotating &&
+        !preservePanAnchor &&
+        (releasedTransformTail ||
+          panAnchorNeedsRefresh ||
+          !this.zooming ||
+          this.touchZooming ||
+          pointerMoved)
+      ) {
+        this.#pickAnchor(_pointer1.clone());
       }
     }
     let delta = 0;
@@ -1232,7 +1660,7 @@ class CameraController extends EventDispatcher {
     this.dispatchEvent(UPDATE_EVENT);
   };
   #pointerEnter = (e) => {
-    if (!this.#enabled) {
+    if (!this.#enabled || this.#isPointerLocked()) {
       return;
     }
     if (e.buttons !== this.#pointerTracker.getPointerButtons()) {
@@ -1240,16 +1668,91 @@ class CameraController extends EventDispatcher {
       this.#resetStateAndNotify();
     }
   };
+  #isPointerLocked() {
+    return document.pointerLockElement === this.#domElement;
+  }
+  #requestPointerLock() {
+    if (
+      !this.#enabled ||
+      this.#cameraMode !== "fly" ||
+      document.pointerLockElement !== null
+    ) {
+      return;
+    }
+    const pointerLockRequest = this.#domElement.requestPointerLock?.({
+      unadjustedMovement: true,
+    });
+    void pointerLockRequest?.catch(() => {});
+  }
+  #releasePointerLock() {
+    this.#clearPointerLockMotion();
+    if (this.#isPointerLocked()) {
+      document.exitPointerLock();
+    }
+  }
+  #pointerLockChange = () => {
+    if (this.#isPointerLocked()) {
+      this.#clearPointerLockMotion();
+      if (!this.#enabled || this.#cameraMode !== "fly") {
+        document.exitPointerLock();
+        return;
+      }
+      this.#pointerTracker.reset();
+      this.#pendingPick = null;
+      this.#setState(ROTATE);
+      this.#setZooming(false);
+      this.#hidePivot();
+      this.#clearInteractionInertia();
+      this.#hit = null;
+      this.dispatchEvent(UPDATE_EVENT);
+      return;
+    }
+    // Escape can release pointer lock before the next animation frame. Fold
+    // the final raw movement into the normal rotate pending amount and retain
+    // any scroll tail so both can finish damping after unlock.
+    this.#capturePointerLockRotationInput();
+    this.#clearPointerLockRotationFinishTimeout();
+    this.#pointerLockRotating = false;
+    if (this.state === ROTATE) {
+      this.#setState(IDLE);
+      this.#hidePivot();
+      this.dispatchEvent(UPDATE_EVENT);
+    }
+  };
+  #pointerLockMove = (e) => {
+    if (!this.#enabled || !this.#isPointerLocked()) {
+      return;
+    }
+    if (e.movementX === 0 && e.movementY === 0) {
+      return;
+    }
+    this.#pointerLockMovement.x += e.movementX;
+    this.#pointerLockMovement.y += e.movementY;
+    this.#pointerLockRotating = true;
+    this.#schedulePointerLockRotationFinish();
+    this.#startCameraMovement();
+    this.dispatchEvent(UPDATE_EVENT);
+  };
   #finalizeDragCamera() {
+    this.#clampActivePanAnchorDistance();
     // Drag movement already determines the camera position. Keep the follow-up
     // up and polar corrections rotation-only so they do not fix the hit anchor.
     this.#finalizeCamera(false, false);
+    this.#clampActivePanAnchorDistance();
+  }
+  #clampActivePanAnchorDistance() {
+    if (!this.#hit || !this.#clampFlyAnchorDistance(this.#hit)) {
+      return;
+    }
+    this.#dragAnchorPoint.copy(this.#hit.point);
+    this.#pivotMesh.position.copy(this.#hit.point);
   }
   #finalizeCamera(preservePolarAnchor = true, preserveKeepUpAnchor = true) {
     const hitPoint =
       this.#hit && this.#hit.distance > 0 ? this.#hit.point : undefined;
     this.#limitCameraDistance(hitPoint);
-    const anchorPoint = this.#hit?.virtual ? undefined : hitPoint;
+    const anchorPoint =
+      this.#cameraMode === "fly" || this.#hit?.virtual ? undefined : hitPoint;
     const keepCameraUpAnchor =
       preserveKeepUpAnchor && !this.#isCameraCenterMode()
         ? anchorPoint
@@ -1284,7 +1787,7 @@ class CameraController extends EventDispatcher {
     return target.copy(_worldZ);
   }
   #rotatesAroundCamera() {
-    return !!this.#hit?.virtual;
+    return this.#cameraMode === "fly" || !!this.#hit?.virtual;
   }
   #computeCameraBasis() {
     this.#camera.getWorldDirection(_forward);
@@ -1318,7 +1821,10 @@ class CameraController extends EventDispatcher {
   #getRotateScale() {
     const camera = this.#camera;
     const rotateAroundCamera = this.#rotatesAroundCamera();
-    const anchorDistance = this.#hit?.distance ?? VIRTUAL_HIT_DISTANCE;
+    const anchorDistance =
+      this.#cameraMode === "fly"
+        ? VIRTUAL_HIT_DISTANCE
+        : (this.#hit?.distance ?? VIRTUAL_HIT_DISTANCE);
     const verticalRange = !rotateAroundCamera
       ? 2 * Math.PI
       : "isPerspectiveCamera" in camera
@@ -1327,7 +1833,9 @@ class CameraController extends EventDispatcher {
           Math.atan(
             (camera.top - camera.bottom) / (2 * camera.zoom * anchorDistance),
           );
-    return verticalRange / this.#domElement.clientHeight;
+    const speedFactor =
+      this.#cameraMode === "fly" ? FLY_ROTATE_SPEED_FACTOR : 1;
+    return (verticalRange * speedFactor) / this.#domElement.clientHeight;
   }
   #rotateNearAnchor(rotateVec) {
     const worldUp = this.#getWorldUpDirection();
@@ -1335,7 +1843,8 @@ class CameraController extends EventDispatcher {
     const rotationCenter = rotateAroundCamera
       ? this.#camera.position
       : this.#hit.point;
-    const rotationDirection = rotateAroundCamera ? -1 : 1;
+    const rotationDirection =
+      rotateAroundCamera && this.#cameraMode !== "fly" ? -1 : 1;
     this.#camera.getWorldDirection(_forward);
     const cameraVerticalAngle = Math.PI - _forward.angleTo(worldUp);
     const verticalAngle = this.#clampVerticalDelta(
@@ -1400,14 +1909,15 @@ class CameraController extends EventDispatcher {
     return result;
   }
   #rotate(rotateVec) {
-    if (!this.#hit) {
+    if (!this.#hit && this.#cameraMode !== "fly") {
       return Number.NaN;
     }
     if (this.#isCameraCenterMode()) {
       return this.#rotateNearAnchor(rotateVec);
     }
     const rotateAroundCamera = this.#rotatesAroundCamera();
-    const rotationDirection = rotateAroundCamera ? -1 : 1;
+    const rotationDirection =
+      rotateAroundCamera && this.#cameraMode !== "fly" ? -1 : 1;
     const rotationCenter = rotateAroundCamera
       ? this.#camera.position
       : this.#hit.point;
@@ -1467,8 +1977,8 @@ class CameraController extends EventDispatcher {
       this.#dragPlaneNormal,
       this.#dragAnchorPoint,
     );
-    setRaycasterFromCamera(this.#raycaster, pointer, this.#camera);
-    return this.#raycaster.ray.intersectPlane(_plane, target) !== null;
+    setDragRay(_ray, pointer, this.#camera);
+    return _ray.intersectPlane(_plane, target) !== null;
   }
   #modifiedDrag(pointer) {
     if (!this.#hit || this.#hit.distance <= 0 || this.#hit.virtual) {
@@ -1479,12 +1989,12 @@ class CameraController extends EventDispatcher {
       return false;
     }
     _dragEllipsoid.radius.setScalar(radius);
-    setRaycasterFromCamera(this.#raycaster, pointer, this.#camera);
-    if (!_dragEllipsoid.intersectRay(this.#raycaster.ray, _vec1)) {
+    setDragRay(_ray, pointer, this.#camera);
+    if (!_dragEllipsoid.intersectRay(_ray, _vec1)) {
       return false;
     }
     _vec1.normalize();
-    if (this.#raycaster.ray.direction.dot(_vec1) > 0) {
+    if (_ray.direction.dot(_vec1) > 0) {
       return false;
     }
     _vec2.copy(this.#dragAnchorPoint).normalize();
@@ -1529,6 +2039,7 @@ class CameraController extends EventDispatcher {
     const hit = this.#hit;
     if (!hit || hit.distance <= 0) return;
     // Keep the zoom anchor ahead of the camera so zoom can pass through surfaces.
+    const flyAnchorMoved = this.#clampFlyAnchorDistance(hit);
     const anchorDistance = hit.virtual
       ? VIRTUAL_HIT_DISTANCE
       : this.minDistance;
@@ -1541,6 +2052,8 @@ class CameraController extends EventDispatcher {
         .copy(this.#camera.position)
         .addScaledVector(_forward, anchorDistance);
       hit.distance = anchorDistance;
+      this.#pivotMesh.position.copy(hit.point);
+    } else if (flyAnchorMoved) {
       this.#pivotMesh.position.copy(hit.point);
     }
     const zoomFactor = Math.exp(-zoomAmount * 0.001);
@@ -1598,9 +2111,11 @@ class CameraController extends EventDispatcher {
     );
   }
   #limitCameraDistance(pivotPosition) {
-    if (!this.#ellipsoid || this.#isCameraCenterMode()) return;
-    // Compute max allowed radius
-    const maxRadius = this.#ellipsoidMaxRadius * 3;
+    const maxRadius =
+      this.#ellipsoid && !this.#isCameraCenterMode()
+        ? Math.min(this.maxDistance, this.#ellipsoidMaxRadius * 3)
+        : this.maxDistance;
+    if (maxRadius === Number.POSITIVE_INFINITY) return;
     // Get current camera distance from origin
     const currentDistance = this.#camera.position.length();
     // If the camera is already within limits, do nothing
@@ -1797,41 +2312,87 @@ class CameraController extends EventDispatcher {
     }
     this.#keepCameraUp();
   }
-  #normalRaycastClosest(raycaster, objects) {
-    const targets = Array.isArray(objects) ? objects : [objects];
-    if (targets.length === 0) {
-      return null;
+  #clampFlyAnchorDistance(hit) {
+    if (this.#cameraMode !== "fly" || hit.virtual) {
+      return false;
     }
-    const intersects = raycaster.intersectObjects(targets, true);
-    for (const intersection of intersects) {
-      if (
-        this.#raycastHitFilter &&
-        !this.#raycastHitFilter(intersection, raycaster)
-      ) {
-        continue;
-      }
-      return {
-        point: intersection.point.clone(),
-        distance: intersection.point.distanceTo(this.#camera.position),
-      };
+    _vec6.subVectors(hit.point, this.#camera.position);
+    const distance = _vec6.length();
+    hit.distance = distance;
+    if (distance >= MIN_FLY_ANCHOR_DISTANCE) {
+      return false;
     }
-    return null;
+    if (distance <= THRESHOLD) {
+      this.#camera.getWorldDirection(_vec6);
+    } else {
+      _vec6.multiplyScalar(1 / distance);
+    }
+    hit.point
+      .copy(this.#camera.position)
+      .addScaledVector(_vec6, MIN_FLY_ANCHOR_DISTANCE);
+    hit.distance = MIN_FLY_ANCHOR_DISTANCE;
+    return true;
   }
-  #raycast(raycaster) {
-    const sceneHit = this.#normalRaycastClosest(raycaster, this.#scene);
-    if (sceneHit) {
-      return sceneHit;
+  #pickRay(pointer) {
+    const raycaster = new Raycaster();
+    raycaster.layers.mask = this.#raycastLayers.mask;
+    raycaster.params.Points.threshold = 0.1;
+    raycaster.near = Math.max(0, this.#camera.near);
+    raycaster.far = this.#camera.far;
+    raycaster.setFromCamera(pointer, this.#camera);
+    return raycaster;
+  }
+  async #pickAnchor(pointer) {
+    const request = { state: this.state };
+    // Existing inertia still uses the previous anchor until the pick resolves.
+    this.#pendingPick = request;
+    mouseToCoords(pointer.x, pointer.y, this.#domElement, pointer);
+    const raycaster = this.#pickRay(pointer);
+    const hit = await pickCameraPoint(
+      this.#scene,
+      raycaster,
+      this.#raycastHitFilter,
+    );
+    if (this.#pendingPick !== request) return;
+    this.#pendingPick = null;
+    this.#clearTransformInertia(
+      this.#cameraMode === "fly" && request.state === ROTATE,
+    );
+    this.#hit = hit ?? this.#fallbackHit(raycaster);
+    this.#clampFlyAnchorDistance(this.#hit);
+    if (request.rotateDelta) {
+      this.#rotateInertia.addScaledVector(
+        request.rotateDelta,
+        this.#getRotateScale(),
+      );
     }
+
+    this.#pivotMesh.position.copy(this.#hit.point);
+    this.#pivotMesh.focus = !this.#hit.onGlobe;
+    if (
+      this.#hit.distance > 0 &&
+      !(this.#cameraMode === "fly" && this.state === ROTATE)
+    ) {
+      this.#showPivot();
+      if (request.state === DRAG) {
+        this.#initializeDragAnchor(pointer);
+        if (request.dragEnd) this.#dragTo(request.dragEnd);
+      }
+    } else {
+      this.#hidePivot();
+    }
+    this.dispatchEvent(UPDATE_EVENT);
+  }
+  #fallbackHit(raycaster) {
     const result = this.#isCameraCenterMode()
       ? undefined
       : this.#ellipsoid?.intersectRay(raycaster.ray, _vec6);
     if (result) {
-      const hit = {
+      return {
         point: _vec6.clone(),
         distance: _vec6.distanceTo(this.#camera.position),
         onGlobe: true,
       };
-      return hit;
     }
     return this.#getVirtualHit(raycaster);
   }

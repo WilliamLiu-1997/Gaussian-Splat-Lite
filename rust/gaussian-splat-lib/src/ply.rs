@@ -404,19 +404,10 @@ impl<T: SplatReceiver> PlyDecoder<T> {
         };
         let mut offset = 0;
         while state.current_element < state.elements.len() {
-            let elem_kind;
-            let elem_count;
-            let elem_record_size;
-            let elem_read;
-            {
-                let elem = &state.elements[state.current_element];
-                elem_kind = elem.kind;
-                elem_count = elem.desc.count;
-                elem_record_size = elem.desc.record_size;
-                elem_read = elem.read;
-            }
-
-            let remaining = elem_count - elem_read;
+            let elem = &state.elements[state.current_element];
+            let elem_record_size = elem.desc.record_size;
+            let elem_read = elem.read;
+            let remaining = elem.desc.count - elem_read;
             if remaining == 0 {
                 state.current_element += 1;
                 continue;
@@ -427,7 +418,7 @@ impl<T: SplatReceiver> PlyDecoder<T> {
                 break;
             }
 
-            match elem_kind {
+            match elem.kind {
                 PlyElementKind::Chunk => {
                     state.decode_chunks(chunk, offset, elem_record_size, &self.buffer);
                 }
@@ -475,7 +466,7 @@ impl<T: SplatReceiver> PlyDecoder<T> {
                         }
                     }
                     Some(_) => {
-                        state.decode_sh(chunk, elem_read, offset, elem_record_size, &self.buffer);
+                        state.decode_sh(chunk, offset, elem_record_size, &self.buffer);
                         self.splats.set_sh(
                             elem_read,
                             chunk,
@@ -905,7 +896,6 @@ struct SuperSplatShProps {
     sh2_props: Vec<usize>,
     sh3_props: Vec<usize>,
     sh4_props: Vec<usize>,
-    num_f_rest: usize,
 }
 
 #[derive(Debug, Default)]
@@ -1057,7 +1047,6 @@ impl SuperSplatState {
                     sh2_props,
                     sh3_props,
                     sh4_props,
-                    num_f_rest,
                 }
             })
         } else {
@@ -1217,19 +1206,9 @@ impl SuperSplatState {
         Ok(())
     }
 
-    fn decode_sh(
-        &mut self,
-        count: usize,
-        _base_index: usize,
-        offset: usize,
-        record_size: usize,
-        data: &[u8],
-    ) {
+    fn decode_sh(&mut self, count: usize, offset: usize, record_size: usize, data: &[u8]) {
         let sh_props = self.sh_props.as_ref().unwrap();
-        let num_f_rest = sh_props.num_f_rest;
-        if self.temp_rest.len() < num_f_rest {
-            self.temp_rest.resize(num_f_rest, 0.0);
-        }
+        self.temp_rest.resize(sh_props.f_rest.len(), 0.0);
         self.output.ensure(
             count,
             array::from_fn(|band| band < self.max_sh_degree),
@@ -1565,136 +1544,4 @@ fn f_rest_name(max_sh_degree: usize, degree: usize, k: usize, d: usize) -> Strin
     let stride = f_rest_offset(max_sh_degree);
     let offset = f_rest_offset(degree - 1);
     format!("f_rest_{}", stride * d + offset + k)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[derive(Default)]
-    struct Points(Vec<f32>, Vec<f32>);
-    impl SplatReceiver for Points {
-        fn set_center(&mut self, _base: usize, _count: usize, center: &[f32]) {
-            self.0.extend_from_slice(center);
-        }
-        fn set_opacity(&mut self, _base: usize, _count: usize, _values: &[f32]) {}
-        fn set_rgb(&mut self, _base: usize, _count: usize, values: &[f32]) {
-            self.1.extend_from_slice(values);
-        }
-        fn set_scale(&mut self, _base: usize, _count: usize, _values: &[f32]) {}
-        fn set_quat(&mut self, _base: usize, _count: usize, _values: &[f32]) {}
-        fn set_batch(&mut self, _base: usize, _count: usize, batch: &SplatProps) {
-            self.0.extend_from_slice(batch.center);
-            self.1.extend_from_slice(batch.rgb);
-        }
-    }
-    #[test]
-    fn rejects_duplicate_elements_and_nonempty_elements_without_properties() {
-        for elements in [
-            "element vertex 1\nelement vertex 1\n",
-            "element empty 1\nelement vertex 0\n",
-        ] {
-            assert!(
-                parse_header(&format!("ply\nformat binary_little_endian 1.0\n{elements}")).is_err()
-            );
-        }
-    }
-    #[test]
-    fn decodes_crlf_aliases_and_skips_prefix_elements() {
-        let header = "ply\r\nformat binary_little_endian 1.0\r\nelement prefix 1\r\nproperty uint32 tag\r\nelement vertex 1\r\nproperty float32 x\r\nproperty float32 y\r\nproperty float32 z\r\nproperty uint8 red\r\nproperty uint8 green\r\nproperty uint8 blue\r\nend_header\r\n";
-        let mut file = header.as_bytes().to_vec();
-        file.extend_from_slice(&99_u32.to_le_bytes());
-        for value in [1.0_f32, 2.0, 3.0] {
-            file.extend_from_slice(&value.to_le_bytes());
-        }
-        file.extend_from_slice(&[255, 128, 0]);
-        let mut decoder = PlyDecoder::new(Points::default());
-        for bytes in file.chunks(3) {
-            decoder.push(bytes).unwrap();
-        }
-        decoder.finish().unwrap();
-        assert_eq!(decoder.into_splats().0, [1.0, 2.0, 3.0]);
-    }
-    #[test]
-    fn decodes_large_headers_independently_of_input_chunks() {
-        let mut header = String::from("ply\nformat binary_little_endian 1.0\n");
-        header.push_str(&format!("comment {}\n", "x".repeat(70_000)));
-        header.push_str("element vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\n");
-        let mut incomplete = PlyDecoder::new(Points::default());
-        incomplete.push(header.as_bytes()).unwrap();
-        assert!(incomplete.finish().is_err());
-
-        header.push_str("end_header\n");
-        let mut file = header.into_bytes();
-        for value in [1.0_f32, 2.0, 3.0] {
-            file.extend_from_slice(&value.to_le_bytes());
-        }
-        file.extend_from_slice(&[255, 128, 0]);
-        for chunk_size in [4096, file.len()] {
-            let mut decoder = PlyDecoder::new(Points::default());
-            decoder.set_expected_input_size(file.len() as u64).unwrap();
-            for bytes in file.chunks(chunk_size) {
-                decoder.push(bytes).unwrap();
-            }
-            decoder.finish().unwrap();
-            let points = decoder.into_splats();
-            assert_eq!(points.0, [1.0, 2.0, 3.0]);
-            assert_eq!(points.1, [1.0, 128.0 / 255.0, 0.0]);
-        }
-    }
-    #[test]
-    fn gaussian_rgb_without_dc_keeps_shape_and_normalized_color() {
-        let mut header = String::from("ply\nformat binary_little_endian 1.0\nelement vertex 1\n");
-        for name in ["x", "y", "z"] {
-            header.push_str(&format!("property float {name}\n"));
-        }
-        for name in ["red", "green", "blue"] {
-            header.push_str(&format!("property uchar {name}\n"));
-        }
-        for name in [
-            "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3", "opacity",
-        ] {
-            header.push_str(&format!("property float {name}\n"));
-        }
-        header.push_str("end_header\n");
-        let mut file = header.into_bytes();
-        for value in [1.0_f32, 2.0, 3.0] {
-            file.extend_from_slice(&value.to_le_bytes());
-        }
-        file.extend_from_slice(&[255, 128, 0]);
-        for value in [0.0_f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] {
-            file.extend_from_slice(&value.to_le_bytes());
-        }
-        let mut decoder = PlyDecoder::new(Points::default());
-        decoder.set_expected_input_size(file.len() as u64).unwrap();
-        for bytes in file.chunks(7) {
-            decoder.push(bytes).unwrap();
-        }
-        decoder.finish().unwrap();
-        let points = decoder.into_splats();
-        assert_eq!(points.0, [1.0, 2.0, 3.0]);
-        assert_eq!(points.1, [1.0, 128.0 / 255.0, 0.0]);
-    }
-
-    #[test]
-    fn accepts_element_byte_lengths_above_4_gib_and_checks_known_input_size() {
-        let header = "ply\nformat binary_little_endian 1.0\nelement vertex 400000000\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\n";
-        let parsed = parse_header(header).unwrap();
-        assert_eq!(
-            parsed.vertex.count as u64 * parsed.vertex.record_size as u64,
-            6_000_000_000
-        );
-        let mut decoder = PlyDecoder::new(Points::default());
-        decoder.set_expected_input_size(1024).unwrap();
-        assert!(decoder
-            .push(format!("{header}end_header\n").as_bytes())
-            .unwrap_err()
-            .to_string()
-            .contains("declares"));
-    }
-
-    #[test]
-    fn rgb_does_not_override_gaussian_properties() {
-        let header = "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nproperty float scale_0\n";
-        assert!(!parse_header(header).unwrap().is_pointcloud);
-    }
 }

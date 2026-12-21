@@ -1,7 +1,7 @@
 import { runTime } from "#gsl/clock";
 import { basename, dirname, extname, join } from "#gsl/path";
-import { readInput } from "../rad/input.js";
-import { GIB } from "../rad/storage.js";
+import { readInput } from "../core/input.js";
+import { GIB } from "../units.js";
 import { buildLevels } from "./lod.js";
 import { Levels, buildRegions } from "./regions.js";
 import { Splats } from "./splats.js";
@@ -32,6 +32,7 @@ export async function convert(
     splats = await readInput(input, options.maxSh, workspace, Splats, {
       withinDist: options.withinDist,
       blind: options.blind,
+      rootSplats: options.rootSplats,
     });
     splats.retain();
     if (splats.maxSh < splats.inputSh)

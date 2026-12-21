@@ -1,4 +1,5 @@
 import * as THREE from "three";
+
 const rotationMatrix = new THREE.Matrix4();
 const axisX = new THREE.Vector3();
 const axisY = new THREE.Vector3();
@@ -6,7 +7,7 @@ const axisZ = new THREE.Vector3();
 const sourceAxis = new THREE.Vector3();
 /**
  * Extracts the positive per-axis scale and approximate rotation used by the
- * PlayCanvas-style splat work-buffer transform.
+ * splat mesh transform.
  *
  * Unlike Matrix4.decompose(), this remains finite when a model scale axis is
  * zero. When possible, the missing basis axis is reconstructed from the other

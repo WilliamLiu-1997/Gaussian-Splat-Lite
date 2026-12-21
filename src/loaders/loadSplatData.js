@@ -1,6 +1,6 @@
 import { DefaultLoadingManager } from "three";
-import { workerPool } from "../runtime/SplatWorker.js";
 import { abortable, linkedAbortController } from "../runtime/abort.js";
+import { workerPool } from "../runtime/SplatWorker.js";
 import { getAssetBaseUrl } from "./assetUrl.js";
 import { serializeSplatPostDecode } from "./postDecode/program.js";
 /** Loads packed data without constructing scene objects or GPU textures. */
@@ -98,7 +98,6 @@ export async function loadSplatData(
                 });
               }
               if ("fileRequest" in status) {
-                if (!resolveFile) throw new Error("No external file resolver");
                 const input = await abortable(
                   Promise.resolve(
                     resolveFile(status.filename, controller.signal),

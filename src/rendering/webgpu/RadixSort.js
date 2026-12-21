@@ -1,8 +1,10 @@
 import * as N from "three/tsl";
+import { IndirectStorageBufferAttribute } from "three/webgpu";
 import {
-  IndirectStorageBufferAttribute,
-  StorageBufferAttribute,
-} from "three/webgpu";
+  bindBuffer,
+  makeUintBuffer,
+  resizeGpuUintBuffer,
+} from "./resizeGpuUintBuffer.js";
 /** Values of the GPU mode uniform. */
 export const RADIX_SORT_MODE_IDS = {
   full: 0,
@@ -28,22 +30,22 @@ const MODES = Object.keys(MODE_PASSES);
 const WORKGROUP_SIZE = 256;
 const ELEMENTS_PER_THREAD = 8;
 const ELEMENTS_PER_WORKGROUP = WORKGROUP_SIZE * ELEMENTS_PER_THREAD;
-const PREFIX_ITEMS_PER_WORKGROUP = WORKGROUP_SIZE * 2;
+const PREFIX_ITEMS_PER_WORKGROUP = WORKGROUP_SIZE * 4;
 const PREFIX_LEVELS = 3;
-function storage(buffer, name) {
-  return N.storage(buffer.value, "uint")
-    .setName(name)
-    .onObjectUpdate(() => buffer.value);
-}
-function makeBuffer(count) {
-  return new StorageBufferAttribute(new Uint32Array(count), 1);
-}
-function makeBufferRef(count) {
-  return { value: makeBuffer(count) };
-}
 function workgroupIndex() {
   return N.workgroupId.y.mul(N.numWorkgroups.x).add(N.workgroupId.x);
 }
+
+function tallySubgroup(histogram, bucket) {
+  // The first active lane counts every hit on its bucket in one atomic add.
+  const same = bucket.equal(N.subgroupBroadcastFirst(bucket)).toVar();
+  const hits = N.subgroupAdd(N.select(same, N.uint(1), N.uint(0))).toVar();
+  const update = N.subgroupElect().or(same.not()).toVar();
+  N.If(update.and(bucket.lessThan(RADIX_BUCKETS)), () => {
+    N.atomicAdd(histogram.element(bucket), N.select(same, hits, N.uint(1)));
+  });
+}
+
 function makeHistogramTask({
   input,
   blockSums,
@@ -51,13 +53,15 @@ function makeHistogramTask({
   bitOffset,
   workgroupCount,
 }) {
-  const inputKeys = storage(input, "gslRadixInputKeys").toReadOnly();
-  const sums = storage(blockSums, "gslRadixBlockSums");
+  const inputKeys = bindBuffer(input, "gslRadixInputKeys").toReadOnly();
+  const sums = bindBuffer(blockSums, "gslRadixBlockSums");
   const bit = N.uint(bitOffset);
   const histogram = N.workgroupArray("uint", RADIX_BUCKETS)
     .toAtomic()
     .setName("gslRadixHistogram");
-  return N.Fn(() => {
+  return N.Fn((builder) => {
+    const useSubgroups =
+      bitOffset > 0 && builder.renderer.hasFeature("subgroups");
     const tid = N.invocationLocalIndex;
     const workgroup = workgroupIndex();
     N.atomicStore(histogram.element(tid), N.uint(0));
@@ -74,17 +78,21 @@ function makeHistogramTask({
           .mul(ELEMENTS_PER_WORKGROUP)
           .add(round.mul(WORKGROUP_SIZE))
           .add(tid);
+        // Keep out-of-range lanes active for the subgroup operations.
+        const bucket = useSubgroups ? N.uint(RADIX_BUCKETS).toVar() : null;
         N.If(index.lessThan(elementCount), () => {
           const key = inputKeys.element(index).toVar();
           const tally = () => {
             const digit = key.shiftRight(bit).bitAnd(RADIX_BUCKETS - 1);
-            N.atomicAdd(histogram.element(digit), N.uint(1));
+            if (useSubgroups) bucket.assign(digit);
+            else N.atomicAdd(histogram.element(digit), N.uint(1));
           };
           // The first pass drops absent records.
           if (bitOffset === 0)
             N.If(key.notEqual(N.uint(INVALID_SORT_KEY)), tally);
           else tally();
         });
+        if (useSubgroups) tallySubgroup(histogram, bucket);
       },
     );
     N.workgroupBarrier();
@@ -95,85 +103,125 @@ function makeHistogramTask({
     .computeKernel([WORKGROUP_SIZE])
     .setName("Splat radix histogram");
 }
-function makePrefixScanTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = storage(itemsBuffer, "gslPrefixItems");
-  const blockSums = storage(blockSumsBuffer, "gslPrefixBlockSums");
-  const temp = N.workgroupArray("uint", PREFIX_ITEMS_PER_WORKGROUP).setName(
+
+function scanWorkgroup(temp, tid, sum, blockSum) {
+  temp.element(tid).assign(sum);
+
+  // Expand the fixed scan levels while building the shader.
+  for (let offset = 1; offset < WORKGROUP_SIZE; offset <<= 1) {
+    N.workgroupBarrier();
+    N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+      const a = tid.mul(2 * offset).add(offset - 1);
+      const b = a.add(offset);
+      temp.element(b).addAssign(temp.element(a));
+    });
+  }
+  N.workgroupBarrier();
+  N.If(tid.equal(0), () => {
+    const total = temp.element(N.uint(WORKGROUP_SIZE - 1));
+    blockSum.assign(total);
+    total.assign(0);
+  });
+  for (let offset = WORKGROUP_SIZE >> 1; offset > 0; offset >>= 1) {
+    N.workgroupBarrier();
+    N.If(tid.lessThan(WORKGROUP_SIZE / (2 * offset)), () => {
+      const a = tid.mul(2 * offset).add(offset - 1);
+      const b = a.add(offset);
+      const value = temp.element(a).toVar();
+      temp.element(a).assign(temp.element(b));
+      temp.element(b).addAssign(value);
+    });
+  }
+  N.workgroupBarrier();
+  return temp.element(tid);
+}
+
+function scanSubgroups(temp, tid, sum, blockSum) {
+  const lane = N.invocationSubgroupIndex;
+  const group = N.subgroupIndex;
+  const before = N.subgroupExclusiveAdd(sum).toVar();
+  N.If(lane.add(1).equal(N.subgroupSize), () => {
+    temp.element(group).assign(before.add(sum));
+  });
+  N.workgroupBarrier();
+
+  // Every subgroup scans the same totals, then selects its own offset.
+  const offsets = N.subgroupExclusiveAdd(temp.element(lane));
+  const offset = N.subgroupShuffle(offsets, group).add(before).toVar();
+  N.If(tid.equal(WORKGROUP_SIZE - 1), () => {
+    blockSum.assign(offset.add(sum));
+  });
+  return offset;
+}
+
+// The next level reads whole uvec4s. Trailing lanes cannot affect earlier prefixes.
+function prefixBufferSize(count) {
+  return Math.ceil(count / 4) * 4;
+}
+
+function makePrefixScanTask(items, blockSumsBuffer, elementCount) {
+  const blockSums = bindBuffer(blockSumsBuffer, "gslPrefixBlockSums");
+  const temp = N.workgroupArray("uint", WORKGROUP_SIZE).setName(
     "gslPrefixTemp",
   );
-  return N.Fn(() => {
-    const tid = N.invocationLocalIndex;
+  return N.Fn((builder) => {
     const workgroup = workgroupIndex();
-    const first = workgroup.mul(PREFIX_ITEMS_PER_WORKGROUP).add(tid.mul(2));
-    const second = first.add(1);
-    temp.element(tid.mul(2)).assign(0);
-    temp.element(tid.mul(2).add(1)).assign(0);
-    N.If(first.lessThan(elementCount), () => {
-      temp.element(tid.mul(2)).assign(items.element(first));
-    });
-    N.If(second.lessThan(elementCount), () => {
-      temp.element(tid.mul(2).add(1)).assign(items.element(second));
-    });
-    // Expand the fixed scan levels while building the shader.
-    for (
-      let distance = PREFIX_ITEMS_PER_WORKGROUP >> 1, offset = 1;
-      distance > 0;
-      distance >>= 1, offset <<= 1
+    const scanVector = (tid, scan) => {
+      const index = workgroup.mul(WORKGROUP_SIZE).add(tid);
+      const active = index.mul(4).lessThan(elementCount);
+      const values = N.uvec4(0).toVar();
+      N.If(active, () => {
+        values.assign(items.element(index));
+      });
+
+      const xy = values.x.add(values.y).toVar();
+      const sum = xy.add(values.z.add(values.w));
+      const base = scan(temp, tid, sum, blockSums.element(workgroup)).toVar();
+      N.If(active, () => {
+        const offsets = N.uvec4(0, values.x, xy, xy.add(values.z));
+        items.element(index).assign(offsets.add(base));
+      });
+    };
+
+    if (
+      builder.renderer.hasFeature("subgroups") &&
+      globalThis.navigator?.gpu?.wgslLanguageFeatures?.has("subgroup_id")
     ) {
-      N.workgroupBarrier();
-      N.If(tid.lessThan(distance), () => {
-        const a = tid.mul(2).add(1).mul(offset).sub(1);
-        const b = tid.mul(2).add(2).mul(offset).sub(1);
-        temp.element(b).addAssign(temp.element(a));
+      // Three exposes subgroup_id but not num_subgroups.
+      const groups = N.expression(
+        builder.getBuiltin(
+          "num_subgroups",
+          "gslNumSubgroups",
+          "u32",
+          "attribute",
+        ),
+        "uint",
+      );
+      // A full subgroup must be able to scan all subgroup totals.
+      const size = N.subgroupSize;
+      const full = groups.mul(size).equal(WORKGROUP_SIZE);
+      N.If(full.and(groups.lessThanEqual(size)), () => {
+        // Subgroup order need not match local invocation order.
+        const tid = N.subgroupIndex.mul(size).add(N.invocationSubgroupIndex);
+        scanVector(tid.toVar(), scanSubgroups);
+        N.Return();
       });
     }
-    N.workgroupBarrier();
-    N.If(tid.equal(0), () => {
-      blockSums
-        .element(workgroup)
-        .assign(temp.element(N.uint(PREFIX_ITEMS_PER_WORKGROUP - 1)));
-      temp.element(N.uint(PREFIX_ITEMS_PER_WORKGROUP - 1)).assign(0);
-    });
-    for (
-      let distance = 1, offset = PREFIX_ITEMS_PER_WORKGROUP >> 1;
-      distance < PREFIX_ITEMS_PER_WORKGROUP;
-      distance <<= 1, offset >>= 1
-    ) {
-      N.workgroupBarrier();
-      N.If(tid.lessThan(distance), () => {
-        const a = tid.mul(2).add(1).mul(offset).sub(1);
-        const b = tid.mul(2).add(2).mul(offset).sub(1);
-        const value = temp.element(a).toVar();
-        temp.element(a).assign(temp.element(b));
-        temp.element(b).addAssign(value);
-      });
-    }
-    N.workgroupBarrier();
-    N.If(first.lessThan(elementCount), () => {
-      items.element(first).assign(temp.element(tid.mul(2)));
-    });
-    N.If(second.lessThan(elementCount), () => {
-      items.element(second).assign(temp.element(tid.mul(2).add(1)));
-    });
+    scanVector(N.invocationLocalIndex, scanWorkgroup);
   })()
     .computeKernel([WORKGROUP_SIZE])
     .setName("Splat radix prefix scan");
 }
-function makePrefixAddTask(itemsBuffer, blockSumsBuffer, elementCount) {
-  const items = storage(itemsBuffer, "gslPrefixItems");
-  const blockSums = storage(blockSumsBuffer, "gslPrefixBlockSums").toReadOnly();
+function makePrefixAddTask(items, blockSumsBuffer, elementCount) {
+  const blockSums = bindBuffer(
+    blockSumsBuffer,
+    "gslPrefixBlockSums",
+  ).toReadOnly();
   return N.Fn(() => {
     const workgroup = workgroupIndex();
-    const first = workgroup
-      .mul(PREFIX_ITEMS_PER_WORKGROUP)
-      .add(N.invocationLocalIndex.mul(2));
-    const second = first.add(1);
-    N.If(first.lessThan(elementCount), () => {
-      const value = blockSums.element(workgroup);
-      items.element(first).addAssign(value);
-      N.If(second.lessThan(elementCount), () => {
-        items.element(second).addAssign(value);
-      });
+    const index = workgroup.mul(WORKGROUP_SIZE).add(N.invocationLocalIndex);
+    N.If(index.mul(4).lessThan(elementCount), () => {
+      items.element(index).addAssign(N.uvec4(blockSums.element(workgroup)));
     });
   })()
     .computeKernel([WORKGROUP_SIZE])
@@ -187,25 +235,30 @@ function makeReorderTask({
   prefixAttribute,
   elementCount,
   bitOffset,
-  lastPass,
+  skipKeys,
   workgroupCount,
 }) {
-  const inputKeys = storage(
+  const inputKeys = bindBuffer(
     inputKeysAttribute,
     "gslRadixInputKeys",
   ).toReadOnly();
-  const outputKeys = storage(outputKeysAttribute, "gslRadixOutputKeys");
-  const inputValues = storage(
+  const outputKeys = bindBuffer(outputKeysAttribute, "gslRadixOutputKeys");
+  const inputValues = bindBuffer(
     inputValuesAttribute,
     "gslRadixInputValues",
   ).toReadOnly();
-  const outputValues = storage(outputValuesAttribute, "gslRadixOutputValues");
-  const prefix = storage(prefixAttribute, "gslRadixPrefix").toReadOnly();
+  const outputValues = bindBuffer(
+    outputValuesAttribute,
+    "gslRadixOutputValues",
+  );
+  const prefix = bindBuffer(prefixAttribute, "gslRadixPrefix").toReadOnly();
   const bitOffsetNode = N.uint(bitOffset);
-  // Shared masks use [word][bucket] for the parallel bucket scan.
   const digitMasks = N.workgroupArray("uint", RADIX_BUCKETS * 8)
     .toAtomic()
     .setName("gslRadixDigitMasks");
+  // XOR permutes the eight 32-bucket groups in each row, keeping lanes adjacent.
+  const mask = (word, digit) =>
+    digitMasks.element(word.mul(RADIX_BUCKETS + 32).bitXor(digit));
   const digitOffsets = N.workgroupArray("uint", RADIX_BUCKETS).setName(
     "gslRadixDigitOffsets",
   );
@@ -246,10 +299,7 @@ function makeReorderTask({
         N.If(valid, () => {
           digit.assign(key.shiftRight(bitOffsetNode).bitAnd(RADIX_BUCKETS - 1));
           value.assign(inputValues.element(index));
-          N.atomicOr(
-            digitMasks.element(word.mul(RADIX_BUCKETS).add(digit)),
-            N.uint(1).shiftLeft(bit),
-          );
+          N.atomicOr(mask(word, digit), N.uint(1).shiftLeft(bit));
         });
         N.workgroupBarrier();
         N.If(valid, () => {
@@ -263,29 +313,19 @@ function makeReorderTask({
             },
             ({ i: precedingWord }) => {
               sortedIndex.addAssign(
-                N.countOneBits(
-                  N.atomicLoad(
-                    digitMasks.element(
-                      precedingWord.mul(RADIX_BUCKETS).add(digit),
-                    ),
-                  ),
-                ),
+                N.countOneBits(N.atomicLoad(mask(precedingWord, digit))),
               );
             },
           );
           const lowerBits = N.uint(1).shiftLeft(bit).sub(1);
           sortedIndex.addAssign(
-            N.countOneBits(
-              N.atomicLoad(
-                digitMasks.element(word.mul(RADIX_BUCKETS).add(digit)),
-              ).bitAnd(lowerBits),
-            ),
+            N.countOneBits(N.atomicLoad(mask(word, digit)).bitAnd(lowerBits)),
           );
           // Boolean cases are resolved while building the shader.
-          if (lastPass === false) {
+          if (skipKeys === false) {
             outputKeys.element(sortedIndex).assign(key);
-          } else if (lastPass !== true) {
-            N.If(lastPass.not(), () => {
+          } else if (skipKeys !== true) {
+            N.If(skipKeys.not(), () => {
               outputKeys.element(sortedIndex).assign(key);
             });
           }
@@ -303,10 +343,9 @@ function makeReorderTask({
               condition: "<",
             },
             ({ i: maskWord }) => {
-              const maskIndex = maskWord.mul(RADIX_BUCKETS).add(tid);
               count.addAssign(
                 N.countOneBits(
-                  N.atomicAnd(digitMasks.element(maskIndex), N.uint(0)),
+                  N.atomicExchange(mask(maskWord, tid), N.uint(0)),
                 ),
               );
             },
@@ -323,17 +362,20 @@ function makeReorderTask({
 /**
  * Stable 16-, 24- or 32-bit radix sort. The first pass compacts records whose
  * key is not INVALID_SORT_KEY, with the values the caller wrote to
- * `inputValues`. Borrows and overwrites input keys; their owner manages storage.
+ * `inputValues`. Borrows and overwrites the input key buffer. The front sort
+ * leaves keys in draw order there, including the upper bits it didn't sort.
  */
 export class WebGPURadixSort {
   constructor(capacity, inputKeys, options) {
+    this.backend = options.backend;
     this.elementCount = N.uniform(0, "uint");
     // Count, padded histogram workgroups, and item count for each prefix level.
-    this.counts = makeBufferRef(PREFIX_LEVELS + 2);
+    this.counts = makeUintBuffer("SplatRadix.counts", PREFIX_LEVELS + 2);
     this.sortDispatch = new IndirectStorageBufferAttribute(
       new Uint32Array(3),
       1,
     );
+    this.sortDispatch.name = "SplatRadix.dispatch";
     this.prefixLevels = [];
     // Mode of the last prepared sort; its pass count selects the output buffer.
     this.mode = "full";
@@ -346,13 +388,16 @@ export class WebGPURadixSort {
     this.capacity = safeCapacity;
     // Projection fills the borrowed buffer before each sort. Reuse it for
     // ping-pong instead of allocating and copying another full set of keys.
-    this.keys = [inputKeys, makeBufferRef(safeCapacity)];
-    this.values = [makeBufferRef(safeCapacity), makeBufferRef(safeCapacity)];
+    this.keys = [inputKeys, makeUintBuffer("SplatRadix.keys", safeCapacity)];
+    this.values = [
+      makeUintBuffer("SplatRadix.valuesA", safeCapacity),
+      makeUintBuffer("SplatRadix.valuesB", safeCapacity),
+    ];
     const histogramCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(safeCapacity, ELEMENTS_PER_WORKGROUP);
-    this.blockSums = makeBufferRef(histogramCount);
-    const counts = storage(this.counts, "gslRadixCounts").toReadOnly();
+    this.blockSums = makeUintBuffer("SplatRadix.blockSums", histogramCount);
+    const counts = bindBuffer(this.counts, "gslRadixCounts").toReadOnly();
     this.createPrefixLevels(histogramCount, counts);
     // The first pass reads every input record; later passes read only the
     // valid records it compacted.
@@ -371,8 +416,7 @@ export class WebGPURadixSort {
         .slice(0, lastLevel + 1)
         .map((level) => level.scan);
       for (let index = lastLevel - 1; index >= 0; index--) {
-        const add = this.prefixLevels[index].add;
-        if (add) nodes.push(add);
+        nodes.push(this.prefixLevels[index].add);
       }
       return nodes;
     });
@@ -402,14 +446,13 @@ export class WebGPURadixSort {
         elementCount: counts.element(0),
         workgroupCount: counts.element(1),
         bitOffset: pass * RADIX_BITS,
-        lastPass:
+        // The front sort also needs the final keys for their noise hashes.
+        skipKeys:
           pass === RADIX_PASSES - 1
             ? true
-            : pass === MODE_PASSES.front - 1
-              ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.front))
-              : pass === MODE_PASSES.fast - 1
-                ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.fast))
-                : false,
+            : pass === MODE_PASSES.fast - 1
+              ? options.mode.equal(N.uint(RADIX_SORT_MODE_IDS.fast))
+              : false,
       });
       histogram.dispatchSize = this.sortDispatch;
       reorder.dispatchSize = this.sortDispatch;
@@ -425,11 +468,11 @@ export class WebGPURadixSort {
   }
   /** Values the caller writes for valid input records; sorting overwrites them. */
   get inputValues() {
-    return this.values[0].value;
+    return this.values[0];
   }
   get ordering() {
     // Each pass writes the other value buffer.
-    return this.values[MODE_PASSES[this.mode] & 1].value;
+    return this.values[MODE_PASSES[this.mode] & 1];
   }
   validateCapacity(capacity) {
     const required = Math.max(1, capacity);
@@ -446,11 +489,11 @@ export class WebGPURadixSort {
     return width * Math.ceil(groups / this.maxWorkgroups);
   }
   makeSetupTask(inputCount, name) {
-    const counts = storage(this.counts, "gslRadixCounts");
+    const counts = bindBuffer(this.counts, "gslRadixCounts");
     const dispatchBuffers = [
       this.sortDispatch,
       ...this.prefixLevels.map((level) => level.dispatch),
-    ].map((value, index) => storage({ value }, `gslRadixDispatch${index}`));
+    ].map((buffer, index) => bindBuffer(buffer, `gslRadixDispatch${index}`));
     const maxWorkgroups = N.uint(this.maxWorkgroups);
     return N.Fn(() => {
       const count = inputCount.toVar();
@@ -488,30 +531,25 @@ export class WebGPURadixSort {
       .compute(1, [1])
       .setName(name);
   }
-  replaceBuffer(buffer, count) {
-    const attribute = buffer.value;
-    if (attribute.count === count) return;
-    const array = new Uint32Array(count);
-    // Idle sort passes keep this attribute. Reuse it so they release the old
-    // CPU array too; dispose makes Three recreate the GPU buffer and bindings.
-    attribute.dispose();
-    attribute.array = array;
-    attribute.count = count;
-  }
   createPrefixLevels(itemCount, counts) {
-    let items = this.blockSums;
+    let itemsBuffer = this.blockSums;
     let currentCount = itemCount;
     for (let levelIndex = 0; levelIndex < PREFIX_LEVELS; levelIndex++) {
       const blockCount = this.paddedWorkgroups(
         currentCount,
         PREFIX_ITEMS_PER_WORKGROUP,
       );
-      const blockSums = makeBufferRef(blockCount);
+      const blockSums = makeUintBuffer(
+        `SplatRadix.prefix${levelIndex}`,
+        prefixBufferSize(blockCount),
+      );
       const dispatch = new IndirectStorageBufferAttribute(
         new Uint32Array(3),
         1,
       );
+      dispatch.name = `SplatRadix.prefixDispatch${levelIndex}`;
       const elementCount = counts.element(levelIndex + 2);
+      const items = N.storage(itemsBuffer, "uvec4").setName("gslPrefixItems");
       const scan = makePrefixScanTask(items, blockSums, elementCount);
       const add =
         levelIndex < PREFIX_LEVELS - 1
@@ -520,7 +558,7 @@ export class WebGPURadixSort {
       scan.dispatchSize = dispatch;
       if (add) add.dispatchSize = dispatch;
       this.prefixLevels.push({ scan, add, dispatch, blockSums });
-      items = blockSums;
+      itemsBuffer = blockSums;
       currentCount = blockCount;
     }
   }
@@ -528,16 +566,20 @@ export class WebGPURadixSort {
     const requiredCapacity = this.validateCapacity(capacity);
     if (!shrinkResources && requiredCapacity <= this.capacity) return;
     if (requiredCapacity === this.capacity) return;
-    this.replaceBuffer(this.keys[1], requiredCapacity);
+    resizeGpuUintBuffer(this.backend, this.keys[1], requiredCapacity);
     for (const buffer of this.values)
-      this.replaceBuffer(buffer, requiredCapacity);
+      resizeGpuUintBuffer(this.backend, buffer, requiredCapacity);
     let itemCount =
       RADIX_BUCKETS *
       this.paddedWorkgroups(requiredCapacity, ELEMENTS_PER_WORKGROUP);
-    this.replaceBuffer(this.blockSums, itemCount);
+    resizeGpuUintBuffer(this.backend, this.blockSums, itemCount);
     for (const level of this.prefixLevels) {
       itemCount = this.paddedWorkgroups(itemCount, PREFIX_ITEMS_PER_WORKGROUP);
-      this.replaceBuffer(level.blockSums, itemCount);
+      resizeGpuUintBuffer(
+        this.backend,
+        level.blockSums,
+        prefixBufferSize(itemCount),
+      );
     }
     this.capacity = requiredCapacity;
   }
@@ -575,14 +617,14 @@ export class WebGPURadixSort {
   dispose() {
     for (const node of this.nodes) node.dispose();
     for (const level of this.prefixLevels) {
-      level.blockSums.value.dispose();
+      level.blockSums.dispose();
       level.dispatch.dispose();
     }
     this.sortDispatch.dispose();
-    this.counts.value.dispose();
-    this.blockSums.value.dispose();
-    this.keys[1].value.dispose();
-    for (const buffer of this.values) buffer.value.dispose();
+    this.counts.dispose();
+    this.blockSums.dispose();
+    this.keys[1].dispose();
+    for (const buffer of this.values) buffer.dispose();
     this.capacity = 0;
   }
 }

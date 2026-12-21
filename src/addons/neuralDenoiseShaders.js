@@ -156,14 +156,20 @@ fn bounded(p: vec2i) -> vec2i { return clamp(p, vec2i(0), vec2i(P.size) - 1); }
 // The scene's target has a margin, and the scene is drawn at an offset in it
 // (see the node): the texel that holds pixel p.
 fn drawn(p: vec2i) -> vec2i { return bounded(p) + vec2i(P.offset); }
+// A single NaN or infinity can spread through both histories. Test the
+// exponent bits since shader compilers may assume finite float operands.
+fn finiteColor(color: vec4f) -> vec4f {
+  let magnitude: vec4u = bitcast<vec4u>(color) & vec4u(0x7fffffffu);
+  return select(color, vec4f(0.0), magnitude >= vec4u(0x7f800000u));
+}
 // Read the capture directly unless colour conversion made a cropped copy.
 // Filtered taps clamp to the drawn viewport, excluding the target's margin.
 fn frameLoad(image: texture_2d<f32>, p: vec2i) -> vec4f {
-  return textureLoad(image, p + vec2i(P.colorOffset), 0);
+  return finiteColor(textureLoad(image, p + vec2i(P.colorOffset), 0));
 }
 fn frameSample(image: texture_2d<f32>, p: vec2f) -> vec4f {
   let uv: vec2f = (clamp(p, vec2f(0.5), P.size - 0.5) + P.colorOffset) / vec2f(textureDimensions(image));
-  return textureSampleLevel(image, linearSampler, uv, 0.0);
+  return finiteColor(textureSampleLevel(image, linearSampler, uv, 0.0));
 }
 
 // Some GPUs truncate a float written to a half-float target instead of
@@ -239,6 +245,10 @@ struct Resampled {
   value: vec4f,
   span: vec4f,
 };
+fn colorSpan(middle: vec4f, left: vec4f, right: vec4f, above: vec4f, below: vec4f) -> vec4f {
+  return max(max(max(middle, left), max(right, above)), below) -
+    min(min(min(middle, left), min(right, above)), below);
+}
 fn catmullRomSpan(image: texture_2d<f32>, uv: vec2f) -> Resampled {
   let position: vec2f = uv * P.size;
 ${CATMULL_ROM_WEIGHTS}
@@ -257,8 +267,7 @@ ${CATMULL_ROM_WEIGHTS}
   result += below * (w12.x * w3.y);
   var out: Resampled;
   out.value = result / (w12.x * w12.y + (w0.x + w3.x) * w12.y + w12.x * (w0.y + w3.y));
-  out.span = max(max(max(middle, left), max(right, above)), below) -
-    min(min(min(middle, left), min(right, above)), below);
+  out.span = colorSpan(middle, left, right, above, below);
   return out;
 }
 fn catmullRom(image: texture_2d<f32>, uv: vec2f) -> vec4f {
@@ -405,7 +414,7 @@ const expose = (
 const ENCODE = /* wgsl */ `${PARAMS}
 @group(0) @binding(2) var image: texture_2d<f32>;
 @fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let c: vec4f = textureLoad(image, drawn(vec2i(position.xy)), 0);
+  let c: vec4f = finiteColor(textureLoad(image, drawn(vec2i(position.xy)), 0));
   // Premultiplied: the transfer applies to the colour itself.
   let alpha: f32 = max(c.a, 1e-6);
   let x: vec3f = max(c.rgb / alpha, vec3f(0.0));
@@ -460,7 +469,12 @@ function learnedFilter(filter) {
 ${head("LAST", layer, 8)}
 ${head("KEEP", layer, 9)}`;
   };
-  const filtering = (image, bounded) => /* wgsl */ `
+  const filtering = (image) => {
+    const tap = (offset) =>
+      image === "colorTexture"
+        ? `frameSample(colorTexture, position.xy + vec2f(${offset}))`
+        : `coarse(level, position.xy + vec2f(${offset}), 1.0)`;
+    return /* wgsl */ `
   let k0: vec4f = ${mixed("KERNEL", 0, hidden)};
   let k1: vec4f = ${mixed("KERNEL", 1, hidden)};
   let k2: f32 = ${headed("LAST", hidden)};
@@ -468,13 +482,19 @@ ${head("KEEP", layer, 9)}`;
   let e0: vec4f = exp(k0 - peak);
   let e1: vec4f = exp(k1 - peak);
   let e2: f32 = exp(k2 - peak);
-  let taps: array<f32, 9> = array<f32, 9>(e0.x, e0.y, e0.z, e0.w, e1.x, e1.y, e1.z, e1.w, e2);
-  var sum: vec4f = vec4f(0.0);
-  for (var j: i32 = 0; j < 9; j++) {
-    sum += taps[j] * ${image === "colorTexture" ? `frameLoad(${image}, ${bounded}(p + TAPS[j]))` : `textureLoad(${image}, ${bounded}(p + TAPS[j]), 0)`};
-  }
+  // Pair each corner with the next edge clockwise. Both weights are nonnegative.
+  let corners: vec4f = vec4f(e0.xz, e2, e1.z);
+  let pairs: vec4f = corners + vec4f(e0.y, e1.yw, e0.w);
+  let t: vec4f = corners / max(pairs, vec4f(1e-30));
+  let center: vec4f = ${image === "colorTexture" ? "frameLoad(colorTexture, p)" : "textureLoad(level, p, 0)"};
+  var sum: vec4f = e1.x * center;
+  sum += pairs.x * ${tap("-t.x, -1.0")};
+  sum += pairs.y * ${tap("1.0, -t.y")};
+  sum += pairs.z * ${tap("t.z, 1.0")};
+  sum += pairs.w * ${tap("-1.0, t.w")};
   let smoothed: vec4f = sum / (dot(e0 + e1, vec4f(1.0)) + e2);
   let keep: f32 = sigmoid(${headed("KEEP", hidden)});`;
+  };
   const levels = filter.levels.map((layers, n) => {
     const last = n === filter.levels.length - 1;
     const below = last ? [] : groups.map((g) => `x${2 + g}`);
@@ -541,8 +561,8 @@ ${groups
       )});`,
   )
   .join("\n")}
-${filtering("level", "boundedLevel")}
-  let under: vec4f = ${last ? "textureLoad(level, p, 0)" : "coarse(below, position.xy, 2.0)"};
+${filtering("level")}
+  let under: vec4f = ${last ? "center" : "coarse(below, position.xy, 2.0)"};
   var out: Output;
 ${groups.map((g) => `  out.hidden${g} = b${g};`).join("\n")}
   out.result = mix(under, smoothed, keep);
@@ -572,17 +592,21 @@ ${
   robust
     ? `  let under: vec4f = coarse(below, position.xy, 2.0);
   let level: f32 = luma(under.rgb);
-  let own: f32 = luma(frameLoad(colorTexture, p).rgb) - level;
+  var texels: array<vec4f, 9>;
+  for (var j: i32 = 0; j < 9; j++) {
+    texels[j] = frameLoad(colorTexture, bounded(p + TAPS[j]));
+  }
+  let own: f32 = luma(texels[4].rgb) - level;
   let away: vec4f = vec4f(own, abs(own), 0.0, 0.0);
   let k0: vec4f = ${mixed("KERNEL", 0, seen)};
   let k1: vec4f = ${mixed("KERNEL", 1, seen)};
   let k2: f32 = ${headed("LAST", seen)};
-  let rate: f32 = ${float(filter.robust ?? 0)} * log(1.0 + exp(${headed("RATE", seen)}));
+  // Stable softplus keeps the exponential bounded even for bright HDR samples.
+  let rawRate: f32 = ${headed("RATE", seen)};
+  let rate: f32 = ${float(filter.robust ?? 0)} * (max(rawRate, 0.0) + log(1.0 + exp(-abs(rawRate))));
   var logits: array<f32, 9> = array<f32, 9>(k0.x, k0.y, k0.z, k0.w, k1.x, k1.y, k1.z, k1.w, k2);
-  var texels: array<vec4f, 9>;
   var peak: f32 = -1e30;
   for (var j: i32 = 0; j < 9; j++) {
-    texels[j] = frameLoad(colorTexture, bounded(p + TAPS[j]));
     logits[j] -= rate * abs(luma(texels[j].rgb) - level);
     peak = max(peak, logits[j]);
   }
@@ -595,7 +619,7 @@ ${
   }
   let keep: f32 = sigmoid(${headed("KEEP", seen)});
   return roundedHalf(mix(under, sum / total, keep));`
-    : `${filtering("colorTexture", "bounded")}
+    : `${filtering("colorTexture")}
   return roundedHalf(mix(coarse(below, position.xy, 2.0), smoothed, keep));`
 }
 }`;
@@ -610,18 +634,17 @@ const MEAN_3X3 = /* wgsl */ `
 // Exact clamped 3x3 mean at a subpixel position, from four bilinear taps.
 // Each axis has weights (1 - t, 1, 1, t) / 3 over four texels. Pair the
 // first two and the last two, moving each tap with its pair's weights.
-fn mean3x3(image: texture_2d<f32>, position: vec2f, offset: vec2f) -> vec4f {
+fn mean3x3(image: texture_2d<f32>, position: vec2f) -> vec4f {
   let center: vec2f = floor(position - 0.5) + 0.5;
   let t: vec2f = position - center;
   let low: vec2f = 2.0 - t;
   let high: vec2f = 1.0 + t;
-  let size: vec2f = vec2f(textureDimensions(image));
-  let p0: vec2f = (clamp(center - 1.0 + 1.0 / low, vec2f(0.5), P.size - 0.5) + offset) / size;
-  let p1: vec2f = (clamp(center + 1.0 + t / high, vec2f(0.5), P.size - 0.5) + offset) / size;
-  return (textureSampleLevel(image, linearSampler, p0, 0.0) * (low.x * low.y) +
-    textureSampleLevel(image, linearSampler, vec2f(p1.x, p0.y), 0.0) * (high.x * low.y) +
-    textureSampleLevel(image, linearSampler, vec2f(p0.x, p1.y), 0.0) * (low.x * high.y) +
-    textureSampleLevel(image, linearSampler, p1, 0.0) * (high.x * high.y)) / 9.0;
+  let p0: vec2f = center - 1.0 + 1.0 / low;
+  let p1: vec2f = center + 1.0 + t / high;
+  return (frameSample(image, p0) * (low.x * low.y) +
+    frameSample(image, vec2f(p1.x, p0.y)) * (high.x * low.y) +
+    frameSample(image, vec2f(p0.x, p1.y)) * (low.x * high.y) +
+    frameSample(image, p1) * (high.x * high.y)) / 9.0;
 }
 `;
 
@@ -838,7 +861,8 @@ fn blockMean(state: texture_2d<f32>, centre: vec2f) -> vec4f {
   let cd: vec2f = chroma(featureFiltered.rgb) - chroma(dr.rgb);
   let colorHeld: f32 = sqrt(dot(apart, apart) + 1e-12) * valid;
   let distance: f32 = sqrt((yd - ydr) * (yd - ydr) + dot(cd, cd) + 1e-12);
-  let fs0: vec4f = vec4f(abs(y - ys), trust.x, motion * motion, aux.y * valid / ${float(weights.accumulatedFrames)});
+  // Keep the history feature in its training range as a still view settles.
+  let fs0: vec4f = vec4f(abs(y - ys), trust.x, motion * motion, min(1.0, aux.y * valid / ${float(weights.accumulatedFrames)}));
   let fs1: vec4f = vec4f(motion, relative, relative * motion, lowpass);
   let fs2: vec4f = vec4f(slowNow, slowFast, deviation, 0.25 * rough);
   let fs5: vec4f = vec4f(
@@ -1005,7 +1029,23 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
   var same: f32 = 1.0;
   let sparse: f32 = blockSparse(p);
   var sparseMotion: f32 = 0.0;
-  if (P.historyValid > 0.5) {
+  if (P.historyValid > 0.5 && P.cameraStill > 0.5) {
+    // Only camera motion needs reprojection. Keep the same neighbourhood
+    // for stabilization so moving objects still settle smoothly.
+    valid = 1.0;
+    sr = max(textureLoad(previousAccumulated, p, 0), vec4f(0.0));
+    dr = max(textureLoad(previousDenoised, p, 0), vec4f(0.0));
+    aux = textureLoad(previousAux, p, 0);
+    if (P.stabilize > 0.5) {
+      previous.value = textureLoad(previousOutput, p, 0);
+      // At a pixel centre the outer Catmull-Rom taps are at -1 and +2.
+      previous.span = colorSpan(previous.value,
+        textureLoad(previousOutput, bounded(p - vec2i(1, 0)), 0),
+        textureLoad(previousOutput, bounded(p + vec2i(2, 0)), 0),
+        textureLoad(previousOutput, bounded(p - vec2i(0, 1)), 0),
+        textureLoad(previousOutput, bounded(p + vec2i(0, 2)), 0));
+    }
+  } else if (P.historyValid > 0.5) {
     let z: f32 = blockDepth(p);
     let h: History = reproject(position.xy, z);
     valid = h.valid;
@@ -1026,35 +1066,27 @@ ${weights.compact ? "" : "  let d: vec4f = textureLoad(filteredTexture, p, 0);"}
     let seen: f32 = textureLoad(depthPrevious, clamp(vec2i(floor(h.uv * P.size * 0.5)), vec2i(0), vec2i(floor(P.size * 0.5)) - 1), 0).r;
     let other: f32 = f32(abs(seen - h.previousZ) > ${float(weights.surfaceApart)} * max(seen, h.previousZ));
     same = 1.0 - other * speed * speed / (speed * speed + ${float(weights.surfaceKnee * weights.surfaceKnee)});
-    previous = catmullRomSpan(previousOutput, h.uv);
-    var a: vec4f;
-    if (P.cameraStill > 0.5) {
-      // Object motion still goes through the network and history rejection.
-      // Only camera reprojection needs interpolation between history pixels.
-      sr = max(textureLoad(previousAccumulated, p, 0), vec4f(0.0));
-      dr = max(textureLoad(previousDenoised, p, 0), vec4f(0.0));
-      a = textureLoad(previousAux, p, 0);
-      previous.value = textureLoad(previousOutput, p, 0);
-    } else {
 ${
   weights.compact
-    ? `      // The accumulated history keeps many frames while the camera moves
-      // slowly: read bilinearly, it lost detail with every one of them.
-      sr = max(catmullRom(previousAccumulated, h.uv), vec4f(0.0));
-      dr = max(textureSampleLevel(previousDenoised, linearSampler, h.uv, 0.0), vec4f(0.0));`
-    : `      // Full Catmull-Rom avoids the Lanczos cross kernel's frequency gain
-      // when periodic surface detail is reprojected over many frames.
-      sr = max(catmullRomNine(previousAccumulated, h.uv), vec4f(0.0));
-      dr = max(catmullRomNine(previousDenoised, h.uv), vec4f(0.0));`
+    ? `    // The accumulated history keeps many frames while the camera moves
+    // slowly: read bilinearly, it lost detail with every one of them.
+    sr = max(catmullRom(previousAccumulated, h.uv), vec4f(0.0));
+    dr = max(textureSampleLevel(previousDenoised, linearSampler, h.uv, 0.0), vec4f(0.0));`
+    : `    // Full Catmull-Rom avoids the Lanczos cross kernel's frequency gain
+    // when periodic surface detail is reprojected over many frames.
+    sr = max(catmullRomNine(previousAccumulated, h.uv), vec4f(0.0));
+    dr = max(catmullRomNine(previousDenoised, h.uv), vec4f(0.0));`
 }
-      a = previousStatistics(h.uv);
-    }
+    let a: vec4f = previousStatistics(h.uv);
     // Where a block has no depth of its own, where to read its history is a
     // guess, so while the camera moves it keeps little of the accumulated
     // history, and what was misread fades in a few frames.
     sparseMotion = sparse * speed * speed / (speed * speed + ${float(weights.sparseKnee * weights.sparseKnee)});
     let limit: f32 = mix(${float(weights.accumulatedFrames)}, ${float(weights.sparseFrames)}, sparseMotion);
     aux = vec4f(a.x, min(a.y * valid * same, limit), a.z * valid * same, a.w);
+    if (P.stabilize > 0.5) {
+      previous = catmullRomSpan(previousOutput, h.uv);
+    }
   }
   ${weights.correction ? "var" : "let"} trust: vec4f = coarse(trustBlocks, position.xy, 4.0) * valid * same;
   ${weights.correction ? "var" : "let"} strength: f32 = coarse(strengthBlocks, position.xy, 4.0).r;
@@ -1070,7 +1102,7 @@ ${
   let unjittered: vec2f = position.xy - P.jitter;
   let shifted: vec4f = frameSample(colorTexture, unjittered);
   let fullShare: f32 = max(speed * speed / (speed * speed + ${float(weights.movingKnee * weights.movingKnee)}), exp(-aux.z * trust.y / ${float(weights.reach)}));
-  let d: vec4f = mix(shifted, mean3x3(colorTexture, unjittered, P.colorOffset), mix(${float(weights.compactMix[0])}, ${float(weights.compactMix[1])}, fullShare));`
+  let d: vec4f = mix(shifted, mean3x3(colorTexture, unjittered), mix(${float(weights.compactMix[0])}, ${float(weights.compactMix[1])}, fullShare));`
     : ""
 }
 ${
@@ -1089,7 +1121,9 @@ ${
   // Kept finite: an infinite square in a half-float mean never recovers.
   let y2: f32 = (aux.x * ws + min(yc * yc, 30000.0)) / ds;
   let slow: f32 = (aux.w * ws + luma(d.rgb)) / ds;
-  let ns: f32 = min(ds, ${float(weights.accumulatedFrames)});
+  // Allow twice as many samples while still. Motion restores the usual
+  // limit before blending, and the network can still reject object motion.
+  let ns: f32 = min(ds, ${float(weights.accumulatedFrames)} * (1.0 + P.cameraStill));
   // Denoised path: spatially filtered frames, with a short history.
   let wh: f32 = aux.z * trust.y;
   let dh: f32 = wh + 1.0;

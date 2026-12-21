@@ -8,9 +8,9 @@ export function selectionIndexBytes(sources = []) {
   return sources.reduce(
     (bytes, cut) =>
       bytes +
-      cut.indices.byteLength +
-      (cut.fade?.indices.byteLength ?? 0) +
-      (cut.fade?.fades.byteLength ?? 0),
+      cut.indices.buffer.byteLength +
+      cut.chunkEnds.buffer.byteLength +
+      (cut.fades?.buffer.byteLength ?? 0),
     0,
   );
 }
@@ -26,26 +26,33 @@ export function preparationRequestBytes(sources, pools, cutsPerInput) {
     bytes +=
       pool.opacityBlocks.byteLength +
       pool.opacityBlocks.length * 2 + // One selection bit per source.
+      (pool.opacityBlocks.length * 16) / SPLAT_BOUNDS_BLOCK_SIZE + // One flag byte per bounds block.
       pool.pageCount * 9 + // Current/final page counts and dirty flags.
       (count * 4 + inputs * 48) * cutsPerInput; // Indices and bounds per cut.
   }
   return bytes;
 }
+export function radSelectionResult(selection, pools = [], fade = false) {
+  return {
+    selectionId: selection.selectionId,
+    hasSelectedSplats: selection.hasSelectedSplats,
+    pools,
+    fade,
+  };
+}
 /** The scheduler snapshots and pins resident pages before dispatching this work. */
 export function prepareRadSelection({ selection, pools }, chunks) {
   const sources = new Map(selection.sources.map((cut) => [cut.source, cut]));
-  const fade = selection.sources.some((cut) => cut.fade);
-  return {
-    selection: {
-      ...selection,
-      sources: selection.sources.map(({ source, indices }) => ({
-        source,
-        indices,
-      })),
-    },
+  const changed = new Set();
+  const { changedChunks } = selection;
+  for (let i = 0; i < changedChunks.length; i += 2)
+    changed.add(chunks.get(changedChunks[i])?.get(changedChunks[i + 1]));
+  const fade = selection.sources.some((cut) => cut.fades);
+  return radSelectionResult(
+    selection,
+    pools.map((pool) => preparePool(sources, fade, pool, chunks, changed)),
     fade,
-    pools: pools.map((pool) => preparePool(sources, fade, pool, chunks)),
-  };
+  );
 }
 /** Rebuild affected views after relocating a settled cut between pools. */
 export function prepareRadMerge({ sources, pools }, chunks) {
@@ -57,13 +64,29 @@ function emptyCut() {
   const boundingBox = new Float32Array(6);
   resetSplatBounds(centerOnlyBoundingBox);
   resetSplatBounds(boundingBox);
-  return { count: 0, centerOnlyBoundingBox, boundingBox };
+  return {
+    count: 0,
+    pages: [],
+    changedPages: 0,
+    centerOnlyBoundingBox,
+    boundingBox,
+  };
+}
+function packCut(cut, indices) {
+  return {
+    pages: cut.pages,
+    changedPages: cut.changedPages,
+    indices,
+    centerOnlyBoundingBox: cut.centerOnlyBoundingBox,
+    boundingBox: cut.boundingBox,
+  };
 }
 function preparePool(
   sources,
   fading,
   { pageCount, opacityBlocks, ranges },
   chunks,
+  changed,
 ) {
   // Each page belongs to one input, whose view draws only that input's records.
   const cuts = new Map();
@@ -82,12 +105,10 @@ function preparePool(
     const chunk = chunks.get(input)?.get(chunkIndex);
     if (!chunk) throw new Error("RAD selection references a retired chunk");
     const { sourceToStorage: order, boundsBlocks } = chunk;
-    const selection = sources.get(input);
-    const indices = selection.fade?.indices ?? selection.indices;
-    const fades = selection.fade?.fades;
+    const { indices, fades } = sources.get(input);
     let cut = cuts.get(input);
     if (!cut) {
-      cut = { ...emptyCut(), final: fading && emptyCut() };
+      cut = { ...emptyCut(), fading: false, final: fading && emptyCut() };
       cuts.set(input, cut);
     }
     pageCuts[slot] = cut;
@@ -95,6 +116,7 @@ function preparePool(
     const pageStart = slot * RAD_PAGE_SIZE;
     selectedPages[slot] = end - start;
     const selectedBlocks = [];
+    let pageFades = 0;
     for (let index = start; index < end; index++) {
       const source = pageStart + order[indices[index] - sourceBase];
       const fade = fades?.[index] ?? 0;
@@ -104,7 +126,7 @@ function preparePool(
         blockFlags[block] = 1;
         selectedBlocks.push(block);
       }
-      fadeKinds |= fade;
+      pageFades |= fade;
       const word = source >>> 4;
       const shift = (source & 15) * 2;
       if (((opacityBlocks[word] >>> shift) & 3) !== fade + 1) {
@@ -118,6 +140,11 @@ function preparePool(
         finalSelectedPages[slot]++;
       }
     }
+    fadeKinds |= pageFades;
+    cut.fading ||= pageFades !== 0;
+    // Incoming points change the fade union; outgoing points leave only at fade completion.
+    if (fades ? pageFades & 1 : changed?.has(chunk))
+      cut.changedPages |= 1 << slot;
     // Merge once per selected block, keeping bounds work out of the per-node loop.
     const blockBase = pageStart / SPLAT_BOUNDS_BLOCK_SIZE;
     for (const block of selectedBlocks) {
@@ -139,10 +166,12 @@ function preparePool(
     cut.offset = 0;
   }
   // Enumerate selected bits in Morton storage order without sorting the cut.
-  // Unsorted stochastic draws traverse this order directly.
   for (let slot = 0; slot < pageCount; slot++) {
     const cut = pageCuts[slot];
-    if (!cut) continue;
+    if (!cut || !selectedPages[slot]) continue;
+    cut.pages.push([slot, selectedPages[slot]]);
+    if (cut.final && finalSelectedPages[slot])
+      cut.final.pages.push([slot, finalSelectedPages[slot]]);
     const firstWord = (slot * RAD_PAGE_SIZE) / 32;
     for (let word = firstWord; word < firstWord + RAD_PAGE_SIZE / 32; word++) {
       let bits = selectedWords[word];
@@ -155,28 +184,24 @@ function preparePool(
   }
   return {
     cuts: Array.from(cuts, ([input, cut]) => {
-      const { indices, centerOnlyBoundingBox, boundingBox, final } = cut;
+      const { indices, final } = cut;
       let finalCut;
       if (final && final.count < cut.count) {
         // The post-fade cut is a subset of the sorted target; omit outgoing group 3.
-        finalCut = {
-          indices: new Uint32Array(final.count),
-          centerOnlyBoundingBox: final.centerOnlyBoundingBox,
-          boundingBox: final.boundingBox,
-        };
+        const finalIndices = new Uint32Array(final.count);
         let offset = 0;
         for (let index = 0; index < indices.length; index++) {
           const source = indices[index];
           const group =
             (opacityBlocks[source >>> 4] >>> ((source & 15) * 2)) & 3;
-          if (group !== 3) finalCut.indices[offset++] = source;
+          if (group !== 3) finalIndices[offset++] = source;
         }
+        finalCut = packCut(final, finalIndices);
       }
       return {
         input,
-        indices,
-        centerOnlyBoundingBox,
-        boundingBox,
+        ...packCut(cut, indices),
+        fading: cut.fading,
         final: finalCut,
       };
     }),

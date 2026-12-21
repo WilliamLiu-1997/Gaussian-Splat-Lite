@@ -1,64 +1,32 @@
 import * as THREE from "three";
 import { streamViews } from "../StreamCameras.js";
+
+function projectionScale(camera) {
+  const p = camera.projectionMatrix.elements;
+  return p[11] === 0
+    ? 1
+    : Math.max(Math.abs(p[0]), Math.abs(p[5])) * Math.tan(Math.PI / 8);
+}
+
 /**
  * Capture the cameras that see the group without traversing the manifest or
- * reducing matrix precision. WebXR selects detail from each eye's current pose.
+ * reducing matrix precision.
  */
 export function captureSogView(cameras, group) {
-  group.updateWorldMatrix(true, false);
-  const views = [];
-  for (const camera of streamViews(cameras)) {
-    const projection = camera.projectionMatrix.elements;
-    views.push({
-      // Invert matrixWorld like the splat projection: Camera.matrixWorldInverse
-      // can omit rig scale.
-      modelView: new THREE.Matrix4()
-        .copy(camera.matrixWorld)
-        .invert()
-        .multiply(group.matrixWorld).elements,
-      fovScale:
-        projection[11] === 0
-          ? 1
-          : 1 /
-            (Math.max(Math.abs(projection[0]), Math.abs(projection[5])) *
-              Math.tan(Math.PI / 8)),
-    });
-  }
+  const views = streamViews(cameras, group, projectionScale);
   let shown = cameras.length > 0;
   for (let node = group; node; node = node.parent) shown &&= node.visible;
   return { cameras: views, shown };
 }
-/** Stable key of a view, for skipping unchanged selection requests. */
-export function getSogViewKey(view) {
-  return view.cameras
-    .map((camera) => `${camera.modelView.join(",")}/${camera.fovScale}`)
-    .join(";");
-}
-/** One input's tree bounds and median region size. */
+/** One input's tree bounds. */
 export class SogVisibility {
   constructor(manifest) {
     this.manifest = manifest;
     this.cameras = [];
     this.bound = new THREE.Box3();
-    this.typicalHalfSize = new THREE.Vector3();
-    this.shrink = new THREE.Vector3();
     this.closest = new THREE.Vector3();
     this.inverseModelView = new THREE.Matrix4();
     this.sourceTransform = new THREE.Matrix4();
-    const { nodeBounds } = manifest;
-    const halfSizes = new Float64Array(nodeBounds.length / 6);
-    for (let axis = 0; axis < 3; axis++) {
-      for (let id = 0; id < halfSizes.length; id++) {
-        const offset = id * 6;
-        halfSizes[id] =
-          (nodeBounds[offset + axis + 3] - nodeBounds[offset + axis]) * 0.5;
-      }
-      halfSizes.sort();
-      this.typicalHalfSize.setComponent(
-        axis,
-        halfSizes[halfSizes.length >>> 1],
-      );
-    }
   }
   prepareCameras(view, transform) {
     this.sourceTransform.fromArray(transform);
@@ -79,24 +47,15 @@ export class SogVisibility {
         .multiply(this.sourceTransform);
       this.inverseModelView.copy(state.modelView).invert();
       state.cameraPosition.setFromMatrixPosition(this.inverseModelView);
-      state.fovScale = camera.fovScale;
+      state.fovScale = 1 / camera.scale;
     });
     return cameras;
   }
-  measure(id, cameras, lodBehindPenalty, lodDistanceShrink) {
+  measure(id, cameras, lodBehindPenalty) {
     const { nodeBounds } = this.manifest;
     const offset = id * 6;
     this.bound.min.fromArray(nodeBounds, offset);
     this.bound.max.fromArray(nodeBounds, offset + 3);
-    // Only the distance box shrinks; source and rendering bounds stay intact.
-    this.bound
-      .getSize(this.shrink)
-      .multiplyScalar(0.5)
-      .sub(this.typicalHalfSize)
-      .clampScalar(0, Number.POSITIVE_INFINITY)
-      .multiplyScalar(lodDistanceShrink);
-    this.bound.min.add(this.shrink);
-    this.bound.max.sub(this.shrink);
     // Keep surrounding regions in the budget. Any camera can request finer
     // detail; only the part of the direction behind that camera is penalized.
     let distance = Number.POSITIVE_INFINITY;

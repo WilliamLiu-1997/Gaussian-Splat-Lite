@@ -1,4 +1,9 @@
-import type { ComputeNode, Node, StorageBufferAttribute } from "three/webgpu";
+import type {
+  ComputeNode,
+  Node,
+  StorageBufferAttribute,
+  WebGPUBackend,
+} from "three/webgpu";
 /**
  * Key layout of one sort: full 32-bit or fast 24-bit back-to-front keys, or
  * 16-bit front-to-back keys for stochastic ordering.
@@ -15,10 +20,8 @@ export declare const RADIX_SORT_MODE_IDS: {
  * compacts the rest in input order, so the output order is deterministic.
  */
 export declare const INVALID_SORT_KEY = 4294967295;
-type BufferRef = {
-  value: StorageBufferAttribute;
-};
 type WebGPURadixSortOptions = {
+  backend: WebGPUBackend;
   /** GPU count of input keys other than INVALID_SORT_KEY. */
   count: Node<"uint">;
   /** RADIX_SORT_MODE_IDS value matching the input key encoding. */
@@ -29,12 +32,14 @@ type WebGPURadixSortOptions = {
 /**
  * Stable 16-, 24- or 32-bit radix sort. The first pass compacts records whose
  * key is not INVALID_SORT_KEY, with the values the caller wrote to
- * `inputValues`. Borrows and overwrites input keys; their owner manages storage.
+ * `inputValues`. Borrows and overwrites the input key buffer. The front sort
+ * leaves keys in draw order there, including the upper bits it didn't sort.
  */
 export declare class WebGPURadixSort {
   capacity: number;
   readonly maxCapacity: number;
   readonly nodes: ComputeNode[];
+  private readonly backend;
   private readonly elementCount;
   private readonly keys;
   private readonly values;
@@ -47,7 +52,7 @@ export declare class WebGPURadixSort {
   private readonly dispatchNodes;
   constructor(
     capacity: number,
-    inputKeys: BufferRef,
+    inputKeys: StorageBufferAttribute,
     options: WebGPURadixSortOptions,
   );
   /** Values the caller writes for valid input records; sorting overwrites them. */
@@ -56,7 +61,6 @@ export declare class WebGPURadixSort {
   private validateCapacity;
   private paddedWorkgroups;
   private makeSetupTask;
-  private replaceBuffer;
   private createPrefixLevels;
   resize(capacity: number, shrinkResources?: boolean): void;
   /**

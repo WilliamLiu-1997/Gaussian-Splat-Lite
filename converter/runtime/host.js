@@ -1,7 +1,8 @@
 import { Buffer } from "@jspm/core/nodelibs/buffer";
 import { decoderUrl } from "./wasm.js";
-export { Buffer };
+
 export { deflateSync as deflateRawSync } from "fflate";
+export { Buffer };
 export const decoderSource = () => decoderUrl;
 export const availableParallelism = () => navigator.hardwareConcurrency || 1;
 export const tmpdir = () => "/tmp";

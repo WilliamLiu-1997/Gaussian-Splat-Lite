@@ -2,14 +2,16 @@
 
 [Back to documentation](../README.md#documentation)
 
-The model formats you can load:
+Set `fileType` on [Splats](Splats.md "fileType option") when a file name does not identify the format. For example, use `SplatFileType.SPZ` to decode SPZ bytes without a file extension.
 
-| Name | Value | Files |
-| --- | --- | --- |
-| `SplatFileType.PLY` | `"ply"` | `.ply` |
-| `SplatFileType.SPZ` | `"spz"` | `.spz` |
+## File formats
+
+| Name                | Value   | Files                                        |
+| ------------------- | ------- | -------------------------------------------- |
+| `SplatFileType.PLY` | `"ply"` | `.ply`                                       |
+| `SplatFileType.SPZ` | `"spz"` | `.spz`                                       |
 | `SplatFileType.SOG` | `"sog"` | `.sog`, or a SOG `meta.json` with its images |
-| `SplatFileType.RAD` | `"rad"` | `.rad` |
+| `SplatFileType.RAD` | `"rad"` | `.rad`                                       |
 
 PLY, SPZ, and SOG v3 support view-dependent color up to SH4 on WebGL, WebGPU, and the WebGL2 fallback, including SOG and LCC2 streaming. RAD and SOG v1/v2 support up to SH3. Models render all their available coefficients by default; set the [`maxSh` constructor option](SplatMesh.md#options) to limit the degree.
 

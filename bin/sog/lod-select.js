@@ -1,6 +1,6 @@
-import { rank, sortItems } from "../rad/heap.js";
-import { Progress } from "../rad/progress.js";
-import { IndexArray, PagedArray } from "../rad/storage.js";
+import { rank, sortItems } from "../core/lod/heap.js";
+import { Progress } from "../core/progress.js";
+import { IndexArray, PagedArray } from "../core/storage/PagedArray.js";
 
 // Density balances the initiating child's size against the merge's leaf count.
 // Each node stores its first level and the number of coarser levels that omit it.

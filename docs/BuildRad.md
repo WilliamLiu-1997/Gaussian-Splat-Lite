@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Convert PLY or SPZ models into RAD files with levels of detail (LOD), ready for [RAD streaming](RadStreamScheduler.md).
+Use `gsl-build-rad` to convert PLY or SPZ models into RAD files with levels of detail (LOD). Pass the resulting `.rad` URL to `addSource()` on a [RadStreamScheduler](RadStreamScheduler.md ".rad file").
 
 ## Command line
 
@@ -25,7 +25,7 @@ From a repository checkout, follow the [development setup](../CONTRIBUTING.md#de
 
 ## Inputs and output
 
-Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
+Use SPZ or uncompressed binary little-endian PLY files. Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
 
 ```sh
 # Convert each input to its own output.
@@ -75,7 +75,7 @@ Conversion is lossy, so colors and shape can differ from the source. Codebooks c
 gsl-build-rad scene.ply --memory-budget 16 --temp-dir /fast-disk/rad-temp
 ```
 
-`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). Lower targets can slow conversion and require more temporary disk space; output quality is unchanged. Leave room for the operating system and other applications.
+`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). If Node.js reports a process memory limit, the CLI caps the target at 90% of that limit. Lower targets can slow conversion and require more temporary disk space; output quality is unchanged. Leave room for the operating system and other applications.
 
 `--temp-dir` defaults to the system temporary directory. Use a fast disk with enough free space: temporary files can be much larger than the input. They are removed when conversion finishes or fails; cleanup failures report their paths.
 
@@ -91,32 +91,35 @@ gsl-build-rad scene.ply --rad-chunked
 import { RadStreamScheduler } from "gaussian-splat-lite";
 
 const streaming = new RadStreamScheduler();
-await streaming.addSource({ url: "/models/scene-lod.rad" });
+streaming.addSource({ url: "/models/scene-lod.rad" });
 ```
 
 See [RAD streaming](RadStreamScheduler.md) for loading and display options.
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--lod-base <base>` | `1.75` | LOD spacing, from `1.1` to `16`. |
-| `--max-sh <0..3>` | `3` | Highest SH degree to keep, limited by the input. |
-| `--within-dist <x,y,z,radius>` | Disabled | Keep splat centers inside or on a sphere in input coordinates. |
-| `--sh-codebook <K>` | Automatic | Maximum SH entries for the LOD tree, 1–256 K; `0` disables the codebook. |
-| `--cluster-sh[=<n>]` | `10` | SH codebook refinement iterations; nonnegative. |
-| `--memory-budget <GiB>` | `4` | Memory target, at least 1 GiB; fractional values accepted. |
-| `--temp-dir <path>` | System temp directory | Directory for temporary working files. |
-| `--rad-chunked` | Disabled | Write a header and separate `.radc` files. |
-| `-o, --output <path>` | `<input-stem>-lod.rad` | Output file, for one input only. |
-| `-h, --help` | — | Show command help. |
+| Option                         | Default                | Description                                                              |
+| ------------------------------ | ---------------------- | ------------------------------------------------------------------------ |
+| `--lod-base <base>`            | `1.75`                 | LOD spacing, from `1.1` to `16`.                                         |
+| `--max-sh <0..3>`              | `3`                    | Highest SH degree to keep, limited by the input.                         |
+| `--within-dist <x,y,z,radius>` | Disabled               | Keep splat centers inside or on a sphere in input coordinates.           |
+| `--sh-codebook <K>`            | Automatic              | Maximum SH entries for the LOD tree, 1–256 K; `0` disables the codebook. |
+| `--cluster-sh[=<n>]`           | `10`                   | SH codebook refinement iterations; nonnegative.                          |
+| `--memory-budget <GiB>`        | `4`                    | Memory target, at least 1 GiB; fractional values accepted.               |
+| `--temp-dir <path>`            | System temp directory  | Directory for temporary working files.                                   |
+| `--rad-chunked`                | Disabled               | Write a header and separate `.radc` files.                               |
+| `-o, --output <path>`          | `<input-stem>-lod.rad` | Output file, for one input only.                                         |
+| `-h, --help`                   | —                      | Show command help.                                                       |
 
 ## Browser API
 
 Pass a PLY or SPZ `File`. Use browser storage as shown, or pass a writable folder handle as `workingDirectory`.
 
 ```js
-import { convertFile, ConversionController } from "gaussian-splat-lite/converter";
+import {
+  convertFile,
+  ConversionController,
+} from "gaussian-splat-lite/converter";
 
 const controller = new ConversionController(); // Optional
 const { directory, entryPath } = await convertFile(file, {
@@ -129,9 +132,24 @@ const entry = await directory.getFileHandle(entryPath);
 
 For `scene.ply`, the new output folder contains `scene-lod.rad`.
 
-- `memoryBudget` is the CLI’s `--memory-budget` in GiB (default `4`). Pass format-specific [CLI options](#options) in `flags` without the leading `--`, for example `flags: { "rad-chunked": true }`.
-- Use `onProgress` for progress updates, logs, and cleanup warnings.
-- Call `pause()`, `resume()`, or `abort()` on the controller. Share it across conversions or pass `signal` for per-call cancellation. Cancellation removes unfinished output and keeps completed scenes.
+| convertFile(file, options) | Type                               | Default     | Description                                                                                        |
+| -------------------------- | ---------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `file`                     | `File`                             | Required    | First argument, an SPZ or uncompressed binary little-endian PLY file                               |
+| `format`                   | `"rad"`                            | Required    | Output format                                                                                      |
+| `workingDirectory`         | `FileSystemDirectoryHandle`        | Required    | Writable folder for temporary files and the output directory                                       |
+| `memoryBudget`             | `number`                           | `4`         | Memory target in GiB, at least `1`                                                                 |
+| `flags`                    | `object`                           | `{}`        | Format-specific settings listed below                                                              |
+| `onProgress`               | `(event: ConversionEvent) => void` | `undefined` | Receive phase, progress, thread count and log events, including cleanup warnings (`level: "warn"`) |
+| `signal`                   | `AbortSignal`                      | `undefined` | Cancel this conversion                                                                             |
+| `controller`               | `ConversionController`             | `undefined` | Pause, resume or cancel one or more conversions                                                    |
+
+| Key in `flags`                                    | Type      | Description                                                    |
+| ------------------------------------------------- | --------- | -------------------------------------------------------------- |
+| `lod-base`, `max-sh`, `sh-codebook`, `cluster-sh` | `number`  | Use the same units and defaults as the [CLI options](#options) |
+| `within-dist`                                     | `string`  | Sphere in input coordinates, written as `"x,y,z,radius"`       |
+| `rad-chunked`                                     | `boolean` | Write separate RAD pages                                       |
+
+For example, pass `flags: { "rad-chunked": true }`. Call `pause()`, `resume()` or `abort()` on the controller. Cancellation removes unfinished output and keeps completed scenes.
 
 Serve the page and workers from the same origin over HTTPS or localhost and set both response headers.
 

@@ -12,13 +12,13 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 <div align="center">
 
-**[Try Live Demo](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [Large Scenes Converter](https://gaussian-splat-lite.vercel.app/converter/)**
+**[Docs](https://gaussian-splat-lite.vercel.app/docs/) · [Examples](https://gaussian-splat-lite.vercel.app/examples/#basic-viewer) · [SOG/RAD Converter](https://gaussian-splat-lite.vercel.app/converter/)**
 
 </div>
 
 <p align="center">
-  <a href="https://gaussian-splat-lite.vercel.app/">
-    <img src="./.github/assets/default-demo.gif" alt="Gaussian Splat Lite — default example with a seamless 90-degree camera orbit" width="800">
+  <a href="https://gaussian-splat-lite.vercel.app/viewer/">
+    <img src="./.github/assets/default-demo.webp" alt="The Junk Shop dissolves into stardust and reappears as the camera gently swings from side to side" width="800">
   </a>
 </p>
 
@@ -26,15 +26,19 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 
 ## Features
 
-| Focus | What you get |
-| --- | --- |
-| **WebGPU / WebGL2** | Use the same Three.js scene API with either renderer |
-| **Large-scene streaming** | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions |
-| **RAD / SOG conversion** | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
-| **Stochastic rendering** | Optional transparency mode, with an experimental neural denoiser to smooth it |
-| **Offscreen capture** | Render Splats to images, cube maps, and environment maps for reflections |
-| **SDF edits** | Recolor or hide parts of a model without moving Splats |
-| **Data and precision** | Load URLs, files, or bytes; place local models in large GIS/ECEF scenes |
+| Focus                     | What you get                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **WebGPU / WebGL2**       | Use the same Three.js scene API with either renderer                                                            |
+| **Large-scene streaming** | Load RAD, SOG, and LCC2 detail as the camera moves, with smooth transitions                                     |
+| **RAD / SOG conversion**  | Convert PLY or SPZ files to streamable RAD or SOG with levels of detail in the browser or from the command line |
+| **Stochastic rendering**  | Optional transparency mode, with an experimental neural denoiser to smooth it                                   |
+| **Depth of field**        | Focus on a subject and blur nearer and farther Splats with a perspective camera                                 |
+| **GPU picking**           | Pick a surface along a world-space ray or at multiple points in one view                                        |
+| **Offscreen capture**     | Render Splats to images, cube maps, and environment maps for reflections                                        |
+| **SDF edits**             | Recolor or hide parts of a model without moving Splats                                                          |
+| **Shader modifiers**      | Move, resize, or recolor Splats as they are drawn, in GLSL, WGSL, or TSL                                        |
+| **Procedural models**     | Build a model from your own arrays or generate its attributes in a worker                                       |
+| **Data and precision**    | Load URLs, files, or bytes; place local models in large GIS/ECEF scenes                                         |
 
 ## Installation
 
@@ -42,7 +46,7 @@ High performance 3D Gaussian Splatting (3DGS) renderer for **Three.js** with **W
 npm install gaussian-splat-lite three
 ```
 
-Requires Three.js `>=0.187.0`.
+Requires Three.js r188 or later (`three >=0.188.0`).
 
 ## Quick start
 
@@ -63,7 +67,10 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
-  60, window.innerWidth / window.innerHeight, 0.1, 1000,
+  60,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  1000,
 );
 camera.position.set(0, 0, 3);
 
@@ -99,7 +106,7 @@ For the classic WebGL renderer, replace the WebGPU renderer creation and initial
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 ```
 
-Keep the rest of the example unchanged.
+Keep the rest of the example unchanged. When switching renderers, you can reuse loaded models. For streamed scenes, create a new scheduler for the new renderer.
 
 ## Stochastic rendering
 
@@ -113,23 +120,28 @@ This mode produces visible noise. Smooth it with the [experimental neural denois
 
 ## Streaming large scenes
 
-Use `RadStreamScheduler` for RAD scenes with levels of detail (LOD), `SogStreamScheduler` for SOG `lod-meta.json` scenes, or `Lcc2StreamScheduler` for `.lcc2` scenes. All three load detail as the camera moves and work on WebGPU and WebGL2.
+Choose a scheduler for your scene format. All three load detail as the camera moves and work on WebGPU and WebGL2.
 
-All three schedulers start empty. Add inputs with `addSource()` and remove them by their stable source ID with `removeSource(id)`. The addition promise waits for metadata, not rendered data.
+- **RAD** with levels of detail (LOD) — [`RadStreamScheduler`](docs/RadStreamScheduler.md)
+- **SOG** with `lod-meta.json` — [`SogStreamScheduler`](docs/SogStreamScheduler.md)
+- **LCC2** with a `.lcc2` index — [`Lcc2StreamScheduler`](docs/Lcc2StreamScheduler.md)
 
-For RAD, replace the `SplatMesh` loading and animation loop in the quick start with:
+Each `addSource()` call returns a stable ID immediately. Use [`streaming.getSource(id)`](docs/StreamSource.md) to change that input or await its `initialized` promise for metadata. To wait for visible data, start the render loop and await `streaming.firstRenderable`.
+
+The default budget is 1.5 million Splats on mobile and 2.5 million on desktop. Set `splatBudget` to override it. For WebXR, [update streaming after the eye cameras](docs/RadStreamScheduler.md#webxr).
+
+Replace the `SplatMesh` loading code and animation loop in the quick start with the example for your format.
+
+**RAD** — Use a `.rad` file as the source and update the resolution after resizing.
 
 ```js
 import { RadStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new RadStreamScheduler({
-  splatBudget: 3_000_000,
-  fadeDurationMs: 200, // Smooth LOD transitions (default).
-});
+const streaming = new RadStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
 streaming.setResolutionFromRenderer(camera, renderer); // CSS pixels; again after resizing.
-const sourceId = await streaming.addSource({ url: "/assets/scene.rad" });
+const sourceId = streaming.addSource({ url: "/assets/scene.rad" });
 
 renderer.setAnimationLoop(() => {
   streaming.update();
@@ -144,18 +156,15 @@ await streaming.firstRenderable;
 // streaming.group.removeFromParent();
 ```
 
-For streamed SOG, create an empty scheduler and add each input with `addSource()`. Its promise waits for that input's metadata. Register the camera and update before rendering each frame; SOG detail follows distance, so it needs no resolution:
+**SOG** — Use `lod-meta.json` as the source. No resolution setting is needed.
 
 ```js
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new SogStreamScheduler({
-  splatBudget: 3_000_000,
-  fadeDurationMs: 200, // Smooth LOD transitions (default).
-});
+const streaming = new SogStreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
-const sourceId = await streaming.addSource({
+const sourceId = streaming.addSource({
   url: "/assets/scene/lod-meta.json",
 });
 
@@ -169,37 +178,39 @@ await streaming.firstRenderable;
 // streaming.removeSource(sourceId);
 ```
 
-For LCC2, use `Lcc2StreamScheduler` and a `.lcc2` index URL with the same camera and update loop as SOG:
+**LCC2** — Use the `.lcc2` index as the source and reuse the SOG animation loop.
 
 ```js
 import { Lcc2StreamScheduler } from "gaussian-splat-lite";
 
-const streaming = new Lcc2StreamScheduler({ splatBudget: 3_000_000 });
+const streaming = new Lcc2StreamScheduler();
 scene.add(streaming.group);
 streaming.setCamera(camera);
-const sourceId = await streaming.addSource({ url: "/assets/scene/meta.lcc2" });
+const sourceId = streaming.addSource({ url: "/assets/scene/meta.lcc2" });
 ```
-
-Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2StreamScheduler.md) for options, multiple inputs, and supported scene data.
 
 ## Documentation
 
 **Rendering**
 
-- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Rendering options, sorting, and on-demand rendering.
+- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md) — Depth of field, sorting, GPU picking, and on-demand rendering.
+- [Splat shader modifiers](docs/SplatModifiers.md) — Move, resize, rotate, or recolor Splats while rendering.
 - [Stochastic rendering](docs/StochasticRendering.md) — The optional transparency mode and how to smooth its noise.
 - [Neural denoising (Experimental)](docs/NeuralDenoiseNode.md) — Neural denoising on WebGPU and WebGL2, including per-eye WebXR rendering with `NeuralDenoiseXR`.
 - [SplatCapture](docs/SplatCapture.md) — Offscreen images, pixel readback, cube maps, and environment maps.
 
 **Models**
 
-- [SplatMesh](docs/SplatMesh.md) — Loading, transforms, animation, and picking.
+- [SplatMesh](docs/SplatMesh.md) — Loading, transforms, animation, and raycasting.
 - [SplatLoader](docs/SplatLoader.md) — Three.js-style loading, progress, cancellation, and split files.
 - [SplatFileType](docs/SplatFileType.md) — PLY, SPZ, SOG, and RAD formats.
 - [postDecode](docs/PostDecode.md) — Change Splats while a model loads.
 - [SplatEdit](docs/SplatEdit.md) — Recolor, fade, or hide parts of a model.
-- [SplatEditBlind](docs/SplatEditBlind.md) — Select SOG v3 Blind fields to recolor, fade, or hide Gaussians.
+- [SplatEditSdf](docs/SplatEditSdf.md) — Define a shape and the color or opacity to apply inside it.
+- [SplatEditBlind](docs/SplatEditBlind.md) — Recolor, fade, or hide Gaussians using SOG v3 Blind fields.
+- [SplatEditBlindField](docs/SplatEditBlindField.md) — Select a field by an exact value or an inclusive range.
 - [Splats](docs/Splats.md) — Read a loaded model's data.
+- [ProceduralSplats](docs/ProceduralSplats.md) — Build a model from your own arrays.
 
 **RAD and SOG conversion**
 
@@ -211,6 +222,7 @@ Keep the index and its companion files together. See [LCC2 streaming](docs/Lcc2S
 - [RadStreamScheduler](docs/RadStreamScheduler.md) — Large RAD scenes with adaptive detail.
 - [SogStreamScheduler](docs/SogStreamScheduler.md) — Large SOG scenes with adaptive detail.
 - [Lcc2StreamScheduler](docs/Lcc2StreamScheduler.md) — LCC2 scenes with adaptive detail.
+- [StreamSource](docs/StreamSource.md) — Placement, effects, and Splat queries for one streaming input.
 
 ## Development
 

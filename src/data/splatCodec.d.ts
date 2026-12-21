@@ -4,8 +4,6 @@ type CodecOutput = Float32Array | number[];
 export declare function decodeShRgbToArray(
   word: number,
   output: CodecOutput,
-  base?: number,
-  stride?: number,
 ): void;
 export declare function decodeQuatSmallestThree32ToArray(
   word: number,

@@ -1,6 +1,6 @@
+import { initialize } from "../bin/core/input.js";
+import { Workspace } from "../bin/core/storage/Workspace.js";
 import { convert as rad } from "../bin/rad/convert.js";
-import { initialize } from "../bin/rad/input.js";
-import { Workspace } from "../bin/rad/storage.js";
 import { checkRun } from "../bin/run-state.js";
 import { convert as sog } from "../bin/sog/convert.js";
 import { conversionOptions } from "./convert-options.js";

@@ -2,7 +2,7 @@
 
 [Back to documentation](../README.md#documentation)
 
-Convert PLY or SPZ models into streamed SOG v3 with levels of detail (LOD), ready for [SOG streaming](SogStreamScheduler.md).
+Use `gsl-build-sog` to convert PLY or SPZ models into streamed SOG v3 with levels of detail (LOD). Pass the resulting `lod-meta.json` URL to `addSource()` on a [SogStreamScheduler](SogStreamScheduler.md "lod-meta.json").
 
 ## Command line
 
@@ -25,7 +25,7 @@ From a repository checkout, follow the [development setup](../CONTRIBUTING.md#de
 
 ## Inputs and output
 
-Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
+Use SPZ or uncompressed binary little-endian PLY files. Multiple inputs produce separate outputs. `--output` accepts one input only. Invalid and fully transparent splats are removed and reported.
 
 ```sh
 # Convert each input to its own output.
@@ -105,7 +105,7 @@ PLY comments are preserved automatically.
 gsl-build-sog scene.ply --memory-budget 16 --temp-dir /fast-disk/sog-temp
 ```
 
-`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). Lower targets can slow conversion and require more temporary disk space; output size and quality may also vary. Leave room for the operating system and other applications.
+`--memory-budget` sets a target in GiB (default `4`, minimum `1`; fractional values accepted). If Node.js reports a process memory limit, the CLI caps the target at 90% of that limit. Lower targets can slow conversion and require more temporary disk space; output size and quality may also vary. Leave room for the operating system and other applications.
 
 `--temp-dir` defaults to the system temporary directory. Use a fast disk with enough free space: temporary files can be much larger than the input. They are removed when conversion finishes or fails; cleanup failures report their paths.
 
@@ -117,36 +117,39 @@ Host `lod-meta.json` and `chunks/` together in the output directory. Load `lod-m
 import { SogStreamScheduler } from "gaussian-splat-lite";
 
 const streaming = new SogStreamScheduler();
-await streaming.addSource({ url: "/models/scene-sog/lod-meta.json" });
+streaming.addSource({ url: "/models/scene-sog/lod-meta.json" });
 ```
 
 See [SOG streaming](SogStreamScheduler.md) for loading and display options.
 
 ## Options
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--lod-chunk-count <K>` | `256` | Maximum splats per output chunk in K, subject to the memory budget and encoder limits. |
-| `--region-splats <K>` | `8` | Maximum count across all LODs in each region, in K. |
-| `--root-splats <K>` | `256` | Maximum count in the coarsest scene LOD, in K. |
-| `--lod-factor <n>` | `2` | Point-count reduction factor, greater than 1. |
-| `--lod-density <0..1>` | `0.4` | Higher values favor preserving the input’s relative splat density. |
-| `--max-sh <0..4>` | `4` | Highest SH degree to keep, limited by the input. |
-| `--within-dist <x,y,z,radius>` | Disabled | Keep splat centers inside or on a sphere in input coordinates. |
-| `--sh-codebook <K>` | Automatic | Maximum SH entries per chunk, 1–256 K. |
-| `--sh-iterations <n>` | `10` | SH codebook refinement iterations; nonnegative. |
-| `--sog-blind <fields>` | Disabled | Include custom PLY fields as Blind data; repeatable. |
-| `--memory-budget <GiB>` | `4` | Memory target, at least 1 GiB; fractional values accepted. |
-| `--temp-dir <path>` | System temp directory | Directory for temporary working files. |
-| `-o, --output <path>` | `<input-stem>-sog/` | Output directory, for one input only. |
-| `-h, --help` | — | Show command help. |
+| Option                         | Default               | Description                                                                            |
+| ------------------------------ | --------------------- | -------------------------------------------------------------------------------------- |
+| `--lod-chunk-count <K>`        | `256`                 | Maximum splats per output chunk in K, subject to the memory budget and encoder limits. |
+| `--region-splats <K>`          | `8`                   | Maximum count across all LODs in each region, in K.                                    |
+| `--root-splats <K>`            | `256`                 | Maximum count in the coarsest scene LOD, in K.                                         |
+| `--lod-factor <n>`             | `2`                   | Point-count reduction factor, greater than 1.                                          |
+| `--lod-density <0..1>`         | `0.4`                 | Higher values favor preserving the input’s relative splat density.                     |
+| `--max-sh <0..4>`              | `4`                   | Highest SH degree to keep, limited by the input.                                       |
+| `--within-dist <x,y,z,radius>` | Disabled              | Keep splat centers inside or on a sphere in input coordinates.                         |
+| `--sh-codebook <K>`            | Automatic             | Maximum SH entries per chunk, 1–256 K.                                                 |
+| `--sh-iterations <n>`          | `10`                  | SH codebook refinement iterations; nonnegative.                                        |
+| `--sog-blind <fields>`         | Disabled              | Include custom PLY fields as Blind data; repeatable.                                   |
+| `--memory-budget <GiB>`        | `4`                   | Memory target, at least 1 GiB; fractional values accepted.                             |
+| `--temp-dir <path>`            | System temp directory | Directory for temporary working files.                                                 |
+| `-o, --output <path>`          | `<input-stem>-sog/`   | Output directory, for one input only.                                                  |
+| `-h, --help`                   | —                     | Show command help.                                                                     |
 
 ## Browser API
 
 Pass a PLY or SPZ `File`. Use browser storage as shown, or pass a writable folder handle as `workingDirectory`.
 
 ```js
-import { convertFile, ConversionController } from "gaussian-splat-lite/converter";
+import {
+  convertFile,
+  ConversionController,
+} from "gaussian-splat-lite/converter";
 
 const controller = new ConversionController(); // Optional
 const { directory, entryPath } = await convertFile(file, {
@@ -159,9 +162,24 @@ const entry = await directory.getFileHandle(entryPath);
 
 The new output folder contains `lod-meta.json` and `chunks/`.
 
-- `memoryBudget` is the CLI’s `--memory-budget` in GiB (default `4`). Pass format-specific [CLI options](#options) in `flags` without the leading `--`, for example `flags: { "lod-chunk-count": 256 }`.
-- Use `onProgress` for progress updates, logs, and cleanup warnings.
-- Call `pause()`, `resume()`, or `abort()` on the controller. Share it across conversions or pass `signal` for per-call cancellation. Cancellation removes unfinished output and keeps completed scenes.
+| convertFile(file, options) | Type                               | Default     | Description                                                                                        |
+| -------------------------- | ---------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `file`                     | `File`                             | Required    | First argument, an SPZ or uncompressed binary little-endian PLY file                               |
+| `format`                   | `"sog"`                            | Required    | Output format                                                                                      |
+| `workingDirectory`         | `FileSystemDirectoryHandle`        | Required    | Writable folder for temporary files and the output directory                                       |
+| `memoryBudget`             | `number`                           | `4`         | Memory target in GiB, at least `1`                                                                 |
+| `flags`                    | `object`                           | `{}`        | Format-specific settings listed below                                                              |
+| `onProgress`               | `(event: ConversionEvent) => void` | `undefined` | Receive phase, progress, thread count and log events, including cleanup warnings (`level: "warn"`) |
+| `signal`                   | `AbortSignal`                      | `undefined` | Cancel this conversion                                                                             |
+| `controller`               | `ConversionController`             | `undefined` | Pause, resume or cancel one or more conversions                                                    |
+
+| Key in `flags`                                                                                                           | Type       | Description                                                    |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------- | -------------------------------------------------------------- |
+| `lod-chunk-count`, `region-splats`, `root-splats`, `lod-factor`, `lod-density`, `max-sh`, `sh-codebook`, `sh-iterations` | `number`   | Use the same units and defaults as the [CLI options](#options) |
+| `within-dist`                                                                                                            | `string`   | Sphere in input coordinates, written as `"x,y,z,radius"`       |
+| `sog-blind`                                                                                                              | `string[]` | One entry per `--sog-blind` argument                           |
+
+For example, pass `flags: { "lod-chunk-count": 256 }`. Call `pause()`, `resume()` or `abort()` on the controller. Cancellation removes unfinished output and keeps completed scenes.
 
 Serve the page and workers from the same origin over HTTPS or localhost and set both response headers.
 

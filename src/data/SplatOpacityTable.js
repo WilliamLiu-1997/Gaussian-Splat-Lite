@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SPLAT_TEX_HEIGHT, SPLAT_TEX_WIDTH } from "./defines.js";
 import { disposeDataTexture } from "./textureLayout.js";
+
 const GROUP_LAYER_SIZE = SPLAT_TEX_WIDTH * SPLAT_TEX_HEIGHT;
 /** Source blocks hold group IDs; a small float32 table holds their opacities. */
 export class SplatOpacityTable {

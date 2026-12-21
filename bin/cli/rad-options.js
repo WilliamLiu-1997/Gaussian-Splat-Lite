@@ -66,7 +66,8 @@ export function parse(args) {
     const name = equal < 0 ? arg : arg.slice(0, equal);
     if (!valueOptions.has(name)) throw new Error(`Unknown option: ${arg}`);
     const value = equal < 0 ? args[++i] : arg.slice(equal + 1);
-    if (!value?.trim()) throw new Error(`${name} requires a value`);
+    if (!value?.trim() || (equal < 0 && /^(--|-[oh]$)/.test(value)))
+      throw new Error(`${name} requires a value`);
     values[name === "-o" ? "output" : name.slice(2)] = value;
   }
   if (!inputs.length) throw new Error(help);

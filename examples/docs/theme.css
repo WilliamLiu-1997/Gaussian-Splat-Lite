@@ -1,0 +1,36 @@
+:root {
+  --docs-code: #0d1117;
+}
+
+[data-theme="light"] {
+  --docs-code: #fafbfc;
+
+  & .hljs-keyword,
+  & .hljs-variable.language_ {
+    color: #b42338;
+  }
+
+  & .hljs-title {
+    color: #6f42c1;
+  }
+
+  & .hljs-attr,
+  & .hljs-attribute,
+  & .hljs-literal,
+  & .hljs-number,
+  & .hljs-variable {
+    color: #0550ae;
+  }
+
+  & .hljs-string {
+    color: #0a4c36;
+  }
+
+  & .hljs-comment {
+    color: #596776;
+  }
+
+  & .hljs-subst {
+    color: inherit;
+  }
+}

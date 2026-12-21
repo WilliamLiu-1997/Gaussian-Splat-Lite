@@ -7,11 +7,12 @@ import {
 import { packShPalette } from "../../../data/shPaletteData.js";
 import { createSplatTextureArrays } from "../../../data/splatData.js";
 import { wasmCall } from "../../../runtime/wasmCall.js";
-import { invertSplatOrder, reorderSplats } from "../../morton.js";
+import { reorderSplats } from "../../morton.js";
 import { RadSource } from "../../rad/RadSource.js";
 import { getRadChunkSpan, unpackRadChunk } from "../../rad/radFormat.js";
-import { RadSelectionState } from "./RadSelectionState.js";
 import { prepareRadMerge, prepareRadSelection } from "./prepareRadSelection.js";
+import { RadSelectionState } from "./RadSelectionState.js";
+
 /**
  * Column-major a × b, summed in Matrix4.multiplyMatrices order. Loading Three
  * here would delay every RAD worker's startup.
@@ -48,14 +49,13 @@ export function createRadStreamHandlers() {
       return prepareRadSelection(request, chunks);
     },
     snapshotRadSelection({ id }) {
-      return selections.snapshot(id);
+      return selections.snapshot(id, sources);
     },
     prepareRadMerge(request) {
       return prepareRadMerge(request, chunks);
     },
     addRadSource({ id, bytes }) {
       const header = wasmCall(() => decode_rad_header(bytes));
-      if (!header) throw new Error("RAD: truncated header");
       if (header.meta.count && !header.meta.lodTree) {
         const error = new Error(
           "RAD streaming requires a LOD tree; load this file with SplatMesh instead",
@@ -126,7 +126,7 @@ export function createRadStreamHandlers() {
         );
         controller.signal.throwIfAborted();
         const decoded = unpackRadChunk(
-          wasmCall(() => decoder.decode_chunk(bytes)),
+          wasmCall(() => decoder.decode_chunk(bytes, true)),
         );
         const span = getRadChunkSpan(decoderHeader.meta, index);
         // Rust matches the count to its directory entry; verify the requested page.
@@ -141,19 +141,9 @@ export function createRadStreamHandlers() {
           throw new Error(
             "RAD: streaming requires a root at index 0 with child nodes",
           );
-        const centers = new Float32Array(decoded.numSplats * 3);
-        const positions = new Float32Array(
-          decoded.splatArrays[0].buffer,
-          decoded.splatArrays[0].byteOffset,
-          decoded.splatArrays[0].length,
-        );
-        for (let index = 0; index < decoded.numSplats; index++)
-          for (let axis = 0; axis < 3; axis++)
-            centers[index * 3 + axis] = positions[index * 4 + axis];
         // Page zero carries the input's shared SH palette; other pages only labels.
         const { shPalette } = decoded.extra;
         decoded.extra.shPalette = undefined;
-        // Only packed render records stay on the main thread after registration.
         const data = {
           numSplats: decoded.numSplats,
           splatArrays: decoded.splatArrays,
@@ -164,15 +154,14 @@ export function createRadStreamHandlers() {
         const boundsBlocks = new Float32Array(
           Math.ceil(data.numSplats / SPLAT_BOUNDS_BLOCK_SIZE) * 12,
         );
-        const storageOrder = new Uint32Array(data.numSplats);
-        reorderSplats(data, { boundsBlocks, storageOrder });
-        const sourceToStorage = invertSplatOrder(storageOrder);
+        reorderSplats(data, { boundsBlocks });
         const tree = {
-          centers,
+          centers: decoded.lodCenters,
           radii,
           childStart,
           childCount,
-          sourceToStorage,
+          // The preparation worker takes ownership of its copy.
+          sourceToStorage: data.inputToStorage.slice(),
           boundsBlocks,
         };
         const palette =
@@ -219,8 +208,8 @@ export function createRadStreamHandlers() {
       return chunkBytes;
     },
     selectRadLod(request) {
-      // 16 model-view values, pixel scale, projection type, 8 X/Y projection values.
-      const stride = 26;
+      // Model-view matrix, pixel scale and behind-camera distance multiplier.
+      const stride = 18;
       const views = new Float64Array(
         request.views.length * request.sources.length * stride,
       );
@@ -230,17 +219,26 @@ export function createRadStreamHandlers() {
       let count = 0;
       // Each input's views include its model-to-group transform.
       request.sources.forEach(
-        ({ id, numSh, transform, pageCpuBytes, pageGpuBytes }, source) => {
+        (
+          {
+            id,
+            numSh,
+            transform,
+            lodBehindPenalty,
+            pageCpuBytes,
+            pageGpuBytes,
+          },
+          source,
+        ) => {
           sourceIds[source] = id;
           sourceSh[source] = numSh;
           count += sources.get(id).count;
           pageBytes.set([pageCpuBytes, pageGpuBytes], source * 2);
           request.views.forEach((view, index) => {
             const offset = (source * request.views.length + index) * stride;
-            multiplyMatrices(view.viewFromObject, transform, views, offset);
-            views[offset + 16] = view.pixelScale;
-            views[offset + 17] = Number(view.orthographic);
-            views.set(view.projectionRows, offset + 18);
+            multiplyMatrices(view.modelView, transform, views, offset);
+            views[offset + 16] = view.scale;
+            views[offset + 17] = lodBehindPenalty;
           });
         },
       );

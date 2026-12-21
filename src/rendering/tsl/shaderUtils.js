@@ -4,18 +4,15 @@ import {
   SPLAT_TEX_HEIGHT_BITS,
   SPLAT_TEX_WIDTH_BITS,
 } from "../../data/defines.js";
+
 export { N };
+
 const SPLAT_TEX_LAYER_BITS = SPLAT_TEX_WIDTH_BITS + SPLAT_TEX_HEIGHT_BITS;
 const SPLAT_TEX_WIDTH_MASK = (1 << SPLAT_TEX_WIDTH_BITS) - 1;
 const SPLAT_TEX_HEIGHT_MASK = (1 << SPLAT_TEX_HEIGHT_BITS) - 1;
 export const E = Math.E;
-// Data textures use raw texel coordinates on both backends. The constructor
-// also disables UV transforms on the clones made by load() and depth().
+// Data textures use raw texel coordinates on both backends.
 class RawTextureNode extends TextureNode {
-  constructor(...args) {
-    super(...args);
-    this.updateMatrix = false;
-  }
   setupUV(_builder, uvNode) {
     return uvNode;
   }
@@ -39,14 +36,48 @@ export function textureBinding(uniforms, name, rawCoordinates = false) {
   binding.mergeable = false;
   return binding.onObjectUpdate(getTexture);
 }
-export function load2D(binding, coord) {
-  const texel = binding.load(coord);
-  texel.updateMatrix = false;
-  return texel;
-}
 export function loadArray(binding, coord) {
   return binding.load(coord.xy).depth(coord.z);
 }
+
+// Chris Wellons' prospector mix. The noise atlas needs five bits per axis.
+export const stochasticHash = N.Fn(([seed]) => {
+  const value = N.uint(seed).toVar();
+  value.bitXorAssign(value.shiftRight(16));
+  value.mulAssign(N.uint(0x7feb352d));
+  value.bitXorAssign(value.shiftRight(15));
+  value.mulAssign(N.uint(0x846ca68b));
+  value.bitXorAssign(value.shiftRight(16));
+  return value.bitAnd(0x7fff);
+}).setLayout({
+  name: "gslStochasticHash",
+  type: "uint",
+  inputs: [{ name: "seed", type: "uint" }],
+});
+
+export const cacheTexCoord = N.Fn(([index, size]) => {
+  const value = N.uint(index);
+  const row = value.shiftRight(size.w).toVar();
+  const layer = N.uint(0).toVar();
+  N.If(size.z.greaterThan(N.uint(1)), () => {
+    layer.assign(row.div(size.y));
+  });
+  // Integer addressing stays exact above 2^24 entries; mono-layer caches need
+  // no division. The fourth size component holds log2(width).
+  return N.ivec3(
+    value.bitAnd(size.x.sub(N.uint(1))),
+    row.sub(layer.mul(size.y)),
+    layer,
+  );
+}).setLayout({
+  name: "gslCacheTexCoord",
+  type: "ivec3",
+  inputs: [
+    { name: "index", type: "uint" },
+    { name: "size", type: "uvec4" },
+  ],
+});
+
 export const splatTexCoord = N.Fn(([index]) => {
   const value = N.uint(index);
   return N.ivec3(

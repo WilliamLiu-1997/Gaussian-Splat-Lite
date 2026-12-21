@@ -73,11 +73,11 @@ export class WebGLDenoisePasses extends NeuralDenoisePasses {
   view(texture) {
     return { texture };
   }
-  outputViews(history, width, height) {
+  outputViews(_history, width, height) {
     this.output = [0, 1].map(() => this.texture("rgba16float", width, height));
     return this.output;
   }
-  bind(pass, views) {
+  bind(_pass, views) {
     return views;
   }
   measureRounding() {

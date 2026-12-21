@@ -1,18 +1,17 @@
 import { createSplatNodeMaterial } from "./SplatMaterial.js";
 /** Drawing shared by both WebGPURenderer backends. */
 export class NodeSplatBackend {
-  constructor(renderer, uniforms, options, orderingNode, vertexData) {
+  constructor(renderer, uniforms, options, vertexData) {
     this.renderer = renderer;
-    const create = (stochastic) =>
+    const createMaterial = (stochastic) =>
       createSplatNodeMaterial({
         uniforms,
         ...options,
-        orderingNode,
         vertexData,
         stochastic,
       });
-    this.sortedMaterial = create(false);
-    this.stochasticMaterial = create(true);
+    this.sortedMaterial = createMaterial(false);
+    this.stochasticMaterial = createMaterial(true);
   }
   selectMaterial(stochastic) {
     return stochastic ? this.stochasticMaterial : this.sortedMaterial;

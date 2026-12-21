@@ -1,0 +1,130 @@
+/* The loading card of the viewer and the examples. */
+.loading-backdrop {
+  position: fixed;
+  z-index: 16;
+  inset: 0;
+  background: rgb(0 0 0 / 32%);
+  backdrop-filter: blur(6px) saturate(72%);
+  -webkit-backdrop-filter: blur(12px) saturate(72%);
+}
+
+.loading-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 17;
+  width: min(27rem, calc(100vw - 2rem));
+  padding: 1.1rem 1.15rem;
+  border: 1px solid rgb(var(--viewer-contrast) / 12%);
+  border-radius: 0.85rem;
+  background: var(--viewer-panel);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(22px);
+}
+
+.loading-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.loading-cancel {
+  position: relative;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  border-radius: 0.38rem;
+}
+
+.loading-cancel::before {
+  position: absolute;
+  inset: -0.25rem;
+  content: "";
+}
+
+.loading-cancel svg {
+  width: 0.65rem;
+  height: 0.65rem;
+}
+
+.loading-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.loading-copy span {
+  color: var(--viewer-subtle);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.loading-copy strong {
+  overflow: hidden;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-track {
+  position: relative;
+  height: 0.24rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--viewer-hover);
+}
+
+.progress-track span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--viewer-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.progress-track.is-indeterminate {
+  background: linear-gradient(
+    90deg,
+    var(--viewer-hover) 30%,
+    var(--viewer-accent) 50%,
+    var(--viewer-hover) 70%
+  );
+  background-size: 220% 100%;
+  animation: progress-scan 1.2s ease-in-out infinite;
+}
+
+.progress-track.is-indeterminate span {
+  opacity: 0;
+}
+
+.loading-detail {
+  display: block;
+  margin-top: 0.65rem;
+  color: var(--viewer-muted);
+  font-size: 0.68rem;
+}
+
+@keyframes progress-scan {
+  0% {
+    background-position: 120% 0;
+  }
+
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-track.is-indeterminate {
+    animation: none;
+    background-position: center;
+  }
+}

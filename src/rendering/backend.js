@@ -4,8 +4,8 @@ import {
   isXRRenderTarget,
   usesNativeWebGPU,
 } from "./rendererUtils.js";
-import { WebGLFallbackSplatBackend } from "./webgl-fallback/SplatBackend.js";
 import { WebGLSplatBackend } from "./webgl/SplatBackend.js";
+import { WebGLFallbackSplatBackend } from "./webgl-fallback/SplatBackend.js";
 import { WebGPUSplatBackend } from "./webgpu/SplatBackend.js";
 export function createSplatBackend(renderer, uniforms, options) {
   if (!isWebGPURenderer(renderer)) {

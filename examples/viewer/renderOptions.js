@@ -1,9 +1,11 @@
-const MIB = 1024 * 1024;
-const GIB = 1024 * MIB;
-
-function formatMemoryBudget(value) {
-  return value < GIB ? `${value / MIB} MiB` : `${value / GIB} GiB`;
-}
+import { depthOfFieldOptions } from "../shared/depthOfFieldOptions.js";
+import {
+  chunkLodOptions,
+  lodBehindPenaltyOption,
+  radCacheOptions,
+  splatBudgetModeOption,
+  splatBudgetOption,
+} from "../shared/streamOptions.js";
 
 export const renderOptionGroups = [
   {
@@ -24,47 +26,15 @@ export const renderOptionGroups = [
       },
       {
         property: "splatData",
+        storageKey: "gsl.viewer.splatData",
         label: "Splat data",
         description: "Inspect splat data on hover or click.",
         defaultValue: true,
         falseLabel: "Off",
         trueLabel: "On",
       },
-      {
-        property: "splatBudget",
-        label: "Streaming splat budget",
-        description:
-          "Splat budget for RAD, SOG and LCC2 streaming. Adjusts detail without reloading.",
-        min: 100_000,
-        max: 5_000_000,
-        step: 100_000,
-        defaultValue: 3_000_000,
-        format: (value) => `${(value / 1_000_000).toFixed(1)}M`,
-      },
-      {
-        property: "maxResidentCpuBytes",
-        label: "RAD CPU cache budget",
-        description:
-          "Lower values use less memory but may reduce detail. Reloads RAD while keeping the current view.",
-        min: 256 * MIB,
-        max: 4 * GIB,
-        step: 256 * MIB,
-        defaultValue: 2 * GIB,
-        format: formatMemoryBudget,
-        commitOnChange: true,
-      },
-      {
-        property: "maxResidentGpuBytes",
-        label: "RAD GPU cache budget",
-        description:
-          "Lower values use less GPU memory but may reduce detail. Reloads RAD while keeping the current view.",
-        min: 256 * MIB,
-        max: 4 * GIB,
-        step: 256 * MIB,
-        defaultValue: GIB,
-        format: formatMemoryBudget,
-        commitOnChange: true,
-      },
+      splatBudgetOption,
+      ...radCacheOptions,
       {
         property: "environment",
         label: "Environment",
@@ -73,50 +43,9 @@ export const renderOptionGroups = [
         falseLabel: "Off",
         trueLabel: "On",
       },
-      {
-        property: "splatBudgetMode",
-        label: "LOD budget mode",
-        description:
-          "Target fills the budget. Limit keeps distant detail coarse even when budget remains.",
-        defaultValue: "target",
-        choices: [
-          ["target", "Target"],
-          ["limit", "Limit"],
-        ],
-      },
-      {
-        property: "lodBaseDistance",
-        label: "Base LOD distance",
-        description:
-          "Limit mode only. Higher values retain finer detail farther away. In world units.",
-        min: 1,
-        max: 1000,
-        step: 1,
-        defaultValue: 100,
-        format: (value) => value.toFixed(0),
-      },
-      {
-        property: "lodMultiplier",
-        label: "LOD multiplier",
-        description:
-          "Distance spacing between LOD levels in both Target and Limit modes.",
-        min: 1,
-        max: 4,
-        step: "any",
-        defaultValue: 2,
-        format: (value) => value.toFixed(3),
-      },
-      {
-        property: "lodBehindPenalty",
-        label: "Behind-camera LOD penalty",
-        description:
-          "Distance multiplier directly behind the camera. Higher values reduce detail there. At 1×, all directions are treated equally.",
-        min: 1,
-        max: 10,
-        step: 0.1,
-        defaultValue: 5,
-        format: (value) => `${value.toFixed(1)}×`,
-      },
+      splatBudgetModeOption,
+      ...chunkLodOptions(2),
+      lodBehindPenaltyOption,
       {
         property: "renderOnDemand",
         description:
@@ -142,7 +71,8 @@ export const renderOptionGroups = [
     options: [
       {
         property: "stochastic",
-        label: "Stochastic",
+        storageKey: "gsl.viewer.performance",
+        label: "Performance",
         description:
           "Uses stochastic coverage. Off restores sorted alpha blending.",
         defaultValue: false,
@@ -179,7 +109,7 @@ export const renderOptionGroups = [
       {
         property: "sortRadial",
         description:
-          "Radial is stable while orbiting; Z-depth can match trained scenes more accurately.",
+          "Radial is steadier when turning in place. Z-depth can match trained scenes more accurately.",
         defaultValue: false,
         falseLabel: "Z-depth",
         trueLabel: "Radial",
@@ -189,15 +119,6 @@ export const renderOptionGroups = [
         label: "Fast sort",
         description:
           "Speeds up sorted rendering with a small loss of blending accuracy.",
-        defaultValue: true,
-        falseLabel: "Off",
-        trueLabel: "On",
-      },
-      {
-        property: "stochasticSort",
-        label: "Stochastic front sort",
-        description:
-          "Uses 16-bit front-to-back ordering to reduce overdraw. WebXR eyes share one head-based order. Off draws in source or compacted order.",
         defaultValue: true,
         falseLabel: "Off",
         trueLabel: "On",
@@ -289,6 +210,7 @@ export const renderOptionGroups = [
       },
     ],
   },
+  depthOfFieldOptions,
   {
     title: "Material pipeline",
     description: "How splats blend with the Three.js scene.",

@@ -7,6 +7,7 @@ import type {
 import { LodTreeScheduler } from "../chunk-stream/LodTreeScheduler.js";
 export type Lcc2StreamSchedulerOptions = ChunkStreamSchedulerOptions;
 export type Lcc2StreamSourceOptions = ChunkStreamSourceOptions;
+/** @deprecated Use Lcc2StreamSourceOptions for initial settings and getSource(id) to change them. */
 export type Lcc2StreamSourceSettings = ChunkStreamSourceSettings;
 export type Lcc2StreamStats = ChunkStreamStats;
 /** Streams LCC2 splat files while retaining complete parent/child coverage. */

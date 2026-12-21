@@ -6,7 +6,7 @@ use crate::{
     ply::{PlyDecoder, PLY_MAGIC},
     splat_encode::{
         decode_quat_sog, decode_quat_spz, decode_quat_spz_legacy, decode_splat_sh_rgb,
-        encode_splat_opacity,
+        encode_splat_opacity, ShLookup,
     },
     spz::{SpzDecoder, SPZ_MAGIC},
 };
@@ -164,8 +164,10 @@ pub trait SplatReceiver: 'static {
         scratch.clear();
         scratch.extend(
             bytes
-                .chunks_exact(4)
-                .flat_map(|bytes| decode_quat_spz(u32::from_le_bytes(bytes.try_into().unwrap()))),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|bytes| decode_quat_spz(u32::from_le_bytes(*bytes))),
         );
         self.set_quat(base, count, scratch);
     }
@@ -180,8 +182,10 @@ pub trait SplatReceiver: 'static {
         scratch.clear();
         scratch.extend(
             bytes
-                .chunks_exact(3)
-                .flat_map(|bytes| decode_quat_spz_legacy(bytes.try_into().unwrap())),
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|bytes| decode_quat_spz_legacy(*bytes)),
         );
         self.set_quat(base, count, scratch);
     }
@@ -264,6 +268,22 @@ pub trait SplatReceiver: 'static {
     fn set_sh2(&mut self, base: usize, count: usize, sh2: &[f32]) {}
     fn set_sh3(&mut self, base: usize, count: usize, sh3: &[f32]) {}
     fn set_sh4(&mut self, base: usize, count: usize, sh4: &[f32]) {}
+
+    /// SPZ stores all bands together as a row of quantized RGB triples per splat.
+    fn set_sh_spz(&mut self, base: usize, degree: usize, bytes: &[u8], lookup: &ShLookup)
+    where
+        Self: Sized,
+    {
+        let stride = degree * (degree + 2);
+        let codes = bytes.as_chunks::<3>().0;
+        let mut offset = 0;
+        for (band, coefficients) in [3, 5, 7, 9].into_iter().enumerate().take(degree) {
+            self.set_sh_packed(base, codes.len() / stride, band + 1, |i, k| {
+                lookup.encode(codes[i * stride + offset + k])
+            });
+            offset += coefficients;
+        }
+    }
 
     /// Writes one SH band (1–4); `word` receives the splat and RGB coefficient indices.
     fn set_sh_packed<F: Fn(usize, usize) -> u32>(

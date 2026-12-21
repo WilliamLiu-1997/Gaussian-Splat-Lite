@@ -16,6 +16,8 @@ mod decoder;
 #[cfg(not(feature = "cli"))]
 mod morton;
 #[cfg(not(feature = "cli"))]
+mod procedural;
+#[cfg(not(feature = "cli"))]
 mod rad;
 #[cfg(not(feature = "cli"))]
 mod rad_lod;
@@ -23,8 +25,6 @@ mod rad_lod;
 mod raycast;
 #[cfg(not(feature = "cli"))]
 mod sog;
-#[cfg(not(feature = "cli"))]
-mod sort;
 #[cfg(not(feature = "cli"))]
 mod splats;
 #[cfg(all(target_arch = "wasm32", not(feature = "cli")))]

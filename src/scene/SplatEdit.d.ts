@@ -20,6 +20,8 @@ export declare enum SplatEditRgbaBlendMode {
 }
 /** @internal Edit group flag shared with the generate shaders. */
 export declare const EDIT_BLIND: number;
+/** @internal Texel of each row that holds an edit; texels 0-5 hold a selection. */
+export declare const EDIT_TEXEL: number;
 
 export type SplatEditSdfColor = {
   r?: number;
@@ -65,27 +67,17 @@ export declare class SplatEdit extends THREE.Object3D {
   addSdf(sdf: SplatEditSdf): void;
   removeSdf(sdf: SplatEditSdf): void;
 }
+/** @internal */
 export type SplatEditGroup =
   | { edit: SplatEdit; selections: SplatEditSdf[] }
   | { edit: SplatEditBlind; selections: SplatEditBlindField[] };
-/** Encodes SDF geometry/RGBA and edit operations as regular integer textures. */
-export declare class SplatEdits {
+/** @internal Encodes SDF geometry/RGBA and edit operations as one integer texture. */
+export declare class SplatEditTexture {
   hasBlind: boolean;
-  maxSdfs: number;
   numSdfs: number;
-  sdfData: Uint32Array;
-  sdfTexture: THREE.DataTexture;
-  maxEdits: number;
+  private data;
+  texture?: THREE.DataTexture;
   numEdits: number;
-  editData: Uint32Array;
-  editTexture: THREE.DataTexture;
-  constructor({
-    maxSdfs,
-    maxEdits,
-  }?: {
-    maxSdfs?: number | undefined;
-    maxEdits?: number | undefined;
-  });
   dispose(): void;
   update(
     groups: SplatEditGroup[],
@@ -98,9 +90,7 @@ export declare class SplatEdits {
   private ensureCapacity;
   private encodeEdit;
   private encodeSdf;
-  private setSdfUint;
-  private setSdfFloat;
-  private setEditUint;
-  private setEditFloat;
+  private setUint;
+  private setFloat;
   static emptyTexture: THREE.DataTexture;
 }

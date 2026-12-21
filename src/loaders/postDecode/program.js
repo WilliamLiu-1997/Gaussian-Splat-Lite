@@ -4,6 +4,7 @@ import {
   packInstructions,
   snapshotAttributes,
 } from "./compiler.js";
+
 const SPLAT_POST_DECODE_PROGRAM = Symbol("SplatPostDecodeProgram");
 class SplatPostDecodeProgramImpl {
   [SPLAT_POST_DECODE_PROGRAM] = true;

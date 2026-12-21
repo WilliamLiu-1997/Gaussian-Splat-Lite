@@ -1,11 +1,8 @@
-import { WorkerGroup, clusterers, computers } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import {
-  IndexArray,
-  PAGE_BYTES,
-  PagedArray,
-  sharedBuffer,
-} from "../rad/storage.js";
+import { sharedBuffer } from "#gsl/memory";
+import { Progress } from "../core/progress.js";
+import { IndexArray, PagedArray } from "../core/storage/PagedArray.js";
+import { PAGE_BYTES } from "../core/storage/spill.js";
+import { WorkerGroup, clusterers, computers } from "../core/workers.js";
 import {
   POSITION_BATCH_ROWS as BATCH,
   SPLIT_BUFFER_ROWS as BUFFERED,
@@ -17,7 +14,6 @@ import {
 } from "./lod-config.js";
 import { sortMorton } from "./morton.js";
 import { Positions } from "./positions.js";
-import { Centers, divide } from "./spatial-order.js";
 import {
   CUT_BYTES,
   CUT_SUFFIX_BYTES,
@@ -27,6 +23,7 @@ import {
   partRange,
   splitRange,
 } from "./spatial.js";
+import { Centers, divide } from "./spatial-order.js";
 
 // Bytes of a scanned row: its center and part.
 const SCANNED_BYTES = 16;
@@ -199,7 +196,7 @@ async function splitShared(
   const group = new WorkerGroup(
     threads,
     {
-      splitter: true,
+      type: "split",
       centers,
       order,
       ids,
@@ -432,7 +429,7 @@ async function cutLarge(workspace, positions, where, parts, fit, advance) {
   );
   const group = new WorkerGroup(
     threads,
-    { scanner: true, cancelled: workspace.cancelled },
+    { type: "scan", cancelled: workspace.cancelled },
     new Scanner(check),
     "Splitting",
     HEAP_MB,
@@ -473,9 +470,9 @@ async function cutLarge(workspace, positions, where, parts, fit, advance) {
         part: parts.indexOf(part),
         bound: part.box,
       }));
-      await pass({ kind: "bins", cuts: bins }, (batch) =>
-        batch.forEach((binned, i) => open[i].cut.merge(binned)),
-      );
+      await pass({ kind: "bins", cuts: bins }, (batch) => {
+        for (let i = 0; i < batch.length; i++) open[i].cut.merge(batch[i]);
+      });
       // Coincident centers divide by row, the first half first: their
       // batches go in order.
       let ordered = false;
@@ -536,7 +533,6 @@ export async function buildRegions(rows, limit) {
   const { workspace, levels, length, starts } = rows;
   const root = { start: 0, count: length };
   const leavesByLevel = levels.map(() => []);
-  let leafCount = 0;
   workspace.settle();
   // Region IDs span all levels until arrange() converts them to per-level rows.
   const RowId = length - 1 > 0xffffffff ? Float64Array : Uint32Array;
@@ -693,7 +689,6 @@ export async function buildRegions(rows, limit) {
           continue;
         }
         let at = node.start;
-        leafCount++;
         for (const level in node.lods) {
           const count = node.lods[level];
           leavesByLevel[level].push(node);
@@ -717,7 +712,7 @@ export async function buildRegions(rows, limit) {
     // The centers and the threads are gone: the cache may take their memory.
     workspace.settle();
     workspace.expect(0);
-    return { root, leavesByLevel, leafCount, order: arranged };
+    return { root, leavesByLevel, order: arranged };
   } catch (error) {
     arranged.dispose();
     throw error;

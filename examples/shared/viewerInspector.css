@@ -15,7 +15,7 @@
     .profiler-toggle.panel-open .toggle-icon,
     .profiler-toggle .builtin-tab-btn.active
   ) {
-  background-color: rgb(207 255 88 / 20%);
+  background-color: color-mix(in srgb, var(--viewer-accent) 20%, transparent);
 }
 
 .three-inspector.viewer-inspector
@@ -23,13 +23,13 @@
     .profiler-toggle.panel-open:hover .toggle-icon,
     .profiler-toggle .builtin-tab-btn.active:hover
   ) {
-  background-color: rgb(207 255 88 / 30%);
+  background-color: color-mix(in srgb, var(--viewer-accent) 30%, transparent);
 }
 
 .three-inspector.viewer-inspector .profiler-toggle {
-  --color-accent: #cfff58;
-  --text-primary: #f5f7f3;
-  --text-secondary: #9097a4;
+  --color-accent: var(--viewer-accent);
+  --text-primary: var(--viewer-heading);
+  --text-secondary: var(--viewer-subtle);
   position: relative;
   /* Expanded and detached panels must cover the toolbar widget. */
   z-index: 0;
@@ -37,8 +37,10 @@
   height: 2.35rem;
   flex-direction: row;
   border-radius: 0.65rem;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms
-    ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease;
 }
 
 .three-inspector.viewer-inspector .profiler-toggle:hover {
@@ -57,4 +59,11 @@
 .three-inspector.viewer-inspector .profiler-mini-panel,
 .three-inspector.viewer-inspector .detached-tab-panel {
   position: fixed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .toolbar-actions .three-inspector.viewer-inspector *,
+  body .toolbar-actions .three-inspector.viewer-inspector *::after {
+    transition-duration: 0.01ms;
+  }
 }

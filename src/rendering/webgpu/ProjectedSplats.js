@@ -1,24 +1,22 @@
 import * as THREE from "three";
-import {
-  IndirectStorageBufferAttribute,
-  StorageBufferAttribute,
-} from "three/webgpu";
-import { getUnjitteredProjection } from "../../addons/neuralDenoiseState.js";
+import { IndirectStorageBufferAttribute } from "three/webgpu";
+import { getMeanViewPose, getViews } from "../../utils/cameraViews.js";
+import { getUnjitteredProjection } from "../projectionJitter.js";
+import { compilePasses } from "../renderPasses.js";
 import { SPLATS_PER_INSTANCE } from "../SplatGeometry.js";
-import { getMeanViewPose, getViews } from "../rendererUtils.js";
+import { getSplatCapacity, getSplatTextureSize } from "../splatLayout.js";
 import { N, uniformBinding } from "../tsl/shaderUtils.js";
 import { splatViewportUniforms } from "../tsl/viewUniforms.js";
-import { makeGenerateUniforms } from "../uniforms.js";
-import { ProjectionCache, getProjectionCacheSize } from "./ProjectionCache.js";
-import { createProjectionKernel } from "./ProjectionKernel.js";
+import { blurVarianceScale } from "../uniforms.js";
+import { ProjectionCache } from "./ProjectionCache.js";
+import { ProjectionSlots, assertCompiled } from "./ProjectionSlots.js";
 import { RADIX_SORT_MODE_IDS, WebGPURadixSort } from "./RadixSort.js";
-const PROJECT_SLOTS = 8;
-const emptyGenerateTextures = Object.entries(makeGenerateUniforms()).filter(
-  ([, uniform]) => uniform.value?.isTexture,
-);
-function buffer(name) {
-  return { value: new StorageBufferAttribute(new Uint32Array(1), 1), name };
-}
+import {
+  bindBuffer,
+  makeUintBuffer,
+  resizeGpuUintBuffer,
+} from "./resizeGpuUintBuffer.js";
+
 /**
  * Stores in `jitter` the NDC translation that `jittered` adds to `base`, as
  * sub-pixel view offsets do. Returns false for any other difference.
@@ -43,12 +41,19 @@ function getProjectionJitter(jittered, base, jitter) {
   jitter.set(a[12] - b[12] - (a[8] - b[8]), a[13] - b[13] - (a[9] - b[9]));
   return true;
 }
-function bindBuffer(ref) {
-  // Stable binding names let projection slots share the same WGSL program.
-  return N.storage(ref.value, "uint")
-    .setName(ref.name)
-    .onObjectUpdate(() => ref.value);
+function eyeUniforms(suffix) {
+  return {
+    [`projectionMatrix${suffix}`]: { value: new THREE.Matrix4() },
+    [`renderToViewQuat${suffix}`]: { value: new THREE.Quaternion() },
+    [`renderToViewPos${suffix}`]: { value: new THREE.Vector3() },
+    [`renderToViewScale${suffix}`]: { value: 1 },
+    [`near${suffix}`]: { value: 0.1 },
+    [`far${suffix}`]: { value: 1000 },
+    [`renderSize${suffix}`]: { value: new THREE.Vector2() },
+    [`blurVariance${suffix}`]: { value: new THREE.Vector2() },
+  };
 }
+
 /** Fixed compute graph. Source mappings and storage may change without rebuilding shaders. */
 export class ProjectedSplats {
   constructor(renderer, uniforms) {
@@ -56,17 +61,15 @@ export class ProjectedSplats {
     this.uniforms = uniforms;
     // The GPU writes index and instance counts for the active draw mode.
     this.indirect = new IndirectStorageBufferAttribute(new Uint32Array(5), 1);
+    this.indirect.name = "gslDrawIndirect";
     this.error = null;
     this.cache = new ProjectionCache();
-    this.visibleCount = new StorageBufferAttribute(new Uint32Array(1), 1);
-    this.keys = buffer("gslProjectionKeys");
-    this.seeds = buffer("gslProjectionSeeds");
-    // Mono and WebXR stereo stay compiled for our lifetime.
-    this.slotSets = new Map();
+    this.visibleCount = makeUintBuffer("gslVisibleCount");
+    this.keys = makeUintBuffer("gslProjectionKeys");
     this.shrinkViews = false;
     this.onSessionEnd = () => {
       this.shrinkViews = true;
-      this.onViewsReleased?.();
+      this.onViewsChanged?.();
     };
     this.matrix = new THREE.Matrix4();
     this.translation = new THREE.Matrix4();
@@ -80,15 +83,9 @@ export class ProjectedSplats {
     this.limits = renderer.backend.device.limits;
     this.state = {
       ...uniforms,
-      projectionMatrix: { value: new THREE.Matrix4() },
-      renderToViewQuat: { value: new THREE.Quaternion() },
-      renderToViewPos: { value: new THREE.Vector3() },
-      renderToViewScale: { value: 1 },
-      near: { value: 0.1 },
-      far: { value: 1000 },
-      renderSize: { value: new THREE.Vector2() },
-      // Projected records of each eye start one capacity after the last.
-      viewStride: { value: 1 },
+      ...eyeUniforms(""),
+      ...eyeUniforms("1"),
+      viewCount: { value: 1 },
       sortDirection: { value: new THREE.Vector3() },
       sortOffset: { value: new THREE.Vector3() },
       sortRadial: { value: false },
@@ -100,11 +97,9 @@ export class ProjectedSplats {
       indexCount: { value: 0 },
     };
     // Every view, including each WebXR eye, draws one compact sorted order.
-    const count = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toReadOnly()
-      .element(0);
+    const count = bindBuffer(this.visibleCount).toReadOnly().element(0);
     this.sorter = new WebGPURadixSort(1, this.keys, {
+      backend: renderer.backend,
       count,
       mode: uniformBinding(this.state, "sortMode", "uint"),
       maxComputeWorkgroupsPerDimension:
@@ -114,12 +109,8 @@ export class ProjectedSplats {
         this.limits.maxBufferSize,
       ),
     });
-    const drawArgs = N.storage(this.indirect, "uint").setName(
-      "gslDrawIndirect",
-    );
-    const counter = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toAtomic();
+    const drawArgs = bindBuffer(this.indirect);
+    const counter = bindBuffer(this.visibleCount).toAtomic();
     this.resetCount = N.Fn(() => {
       N.atomicStore(counter.element(0), N.uint(0));
     })()
@@ -137,146 +128,83 @@ export class ProjectedSplats {
     })()
       .compute(1, [1])
       .setName("Splat visible draw arguments");
-    for (const eyes of [1, 2]) this.createSlotSet(eyes);
-    const commonNodes = [this.resetCount, this.finish, ...this.sorter.nodes];
-    this.nodes = [
-      ...commonNodes,
-      ...Array.from(this.slotSets.values()).flatMap((set) =>
-        set.slots.map((slot) => slot.node),
-      ),
-    ];
-    this.ready = renderer
-      .compileComputeAsync([
-        ...commonNodes,
-        ...Array.from(this.slotSets.values(), (set) => set.slots[0].node),
-      ])
-      .then(() => {
-        for (const set of this.slotSets.values()) set.compiled = 1;
+    this.slots = new ProjectionSlots(
+      () => this.createBindings(),
+      (node) => {
+        void this.kernelWork.then(() => node.dispose());
+      },
+    );
+    this.nodes = [this.resetCount, this.finish, ...this.sorter.nodes];
+    this.initialized = false;
+    renderer.xr.addEventListener("sessionend", this.onSessionEnd);
+  }
+
+  warmup(base, pickPasses) {
+    const { renderer } = this;
+    this.ready = base
+      .compileOnce(async () => {
+        const startup = [
+          ...this.nodes,
+          ...this.slots.base.map(({ node }) => node),
+        ];
+        const compute = renderer.compileComputeAsync(startup);
+        await compilePasses(renderer, pickPasses, compute);
+        assertCompiled(renderer, startup);
+        this.initialized = true;
       })
       .catch((error) => {
         this.error = error;
       });
-    // Kernel preparation runs in order: startup slots, then each shrink.
-    this.kernelWork = this.ready
-      .then(() => this.compileSlots())
-      .catch((error) => {
-        this.error = error;
-      });
-    renderer.xr.addEventListener("sessionend", this.onSessionEnd);
+    this.kernelWork = this.ready;
   }
-  createSlot(eyeCount) {
-    const uniforms = {
-      ...this.state,
-      ...makeGenerateUniforms(),
-    };
-    const keys = bindBuffer(this.keys);
-    const seeds = bindBuffer(this.seeds);
-    // Compact slot of each mapped Splat, read by the first sort pass.
-    const sortValues = N.storage(this.sorter.inputValues, "uint")
-      .setName("gslSortInputValues")
-      .onObjectUpdate(() => this.sorter.inputValues);
-    const counter = N.storage(this.visibleCount, "uint")
-      .setName("gslVisibleCount")
-      .toAtomic();
+
+  createBindings() {
     return {
-      uniforms,
-      node: createProjectionKernel({
-        uniforms,
-        eyeCount,
-        keys,
-        seeds,
-        sortValues,
-        counter,
-        cache: this.cache,
-      }),
+      uniforms: this.state,
+      keys: bindBuffer(this.keys),
+      sortValues: bindBuffer(this.sorter.inputValues, "gslSortInputValues"),
+      counter: bindBuffer(this.visibleCount).toAtomic(),
+      cache: this.cache,
     };
   }
-  /** Projection uniforms of the precompiled eyes after the first. */
-  ensureEyeUniforms(eyeCount) {
-    for (let eye = 1; eye < eyeCount; eye++) {
-      if (this.state[`projectionMatrix${eye}`]) continue;
-      Object.assign(this.state, {
-        [`projectionMatrix${eye}`]: { value: new THREE.Matrix4() },
-        [`renderToViewQuat${eye}`]: { value: new THREE.Quaternion() },
-        [`renderToViewPos${eye}`]: { value: new THREE.Vector3() },
-        [`renderToViewScale${eye}`]: { value: 1 },
-        [`near${eye}`]: { value: 0.1 },
-        [`far${eye}`]: { value: 1000 },
-        [`renderSize${eye}`]: { value: new THREE.Vector2() },
-      });
-    }
-  }
-  createSlotSet(eyeCount) {
-    this.ensureEyeUniforms(eyeCount);
-    this.slotSets.set(eyeCount, {
-      compiled: 0,
-      slots: Array.from({ length: PROJECT_SLOTS }, () =>
-        this.createSlot(eyeCount),
-      ),
+
+  compileModifierProgram(program, picker) {
+    const ready = this.kernelWork.then(() => {
+      if (this.disposed || program.disposed) return;
+      if (this.error) throw this.error;
+
+      const passes = picker.warmupPasses(program);
+      const compute = this.slots.prepareModifierProgram(this.renderer, program);
+      return compilePasses(this.renderer, passes, compute);
     });
+    this.kernelWork = ready.catch(() => {});
+    return ready;
   }
-  /** Let Three schedule the remaining slots, then publish the completed set. */
-  async compileSlots() {
-    if (this.disposed || this.error) return;
-    const sets = Array.from(this.slotSets.values());
-    await this.renderer.compileComputeAsync(
-      sets.flatMap(({ slots }) => slots.slice(1).map(({ node }) => node)),
-    );
-    // Progress counts completed pipelines, not a ready prefix of the slots.
-    for (const set of sets) set.compiled = set.slots.length;
-  }
-  /** The selected, precompiled mode for mono or WebXR stereo. */
-  getSlots(eyeCount) {
-    const set = this.slotSets.get(eyeCount);
-    if (!set) {
-      throw new RangeError("WebGPU Splat projection supports one or two views");
-    }
-    return set.compiled === set.slots.length
-      ? set.slots
-      : set.slots.slice(0, set.compiled);
-  }
+
   /** Compact storage and refresh existing bindings without compiling or stopping draws. */
-  shrinkResources(getCount) {
-    const shrink = this.kernelWork.then(() => this.compact(getCount));
+  shrinkResources(getAccumulator) {
+    const shrink = this.kernelWork.then(() => this.compact(getAccumulator()));
     this.kernelWork = shrink.catch(() => {});
     return shrink;
   }
-  async compact(getCount) {
+  async compact(accumulator) {
     if (this.error) throw this.error;
     if (this.disposed) return;
     // Read both now: models can load and an XR session can start while
     // startup slots compile.
     const { xr } = this.renderer;
     const views = xr.isPresenting ? getViews(xr.getCamera()).length : 1;
-    const resized = this.resize(getCount(), views, true);
-    const seedsResized = this.resizeBuffer(
-      this.seeds,
-      this.uniforms.stochastic.value ? this.capacity : 1,
-    );
-    const refresh = new Set(resized || seedsResized ? this.nodes : []);
-    // Idle slots must release source textures of removed models. The next
-    // dispatch fills active slots again; compiled shader graphs stay intact.
-    for (const { slots } of this.slotSets.values()) {
-      for (const { uniforms, node } of slots) {
-        for (const [name, { value }] of emptyGenerateTextures) {
-          if (uniforms[name].value !== value) {
-            uniforms[name].value = value;
-            refresh.add(node);
-          }
-        }
-      }
-    }
-    if (resized || seedsResized) this.projectedInputs.length = 0;
+    const buffersChanged = this.resize(accumulator.numSplats, views, true);
+    const refresh = new Set(buffersChanged ? this.nodes : []);
+    this.slots.compact(refresh, buffersChanged, this.renderer.backend);
+    if (buffersChanged) this.projectedInputs.length = 0;
     // Preparing a compiled node again only refreshes its uniforms and bind
     // groups. Dispose follows this in the queue.
     if (refresh.size) await this.renderer.compileComputeAsync([...refresh]);
   }
   vertexData(camera, stochastic) {
-    const multiView = getViews(camera)[0] !== camera;
-    const eye = multiView ? N.cameraIndex : N.uint(0);
-    const stride = uniformBinding(this.state, "viewStride", "uint");
-    // Compute the eye offset before looking up its order.
-    const base = eye.mul(stride).toVar();
+    const views = getViews(camera);
+    const multiView = views[0] !== camera;
     const i = N.uint(N.instanceIndex)
       .mul(SPLATS_PER_INSTANCE)
       .add(N.uint(N.positionGeometry.z));
@@ -304,33 +232,25 @@ export class ProjectedSplats {
     // cache load, including the unused tail of the final instance.
     N.If(i.lessThan(count), () => {
       // Every eye draws the one shared order of compact slots.
-      const cacheIndex = i.toVar();
-      const loadOrdered = () => {
-        cacheIndex.assign(
-          N.storage(this.sorter.ordering, "uint")
-            .onObjectUpdate(() => this.sorter.ordering)
-            .toReadOnly()
-            .element(i),
-        );
-      };
-      if (stochastic) {
-        // Unsorted stochastic draws read compacted slots directly.
-        N.If(
-          uniformBinding(this.uniforms, "stochasticOrdering", "bool"),
-          loadOrdered,
-        );
-      } else {
-        loadOrdered();
-      }
+      const cacheIndex = N.storage(this.sorter.ordering, "uint")
+        .onObjectUpdate(() => this.sorter.ordering)
+        .toReadOnly()
+        .element(i)
+        .toVar();
+      // The two front-to-back passes return the keys in draw order.
       stochasticSeed?.assign(
-        bindBuffer(this.seeds).toReadOnly().element(cacheIndex),
+        bindBuffer(this.keys).toReadOnly().element(i).shiftRight(16),
       );
+      const coord = this.cache.coord(cacheIndex);
+      if (views.length === 2)
+        coord.y.assign(coord.y.mul(2).add(N.int(N.cameraIndex)));
       const projected = this.cache.read(
-        base.add(cacheIndex),
+        coord,
         pixelScale,
         centerRange,
         uniformBinding(this.state, "projectionJitter", "vec2"),
         projectionMatrix,
+        uniformBinding(this.uniforms, "maxStdDev", "float"),
       );
       clipPosition.assign(projected.clipPosition);
       packedSplat.assign(projected.packedSplat);
@@ -344,85 +264,59 @@ export class ProjectedSplats {
       viewportOrigin: view.viewportOrigin,
     };
   }
-  resizeBuffer(ref, count) {
-    const attribute = ref.value;
-    if (attribute.count === count) return false;
-    const array = new Uint32Array(count);
-    // Projection slots and draw materials may be idle during a resize. Keep
-    // their shared attribute so none retains the old CPU array.
-    attribute.dispose();
-    attribute.array = array;
-    attribute.count = count;
-    return true;
-  }
-  resize(count, views, shrink = false) {
-    const required = Math.max(1, count);
-    const bytes = required * 4;
-    const byteLimit = Math.min(
-      this.limits.maxStorageBufferBindingSize,
-      this.limits.maxBufferSize,
-    );
-    if (bytes > byteLimit) {
+  capacityFor(count, shrink) {
+    const limit = this.sorter.maxCapacity;
+    if (count > limit) {
       throw new RangeError(
-        `WebGPU sort requires ${bytes} bytes per index buffer; device binding limit is ${this.limits.maxStorageBufferBindingSize}. Request higher requiredLimits when creating WebGPURenderer or reduce resident Splats.`,
+        `WebGPU sort requires ${count * 4} bytes per index buffer; device binding limit is ${this.limits.maxStorageBufferBindingSize}. Request higher requiredLimits when creating WebGPURenderer or reduce resident Splats.`,
       );
     }
-    const limit = Math.floor(byteLimit / 4);
-    // Amortize small mapping changes without tying shader graphs to capacity.
-    const capacity = shrink
-      ? required
-      : required <= this.capacity
-        ? this.capacity
-        : Math.min(
-            limit,
-            Math.max(
-              required,
-              2048,
-              Math.ceil((this.capacity * 1.5) / 2048) * 2048,
-            ),
-          );
+    return getSplatCapacity(count, this.capacity, limit, shrink);
+  }
+
+  resize(count, views, shrink = false) {
+    const capacity = this.capacityFor(count, shrink);
     const viewCapacity =
       shrink || this.shrinkViews ? views : Math.max(views, this.viewCapacity);
     this.shrinkViews = false;
     if (capacity === this.capacity && viewCapacity === this.viewCapacity)
       return false;
-    const size = getProjectionCacheSize(capacity * viewCapacity, this.limits);
-    this.resizeBuffer(this.keys, capacity);
-    this.sorter.resize(capacity, shrink);
-    this.cache.resize(size);
+
+    // Empty bindings need one element, which must not count toward growth.
+    const slots = Math.max(1, capacity);
+    const size = getSplatTextureSize(
+      slots,
+      this.limits,
+      undefined,
+      viewCapacity,
+    );
+    this.projectedInputs.length = 0;
+    resizeGpuUintBuffer(this.renderer.backend, this.keys, slots);
+    this.sorter.resize(slots, shrink);
+    this.cache.resize(size, viewCapacity);
     this.capacity = capacity;
     this.viewCapacity = viewCapacity;
-    this.state.viewStride.value = capacity;
     return true;
   }
-  render(accumulator, camera, geometry, radial, fastSort) {
+  render(accumulator, camera, geometry, radial, fastSort, poseViews) {
     if (this.error) throw this.error;
     const cameras = getViews(camera);
     const multiView = cameras[0] !== camera;
     // WebXR eyes share one generated, culled, compacted and sorted set, like
     // one head; each eye still gets its exact projection.
-    const slots = this.disposed ? [] : this.getSlots(cameras.length);
-    if (slots.length === 0) {
-      // Draw nothing only during the initial precompile.
+    if (this.disposed || !this.initialized) {
       geometry.setIndirect(null);
       geometry.instanceCount = 0;
       return false;
     }
+    if (cameras.length > 2)
+      throw new RangeError("WebGPU Splat projection supports one or two views");
     this.resize(accumulator.numSplats, cameras.length);
     const { uniforms } = this;
     const stochastic = uniforms.stochastic.value;
-    // Only stochastic draws read seeds; sorted rendering keeps one entry.
-    this.resizeBuffer(this.seeds, stochastic ? this.capacity : 1);
-    // Unsorted stochastic draws need no keys or sort.
-    const sortMode = !stochastic
-      ? fastSort
-        ? "fast"
-        : "full"
-      : uniforms.stochasticOrdering.value
-        ? "front"
-        : null;
-    if (sortMode) this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
-    this.state.sortRadial.value = radial;
+    const sortMode = stochastic ? "front" : fastSort ? "fast" : "full";
+    this.state.sortMode.value = RADIX_SORT_MODE_IDS[sortMode];
+    this.state.sortRadial.value = !stochastic && radial;
     // Denoising exposes its unjittered projection during scene capture. Project and
     // sort without the jitter so a still view reuses the compute results;
     // drawing applies the jitter as an NDC translation.
@@ -450,20 +344,26 @@ export class ProjectedSplats {
     inputs[length++] = accumulator.viewOrigin.z;
     inputs[length++] = cameras.length;
     inputs[length++] = geometry.index.count;
-    inputs[length++] = stochastic;
     // Each mode keys only the sort options it reads.
-    inputs[length++] = !stochastic && radial;
+    inputs[length++] = this.state.sortRadial.value;
     inputs[length++] = sortMode;
     inputs[length++] = uniforms.maxStdDev.value;
     inputs[length++] = uniforms.minPixelRadius.value;
     inputs[length++] = uniforms.minAlpha.value;
     inputs[length++] = uniforms.preBlurAmount.value;
     inputs[length++] = uniforms.blurAmount.value;
+    inputs[length++] = uniforms.depthOfField.value.x;
+    inputs[length++] = uniforms.depthOfField.value.y;
     inputs[length++] = uniforms.clipXY.value;
     inputs[length++] = uniforms.focalAdjustment.value;
-    for (const { node } of accumulator.mapping)
+    for (const { node } of accumulator.mapping) {
       inputs[length++] = node.layers.mask;
+      inputs[length++] = node.shaderModifierStack;
+      if (node.shaderModifierStack)
+        inputs[length++] = node.shaderModifierStack.version;
+    }
     for (const view of cameras) {
+      if (multiView) inputs[length++] = poseViews.includes(view);
       for (const value of view.matrixWorld.elements) inputs[length++] = value;
       for (const value of (monoProjection ?? view.projectionMatrix).elements)
         inputs[length++] = value;
@@ -481,11 +381,27 @@ export class ProjectedSplats {
       return true;
     // A failed or partially submitted update must not reuse the old snapshot.
     this.projectedInputs.length = 0;
+    this.state.viewCount.value = cameras.length;
     cameras.forEach((view, eye) => {
       this.setEye(eye, view, monoProjection, accumulator);
     });
-    this.setSortPose(cameras, accumulator);
-    this.dispatch(slots, cameras, accumulator, sortMode);
+    this.setSortPose(poseViews, accumulator);
+    const pending = [this.resetCount];
+    const { inspector } = this.renderer;
+    const profiling = inspector.isRendererInspector && inspector.enabled;
+    if (profiling) pending.name = "Splats / Projection";
+    this.slots.dispatch(this.renderer, accumulator, cameras, pending);
+    pending.push(this.finish);
+    const sort = this.sorter.prepare(accumulator.numSplats, sortMode);
+    if (profiling && sort.length) {
+      // The Inspector times one compute call at a time.
+      sort.name = "Splats / Radix sort";
+      this.renderer.compute(pending);
+      this.renderer.compute(sort);
+    } else {
+      pending.push(...sort);
+      this.renderer.compute(pending);
+    }
     this.pendingInputs = this.projectedInputs;
     this.projectedInputs = inputs;
     return true;
@@ -504,6 +420,11 @@ export class ProjectedSplats {
     const renderSize = state[`renderSize${suffix}`].value;
     renderSize.copy(this.uniforms.renderSize.value);
     if (viewport) renderSize.set(viewport.z, viewport.w);
+    const blurScale = blurVarianceScale(renderSize.y);
+    state[`blurVariance${suffix}`].value.set(
+      this.uniforms.preBlurAmount.value * blurScale,
+      this.uniforms.blurAmount.value * blurScale,
+    );
     this.matrix
       .copy(view.matrixWorld)
       .invert()
@@ -526,64 +447,24 @@ export class ProjectedSplats {
       this.viewPosition,
     );
   }
-  /**
-   * Generates, projects, compacts and sorts the meshes any view draws. Sorted
-   * modes also visit hidden meshes, which only mark their keys absent.
-   */
-  dispatch(slots, views, accumulator, sortMode) {
-    const pending = [this.resetCount];
-    let slotCount = 0;
-    for (const { node, base, count, matrixWorld } of accumulator.mapping) {
-      const drawn = views.some((view) => view.layers.test(node.layers));
-      // Sorting reads a key for every mapped Splat, including hidden meshes.
-      if (!drawn && !sortMode) continue;
-      // A slot's uniforms can only be changed after its preceding batch has
-      // been submitted. Keep the last batch open for draw arguments and sorting.
-      if (slotCount === slots.length) {
-        this.renderer.compute(pending);
-        pending.length = 0;
-        slotCount = 0;
-      }
-      const slot = slots[slotCount++];
-      if (drawn) {
-        accumulator.prepareUniforms(node, slot.uniforms, matrixWorld);
-      } else {
-        // Three prepares bindings even when targetCount is zero. A reused
-        // slot must not bind textures whose source has already been disposed.
-        for (const [name, { value }] of emptyGenerateTextures)
-          slot.uniforms[name].value = value;
-      }
-      slot.uniforms.targetBase.value = base;
-      // Hidden meshes read no source data; each Splat fails visibility.
-      slot.uniforms.targetCount.value = drawn ? count : 0;
-      slot.node.count = count;
-      pending.push(slot.node);
-    }
-    pending.push(this.finish);
-    if (sortMode)
-      pending.push(...this.sorter.prepare(accumulator.numSplats, sortMode));
-    this.renderer.compute(pending);
-  }
   dispose() {
-    if (this.disposed) return;
+    if (this.disposed) return this.kernelWork;
     this.disposed = true;
     this.projectedInputs.length = 0;
     this.pendingInputs.length = 0;
     this.renderer.xr.removeEventListener("sessionend", this.onSessionEnd);
-    void this.kernelWork.then(() => this.disposeResources());
+    this.kernelWork = this.kernelWork.then(() => this.disposeResources());
+    return this.kernelWork;
   }
   disposeResources() {
-    for (const { slots } of this.slotSets.values())
-      for (const { node } of slots) node.dispose();
+    this.slots.dispose();
     this.resetCount.dispose();
     this.finish.dispose();
-    this.slotSets.clear();
     this.nodes.length = 0;
     this.sorter.dispose();
     this.cache.dispose();
     this.visibleCount.dispose();
-    this.keys.value.dispose();
-    this.seeds.value.dispose();
+    this.keys.dispose();
     this.indirect.dispose();
   }
 }

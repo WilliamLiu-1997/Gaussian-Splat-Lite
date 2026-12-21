@@ -1,7 +1,8 @@
-import { SKIP_BLEND } from "../rad/parallel.js";
-import { Progress } from "../rad/progress.js";
-import { IndexArray, Permutation } from "../rad/storage.js";
-import { SH_DIMS } from "./splats.js";
+import { SH_DIMS } from "../core/lod/records.js";
+import { SKIP_BLEND } from "../core/lod/round.js";
+import { Progress } from "../core/progress.js";
+import { IndexArray } from "../core/storage/PagedArray.js";
+import { Permutation } from "../core/storage/Permutation.js";
 
 // Collection consumes the temporary tree's geometry and leaf references.
 // `ranges` holds the first level of each node, then how many levels before

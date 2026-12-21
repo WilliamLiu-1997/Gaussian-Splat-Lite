@@ -15,6 +15,7 @@ import {
   SPLAT_POST_DECODE_MISSING_ARGUMENT,
 } from "./protocol.js";
 import { instructionWidth } from "./registers.js";
+
 // Packed log-scales have only 65536 possible inputs. Populate on demand so
 // small pages do not pay for a full table, and reuse it across worker loads.
 let scaleValues;
@@ -93,8 +94,6 @@ function readAttributeBlock(
     for (let lane = 0; lane < blockCount; lane += 1) {
       const storageIndex = blockStart + (sourceIndices?.[lane] ?? lane);
       const fileIndex = sourceIds?.[storageIndex] ?? storageIndex;
-      if (fileIndex >= attribute.count)
-        throw new Error("postDecode attribute does not cover source indices");
       registers[componentOutput + lane] = read(
         data,
         attribute.byteOffset +

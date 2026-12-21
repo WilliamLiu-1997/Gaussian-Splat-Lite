@@ -65,12 +65,7 @@ export declare const InputField: {
 export type InputField = (typeof InputField)[keyof typeof InputField];
 /** @internal */
 export type SplatPostDecodeValueType =
-  | "float"
-  | "bool"
-  | "vec2"
-  | "vec3"
-  | "vec4"
-  | "quaternion";
+  "float" | "bool" | "vec2" | "vec3" | "vec4" | "quaternion";
 /** @internal */
 export declare const TYPE_WIDTHS: Record<SplatPostDecodeValueType, number>;
 /** @internal */
@@ -174,7 +169,6 @@ export type PostDecodeSplatData = {
   numSplats: number;
   splat0: Uint32Array;
   splat1: Uint32Array;
-  sortCenters: Float32Array;
   /** Original RAD node indices for attributes after non-leaf records are omitted. */
   sourceIds?: Uint32Array;
   shPalette?: Uint32Array;

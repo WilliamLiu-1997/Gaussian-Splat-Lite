@@ -1,16 +1,18 @@
-import { emptyOrdering } from "../uniforms.js";
-import { OrderingTexture } from "./OrderingTexture.js";
 import { createWebGLSplatMaterial } from "./SplatMaterial.js";
-import { uploadU32DataTextureRows } from "./textureUtils.js";
-/** WebGL materials and ordering-texture uploads. */
+/** Classic WebGL draw materials. */
 export class WebGLSplatBackend {
   constructor(renderer, uniforms, options) {
     this.renderer = renderer;
-    this.uniforms = uniforms;
     this.kind = "webgl";
-    this.ordering = new OrderingTexture();
-    this.sortedMaterial = createWebGLSplatMaterial(uniforms, options, false);
-    this.stochasticMaterial = createWebGLSplatMaterial(uniforms, options, true);
+    const createMaterial = (stochastic) =>
+      createWebGLSplatMaterial(
+        renderer.capabilities,
+        uniforms,
+        options,
+        stochastic,
+      );
+    this.sortedMaterial = createMaterial(false);
+    this.stochasticMaterial = createMaterial(true);
     const extension = renderer
       .getContext()
       .getExtension("WEBGL_provoking_vertex");
@@ -19,33 +21,7 @@ export class WebGLSplatBackend {
   selectMaterial(stochastic) {
     return stochastic ? this.stochasticMaterial : this.sortedMaterial;
   }
-  getOrderingCapacity(count) {
-    return this.ordering.getCapacity(count);
-  }
-  get cpuOrdering() {
-    return this.ordering.data;
-  }
-  setCPUOrdering(update) {
-    this.uniforms.ordering.value = this.ordering.update(
-      update,
-      (texture, rows) => {
-        uploadU32DataTextureRows(
-          this.renderer,
-          texture,
-          texture.image.width,
-          rows,
-          update.ordering,
-        );
-      },
-    );
-  }
-  /** Unsorted draws read no ordering; the next sort allocates it again. */
-  releaseOrdering() {
-    this.ordering.dispose();
-    this.uniforms.ordering.value = emptyOrdering;
-  }
   dispose() {
-    this.ordering.dispose();
     this.sortedMaterial.dispose();
     this.stochasticMaterial.dispose();
   }

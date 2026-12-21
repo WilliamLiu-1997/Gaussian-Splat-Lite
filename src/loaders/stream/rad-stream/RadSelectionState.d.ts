@@ -1,14 +1,23 @@
 import type { RadStreamSourceMetadata } from "./RadStreamLoader.js";
 import type { RadStreamSelection } from "./radFade.js";
-import type { RadLodRequest, RadLodSelection, RadSourceCut } from "./radLod.js";
+import type {
+  RadChunkedCut,
+  RadLodRequest,
+  RadLodSelection,
+} from "./radLod.js";
+
+type SourceMetadata = ReadonlyMap<
+  number,
+  RadStreamSourceMetadata["header"]["meta"]
+>;
 export type RadSelectionRequest = RadLodRequest & {
   /** Fade baseline: the preparing cut, or the displayed cut when none is pending. */
-  previousId?: number;
+  previousId: number;
   /** Retain the displayed cut if preparation is cancelled. */
   displayedId?: number;
   /** Retain a waiting cut that may start preparation while traversal runs. */
   readyId?: number;
-  fade?: boolean;
+  fade: boolean;
 };
 export type RadSelectionReply = RadStreamSelection & {
   retainedBytes: number;
@@ -19,15 +28,13 @@ export declare class RadSelectionState {
   private readonly cuts;
   private nextId;
   /** Copy the displayed cut for a physical relocation without changing its ID. */
-  snapshot(id: number): RadSourceCut[];
+  snapshot(id: number, metaBySource: SourceMetadata): RadChunkedCut[];
   removeSource(source: number): void;
   get byteLength(): number;
   prepare(
-    metaBySource: ReadonlyMap<
-      number,
-      RadStreamSourceMetadata["header"]["meta"]
-    >,
+    metaBySource: SourceMetadata,
     selected: RadLodSelection,
     { previousId, displayedId, readyId, fade }: RadSelectionRequest,
   ): RadSelectionReply;
 }
+export {};

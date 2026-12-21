@@ -19,6 +19,7 @@ import { WebGPUDenoisePasses } from "./neuralDenoisePasses.js";
 import { createNeuralDenoiseState } from "./neuralDenoiseState.js";
 import { neuralDenoiseModels } from "./neuralDenoiseWeights.js";
 import { StochasticCoverage } from "./stochasticCoverage.js";
+
 // The renderer's noise has 32 phases, so a still view's frames repeat after 32
 // and their mean stops getting cleaner there. The noise lies over the pixels
 // of the target, so the node draws the scene into a target with a margin, at
@@ -134,6 +135,12 @@ export class NeuralDenoiseNode extends Node {
   /** The denoised image, for chaining effects. */
   getTextureNode() {
     return this.outputColor;
+  }
+  /** The current scene capture before denoising, resolved when MSAA is enabled. */
+  getSourceTextureNode() {
+    const viewport = N.uniform(this.source.viewport);
+    const pixel = N.uv().mul(viewport.zw).add(viewport.xy);
+    return N.passTexture(this, this.source.texture).load(N.ivec2(pixel));
   }
   setSize(width, height) {
     this.state.setSize(width, height);

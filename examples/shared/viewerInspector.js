@@ -36,16 +36,9 @@ export class ViewerInspector extends Inspector {
       this._lastRenderedFinishTime = 0;
       this.statsData.clear();
     }
-    if (!recording && this._rAFId !== null) {
-      // Cancel a queued resolve before disabling its GPU timestamp queries.
-      cancelAnimationFrame(this._rAFId);
-      this._rAFId = null;
-      this._resolveTimestampPromise = null;
-    }
     if (!recording && this.timeline.isRecording)
       this.timeline.toggleRecording();
     this.enabled = recording;
-    this.getRenderer().backend.trackTimestamp = recording;
   }
 
   begin() {
@@ -72,7 +65,7 @@ export class ViewerInspector extends Inspector {
     let elapsed = 0;
 
     const latest = this.frames[this.frames.length - 1];
-    // r187's rendered-frame delta includes skipped ticks. Measure elapsed
+    // Three's rendered-frame delta includes skipped ticks. Measure elapsed
     // wall time once so skipped ticks count as time, including while idle.
     for (let i = this.frames.length - 1; i > 0; i--) {
       const frame = this.frames[i];
@@ -82,18 +75,5 @@ export class ViewerInspector extends Inspector {
     }
 
     return elapsed > 0 ? (renderedFrames * 1000) / elapsed : 0;
-  }
-
-  finish() {
-    super.finish();
-
-    const frame = this.lastFrame;
-    // Empty ticks have no GPU timestamps to resolve. Refresh the native
-    // counters and graphs here so they also reach zero while idle.
-    if (frame.renders.length === 0 && frame.computes.length === 0) {
-      frame.resolvedRender = true;
-      frame.resolvedCompute = true;
-      this.resolveFrame(frame);
-    }
   }
 }

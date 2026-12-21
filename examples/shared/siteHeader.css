@@ -1,0 +1,235 @@
+@import "../theme.css";
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+:root {
+  --site-header-height: 52px;
+  view-transition-name: none;
+}
+
+/* Keep the links live while the page and active underline fade. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: 160ms;
+}
+
+.site-page {
+  display: grid;
+  grid-template: var(--site-header-height) minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+  background: inherit;
+}
+
+.site-header + * {
+  view-transition-name: page;
+  background: inherit;
+}
+
+.site-header {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding-inline: clamp(8px, 2vw, 10px);
+  border-bottom: 1px solid var(--viewer-border);
+  background: linear-gradient(
+    to bottom,
+    var(--viewer-raised),
+    var(--viewer-surface)
+  );
+  font:
+    600 15px / 1 system-ui,
+    sans-serif;
+}
+
+.site-brand,
+.site-nav a {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-brand {
+  justify-self: start;
+  color: var(--viewer-heading);
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.035em;
+}
+
+.site-brand-accent {
+  background: linear-gradient(
+    135deg in oklab,
+    var(--viewer-accent-dark) 39%,
+    var(--viewer-accent-light) 61%
+  );
+  background-clip: text;
+  color: transparent;
+}
+
+.site-brand::before {
+  width: 40px;
+  height: 40px;
+  background: var(--viewer-logo) center / contain no-repeat;
+  content: "";
+}
+
+.site-nav {
+  display: flex;
+  height: 100%;
+  gap: clamp(12px, 2.5vw, 30px);
+}
+
+.site-nav a {
+  position: relative;
+  color: var(--viewer-muted);
+}
+
+.site-nav a:is(:hover, [aria-current="page"]) {
+  color: var(--viewer-accent-text);
+}
+
+.site-nav a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--viewer-accent);
+  view-transition-name: match-element;
+}
+
+.site-github {
+  display: grid;
+  place-items: center;
+  color: light-dark(#222, #f5f5f5);
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+
+.site-github:hover {
+  background-color: var(--viewer-hover);
+}
+
+.site-header :focus-visible {
+  outline-offset: -2px;
+}
+
+.site-actions,
+#theme,
+#theme button {
+  display: flex;
+  align-items: center;
+}
+
+.site-actions {
+  justify-self: end;
+  gap: 14px;
+}
+
+#theme {
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 8px;
+  background: var(--viewer-background);
+  color: var(--viewer-muted);
+  font-size: 12px;
+}
+
+#theme button {
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+#theme button:hover {
+  background: var(--viewer-hover);
+  color: var(--viewer-heading);
+}
+
+#theme button[aria-pressed="true"] {
+  background: var(--viewer-selected);
+  color: var(--viewer-accent-text);
+}
+
+#theme svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 760px) {
+  .site-brand span,
+  #theme span {
+    display: none;
+  }
+
+  .site-actions {
+    gap: 6px;
+  }
+
+  #theme button {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+@media (max-width: 540px) {
+  .site-header {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .site-nav {
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .site-brand::before,
+  .site-github,
+  .site-github svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 390px) {
+  .site-nav {
+    gap: 7px;
+    font-size: 12px;
+  }
+
+  #theme button {
+    width: 25px;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-brand {
+    display: none;
+  }
+}

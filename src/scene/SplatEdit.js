@@ -24,6 +24,8 @@ export const SplatEditRgbaBlendMode = {
 };
 /** @internal Edit group flag shared with the generate shaders. */
 export const EDIT_BLIND = 1 << 9;
+/** @internal Texel of each row that holds an edit; texels 0-5 hold a selection. */
+export const EDIT_TEXEL = 6;
 
 /** A signed-distance shape carrying optional color and opacity channels. */
 export class SplatEditSdf extends THREE.Object3D {
@@ -61,7 +63,8 @@ export class SplatEdit extends THREE.Object3D {
     }
   }
 }
-const SDF_TEXELS = 6;
+// One texture keeps Splat generation within the shader stage texture limit.
+const ROW_TEXELS = EDIT_TEXEL + 1;
 const SDF_RGBA_MASK_SHIFT = 16;
 const MIN_CAPACITY = 16;
 const scratchFloat = new Float32Array(1);
@@ -69,22 +72,15 @@ const scratchUint = new Uint32Array(scratchFloat.buffer);
 const scratchSizes = new THREE.Vector4();
 const scratchScale = new THREE.Vector3();
 const scratchMatrix = new THREE.Matrix4();
-/** Encodes SDF geometry/RGBA and edit operations as regular integer textures. */
-export class SplatEdits {
-  constructor({ maxSdfs = 0, maxEdits = 0 } = {}) {
+/** @internal Encodes SDF geometry/RGBA and edit operations as one integer texture. */
+export class SplatEditTexture {
+  constructor() {
     this.hasBlind = false;
     this.numSdfs = 0;
     this.numEdits = 0;
-    this.maxSdfs = Math.max(MIN_CAPACITY, maxSdfs);
-    this.sdfData = new Uint32Array(this.maxSdfs * SDF_TEXELS * 4);
-    this.sdfTexture = makeUintTexture(this.sdfData, SDF_TEXELS, this.maxSdfs);
-    this.maxEdits = Math.max(MIN_CAPACITY, maxEdits);
-    this.editData = new Uint32Array(this.maxEdits * 4);
-    this.editTexture = makeUintTexture(this.editData, 1, this.maxEdits);
   }
   dispose() {
-    this.sdfTexture.dispose();
-    this.editTexture.dispose();
+    this.texture?.dispose();
   }
   update(groups, coordinateOrigin, shrinkResources = false, blindFields = []) {
     const selectionCount = groups.reduce((total, { edit, selections }) => {
@@ -103,8 +99,7 @@ export class SplatEdits {
     }, 0);
     this.hasBlind = false;
     let updated = this.ensureCapacity(
-      selectionCount,
-      groups.length,
+      Math.max(selectionCount, groups.length),
       shrinkResources,
     );
     if (this.numSdfs !== selectionCount || this.numEdits !== groups.length) {
@@ -127,10 +122,9 @@ export class SplatEdits {
         if (!spatial) {
           const record = encodeBlindSelection(selection, blindFields);
           this.hasBlind ||= (record[3] & BLIND_ACTIVE) !== 0;
-          const base = selectionIndex++ * SDF_TEXELS * 4;
+          const base = selectionIndex++ * ROW_TEXELS * 4;
           for (let word = 0; word < record.length; word++)
-            sdfUpdated =
-              this.setSdfUint(base + word, record[word]) || sdfUpdated;
+            sdfUpdated = this.setUint(base + word, record[word]) || sdfUpdated;
           continue;
         }
         const sdf = selection;
@@ -225,39 +219,28 @@ export class SplatEdits {
         selectionIndex += 1;
       }
     });
-    if (sdfUpdated) {
-      this.sdfTexture.needsUpdate = true;
-    }
-    if (editUpdated) {
-      this.editTexture.needsUpdate = true;
+    if (sdfUpdated || editUpdated) {
+      this.texture.needsUpdate = true;
     }
     return { updated: updated || sdfUpdated || editUpdated };
   }
-  ensureCapacity(selections, edits, shrinkResources) {
-    let updated = false;
-    const maxSdfs = getEditCapacity(selections, this.maxSdfs, shrinkResources);
-    const maxEdits = getEditCapacity(edits, this.maxEdits, shrinkResources);
-    if (maxSdfs !== this.maxSdfs) {
-      this.maxSdfs = maxSdfs;
-      this.sdfTexture.dispose();
-      this.sdfData = new Uint32Array(this.maxSdfs * SDF_TEXELS * 4);
-      this.sdfTexture = makeUintTexture(this.sdfData, SDF_TEXELS, this.maxSdfs);
-      updated = true;
-    }
-    if (maxEdits !== this.maxEdits) {
-      this.maxEdits = maxEdits;
-      this.editTexture.dispose();
-      this.editData = new Uint32Array(this.maxEdits * 4);
-      this.editTexture = makeUintTexture(this.editData, 1, this.maxEdits);
-      updated = true;
-    }
-    return updated;
+  ensureCapacity(count, shrinkResources) {
+    const capacity = this.texture?.image.height ?? 0;
+    const required = Math.max(MIN_CAPACITY, count);
+    if (shrinkResources ? required === capacity : required <= capacity)
+      return false;
+
+    const rows = shrinkResources ? required : Math.max(required, capacity * 2);
+    this.texture?.dispose();
+    this.data = new Uint32Array(rows * ROW_TEXELS * 4);
+    this.texture = makeUintTexture(this.data, ROW_TEXELS, rows);
+    return true;
   }
   encodeEdit(index, edit, selectionFirst, selectionCount) {
     if (selectionFirst > 0xffff || selectionCount > 0xffff) {
       throw new Error("An edit supports at most 65535 selections");
     }
-    const base = index * 4;
+    const base = (index * ROW_TEXELS + EDIT_TEXEL) * 4;
     const blend = rgbaBlendModeToNumber(edit.rgbaBlendMode);
     const spatial = edit instanceof SplatEdit;
     const flags =
@@ -269,16 +252,16 @@ export class SplatEdits {
         ? 1 / edit.sdfSmooth
         : 0;
 
-    let updated = this.setEditUint(base, flags);
+    let updated = this.setUint(base, flags);
     updated =
-      this.setEditUint(base + 1, selectionFirst | (selectionCount << 16)) ||
+      this.setUint(base + 1, selectionFirst | (selectionCount << 16)) ||
       updated;
-    updated = this.setEditFloat(base + 2, invSoftEdge) || updated;
-    updated = this.setEditFloat(base + 3, invSmoothAmount) || updated;
+    updated = this.setFloat(base + 2, invSoftEdge) || updated;
+    updated = this.setFloat(base + 3, invSmoothAmount) || updated;
     return updated;
   }
   encodeSdf(index, sdf, matrix, distanceScale, sizes) {
-    const base = index * SDF_TEXELS * 4;
+    const base = index * ROW_TEXELS * 4;
     const color = sdf.color;
     const rgbaMask =
       (color.r === undefined ? 0 : 1) |
@@ -287,51 +270,38 @@ export class SplatEdits {
       (sdf.opacity === undefined ? 0 : 1 << 3);
     const flags = sdfTypeToNumber(sdf.type) | (rgbaMask << SDF_RGBA_MASK_SHIFT);
     const e = matrix.elements;
-    let updated = this.setSdfFloat(base, e[12]);
-    updated = this.setSdfFloat(base + 1, e[13]) || updated;
-    updated = this.setSdfFloat(base + 2, e[14]) || updated;
-    updated = this.setSdfUint(base + 3, flags) || updated;
+    let updated = this.setFloat(base, e[12]);
+    updated = this.setFloat(base + 1, e[13]) || updated;
+    updated = this.setFloat(base + 2, e[14]) || updated;
+    updated = this.setUint(base + 3, flags) || updated;
     for (let axis = 0; axis < 3; axis++) {
-      updated = this.setSdfFloat(base + 4 + axis, e[axis]) || updated;
-      updated = this.setSdfFloat(base + 8 + axis, e[4 + axis]) || updated;
-      updated = this.setSdfFloat(base + 20 + axis, e[8 + axis]) || updated;
+      updated = this.setFloat(base + 4 + axis, e[axis]) || updated;
+      updated = this.setFloat(base + 8 + axis, e[4 + axis]) || updated;
+      updated = this.setFloat(base + 20 + axis, e[8 + axis]) || updated;
     }
     // The sign carries shape inversion; zero disables collapsed transforms.
     const signedScale = sdf.invert ? -distanceScale : distanceScale;
-    updated = this.setSdfFloat(base + 23, signedScale) || updated;
-    updated = this.setSdfFloat(base + 12, sizes.x) || updated;
-    updated = this.setSdfFloat(base + 13, sizes.y) || updated;
-    updated = this.setSdfFloat(base + 14, sizes.z) || updated;
-    updated = this.setSdfFloat(base + 15, sizes.w) || updated;
-    updated = this.setSdfFloat(base + 16, color.r ?? 0) || updated;
-    updated = this.setSdfFloat(base + 17, color.g ?? 0) || updated;
-    updated = this.setSdfFloat(base + 18, color.b ?? 0) || updated;
-    updated = this.setSdfFloat(base + 19, sdf.opacity ?? 0) || updated;
+    updated = this.setFloat(base + 23, signedScale) || updated;
+    updated = this.setFloat(base + 12, sizes.x) || updated;
+    updated = this.setFloat(base + 13, sizes.y) || updated;
+    updated = this.setFloat(base + 14, sizes.z) || updated;
+    updated = this.setFloat(base + 15, sizes.w) || updated;
+    updated = this.setFloat(base + 16, color.r ?? 0) || updated;
+    updated = this.setFloat(base + 17, color.g ?? 0) || updated;
+    updated = this.setFloat(base + 18, color.b ?? 0) || updated;
+    updated = this.setFloat(base + 19, sdf.opacity ?? 0) || updated;
     return updated;
   }
-  setSdfUint(offset, value) {
-    const updated = this.sdfData[offset] !== value;
-    this.sdfData[offset] = value;
+  setUint(offset, value) {
+    const updated = this.data[offset] !== value;
+    this.data[offset] = value;
     return updated;
   }
-  setSdfFloat(offset, value) {
+  setFloat(offset, value) {
     scratchFloat[0] = value;
-    return this.setSdfUint(offset, scratchUint[0]);
-  }
-  setEditUint(offset, value) {
-    const updated = this.editData[offset] !== value;
-    this.editData[offset] = value;
-    return updated;
-  }
-  setEditFloat(offset, value) {
-    scratchFloat[0] = value;
-    return this.setEditUint(offset, scratchUint[0]);
+    return this.setUint(offset, scratchUint[0]);
   }
   static emptyTexture = emptyUintTexture;
-}
-function getEditCapacity(count, capacity, shrinkResources) {
-  if (shrinkResources) return Math.max(MIN_CAPACITY, count);
-  return count > capacity ? Math.max(count, capacity * 2) : capacity;
 }
 function rgbaBlendModeToNumber(mode) {
   switch (mode) {

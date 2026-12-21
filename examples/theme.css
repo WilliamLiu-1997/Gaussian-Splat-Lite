@@ -1,14 +1,85 @@
 :root {
-  --viewer-panel: rgb(12 15 21 / 91%);
-  --viewer-border: rgb(255 255 255 / 12%);
-  --viewer-hover: rgb(40 40 46 / 85%);
-  --viewer-accent: #cfff58;
-  --viewer-selected: rgb(207 255 88 / 10%);
+  --viewer-surface: #1a1e24;
+  --viewer-accent-dark: #cfff55;
+  --viewer-accent-light: #8ea9ff;
+  --viewer-accent: var(--viewer-accent-dark);
+  --viewer-accent-text: var(--viewer-accent);
+  --viewer-selected: color-mix(in srgb, var(--viewer-accent) 10%, transparent);
+
+  --viewer-background: color-mix(in srgb, var(--viewer-surface) 68%, black);
+  --viewer-canvas: #080808;
+  --viewer-input: color-mix(in srgb, var(--viewer-surface) 87%, black);
+  --viewer-raised: color-mix(in srgb, var(--viewer-surface) 94%, white);
+  --viewer-border: color-mix(in srgb, var(--viewer-surface) 86%, white);
+  --viewer-hover: color-mix(in srgb, var(--viewer-surface) 85%, white);
+  --viewer-panel: color-mix(in srgb, var(--viewer-surface) 91%, transparent);
+  --viewer-toolbar: color-mix(in srgb, var(--viewer-surface) 85%, transparent);
+  --viewer-heading: #f5f7fa;
+  --viewer-text: #d2d8df;
+  --viewer-muted: #b0b7bc;
+  --viewer-subtle: #9097a4;
+  --viewer-control: #c4c9d2;
+  --viewer-contrast: 255 255 255;
+  --viewer-on-accent: #1c230f;
+  --viewer-error: #ffb2a9;
+  --viewer-backdrop: rgb(0 0 0 / 22%);
+
   color-scheme: dark;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system,
-    BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #080808;
-  color: #f5f7f3;
+  scrollbar-color: var(--viewer-hover) transparent;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  background: #000;
+  color: #edf1ee;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --viewer-accent: var(--viewer-accent-light);
+  --viewer-accent-text: color-mix(in srgb, var(--viewer-accent) 42%, #002b95);
+  --viewer-selected: color-mix(in srgb, var(--viewer-accent) 20%, transparent);
+  --viewer-background: #fff;
+  --viewer-surface: #f6f8fa;
+  --viewer-input: #fff;
+  --viewer-raised: #edf0f3;
+  --viewer-border: #d8dee4;
+  --viewer-hover: #e4e9ee;
+  --viewer-heading: #404b59;
+  --viewer-text: #4c5968;
+  --viewer-muted: #596675;
+  --viewer-subtle: #5e6874;
+  --viewer-control: #485564;
+  --viewer-contrast: 21 27 35;
+  --viewer-control-shadow: 0 2px 6px rgb(var(--viewer-contrast) / 8%);
+  --viewer-panel-shadow: 0 6px 24px rgb(var(--viewer-contrast) / 10%);
+  --viewer-on-accent: #182547;
+  --viewer-error: #b42338;
+  --viewer-panel: rgb(248 250 252 / 96%);
+  --viewer-toolbar: rgb(248 250 252 / 93%);
+  --viewer-backdrop: rgb(239 243 247 / 84%);
+  color: var(--viewer-heading);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#viewport {
+  background: var(--viewer-canvas);
+}
+
+:root [hidden] {
+  display: none;
+}
+
+::placeholder {
+  color: var(--viewer-subtle);
+  opacity: 1;
+}
+
+:where(a, button, select, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--viewer-accent);
+  outline-offset: 2px;
 }

@@ -1,6 +1,7 @@
 //! JavaScript bridge for the validated native RAD chunk decoder.
 
-use gaussian_splat_lib::rad::{self, RadMeta};
+use anyhow::Context;
+use gaussian_splat_lib::rad;
 use js_sys::{Float32Array, Object, Reflect, Uint16Array, Uint32Array, Uint8Array};
 use wasm_bindgen::prelude::*;
 
@@ -48,19 +49,31 @@ pub struct RadDecoder {
 impl RadDecoder {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: &str, max_sh: u32) -> Result<RadDecoder, JsValue> {
-        let meta = RadMeta::from_json(meta_json).map_err(js_error)?;
+        let meta = serde_json::from_str(meta_json)
+            .context("Invalid RAD metadata JSON")
+            .map_err(js_error)?;
         let decoder = rad::RadDecoder::new(meta, max_sh as usize).map_err(js_error)?;
         Ok(Self { decoder })
     }
 
-    pub fn decode_chunk(&mut self, bytes: Uint8Array) -> Result<JsValue, JsValue> {
+    pub fn decode_chunk(
+        &mut self,
+        bytes: Uint8Array,
+        include_lod_centers: Option<bool>,
+    ) -> Result<JsValue, JsValue> {
         let (splats, chunk) = self
             .decoder
             .decode_chunk(&bytes.to_vec(), SplatsData::new(3))
             .map_err(js_error)?;
         let object = splats.into_splat_object();
         Reflect::set(&object, &"base".into(), &JsValue::from(chunk.base))?;
-        Reflect::set(&object, &"fileType".into(), &JsValue::from_str("rad"))?;
+        if include_lod_centers == Some(true) {
+            Reflect::set(
+                &object,
+                &"lodCenters".into(),
+                &Float32Array::from(chunk.centers.as_slice()),
+            )?;
+        }
         if let Some(child_start) = chunk.child_start {
             Reflect::set(
                 &object,

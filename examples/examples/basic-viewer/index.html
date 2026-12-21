@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="./basicViewer.css" />
   </head>
   <body>
-    <div id="viewport" aria-hidden="true"></div>
+    <section id="viewport" aria-label="Interactive model"></section>
 
     <div class="interface">
       <div
@@ -19,14 +19,6 @@
       ></div>
 
       <header class="toolbar">
-        <div class="brand" aria-label="Gaussian Splat Lite viewer">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span class="brand-copy">
-            <strong>Gaussian Splat <span class="brand-accent">Lite</span></strong>
-            <small>Basic Viewer</small>
-          </span>
-        </div>
-
         <div class="toolbar-actions" inert>
           <button
             id="performance-stats"
@@ -89,17 +81,6 @@
             <span>Loading</span>
             <strong id="loading-name">splat file</strong>
           </div>
-          <button
-            id="loading-cancel"
-            class="icon-button loading-cancel"
-            type="button"
-            aria-label="Cancel loading"
-            title="Cancel loading"
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="m5 5 10 10M15 5 5 15" />
-            </svg>
-          </button>
         </div>
         <div
           id="loading-progress"
@@ -150,7 +131,6 @@
     </aside>
 
     <div id="performance-tooltip" class="performance-tooltip" role="tooltip" popover="manual"></div>
-    <div id="toast" class="toast" role="alert" hidden></div>
     <script type="module" src="./basicViewer.js"></script>
   </body>
 </html>

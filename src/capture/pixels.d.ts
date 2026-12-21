@@ -6,6 +6,7 @@ export declare function readPixels(
   target: THREE.RenderTarget,
   pixels: Uint8Array,
   face?: number,
+  height?: number,
 ): Promise<void>;
 export declare function downsamplePixels(
   source: Uint8Array,

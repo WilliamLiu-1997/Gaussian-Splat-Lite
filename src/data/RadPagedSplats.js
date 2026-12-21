@@ -1,15 +1,6 @@
-import { IndexedSplats } from "./IndexedSplats.js";
 import { RAD_PAGE_SIZE, RAD_POOL_PAGE_COUNT } from "./defines.js";
-function lowerBound(values, value) {
-  let low = 0;
-  let high = values.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (values[middle] < value) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
+import { IndexedSplats } from "./IndexedSplats.js";
+import { lowerBound } from "./splatData.js";
 /** Eight shared 65,536-record RAD slots, one page per texture array layer. */
 export class RadPagedSplats extends IndexedSplats {
   constructor({ numSh, indexedSh = false, deferAllocation = false }) {
@@ -27,35 +18,59 @@ export class RadPagedSplats extends IndexedSplats {
     this.pageCount = RAD_POOL_PAGE_COUNT;
     this.selectedPages = new Uint32Array(this.pageCount);
   }
-  /** Copies data and zeros SH above numSh; callers retain the packed buffers. */
-  writePage(slot, data, numSh) {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= this.pageCount)
-      throw new Error("Invalid RAD page slot");
-    this.writeRecords(slot * RAD_PAGE_SIZE, data, RAD_PAGE_SIZE, numSh);
+  /** A page spans one layer of each packed texture, including smaller SH labels. */
+  pageTextureRange(slot, first = 0) {
+    let remaining = this.uploadQueue.remainingBytes;
+    let end = first;
+    while (end < this.packed.textures.length) {
+      const texture = this.packed.textures[end];
+      if (!texture.layerUpdates.has(slot)) {
+        remaining -= texture.image.data.byteLength / this.pageCount;
+        if (remaining < 0) break;
+      }
+      end++;
+    }
+    return { first, end, complete: end === this.packed.textures.length };
+  }
+
+  writePage(slot, fileStart, data, range) {
+    if (!Number.isInteger(slot)) throw new Error("Invalid RAD page slot");
+    this.writeRecords(
+      slot * RAD_PAGE_SIZE,
+      fileStart,
+      data,
+      RAD_PAGE_SIZE,
+      range,
+    );
   }
   releasePage(slot) {
-    this.releaseSpatialBounds(slot * RAD_PAGE_SIZE);
+    this.releaseChunk(slot * RAD_PAGE_SIZE);
     this.selectedPages[slot] = 0;
     if (this.finalSelectedPages) this.finalSelectedPages[slot] = 0;
   }
-  /** Copy a resident page into a free slot in one pass.
-   * The scheduler publishes its selection only after all copies are uploaded. */
-  copyPage(source, previous, slot) {
+  /** Stage packed textures in a free slot while the original page is displayed. */
+  copyPageTextures(source, previous, slot, { first, end }) {
     const start = previous * RAD_PAGE_SIZE;
     const target = slot * RAD_PAGE_SIZE;
-    const spatial = source.spatialChunks.get(start);
-    this.spatialChunks.set(target, spatial);
-    this.spatialBoundsBytes += spatial.bounds.byteLength;
-    for (const [index, array] of source.sourceArrays.entries()) {
+    for (let index = first; index < end; index++) {
+      const array = source.packed.arrays[index];
       const stride = array.length / source.maxSplats;
-      this.sourceArrays[index].set(
+      this.packed.arrays[index].set(
         array.subarray(start * stride, (start + RAD_PAGE_SIZE) * stride),
         target * stride,
       );
-      this.sourceTextures[index].addLayerUpdate(slot);
-      this.sourceTextures[index].needsUpdate = true;
+      this.packed.textures[index].addLayerUpdate(slot);
+      this.packed.textures[index].needsUpdate = true;
     }
     this.uploadQueue?.add(this);
+  }
+  /** Transfer bounds and file-index maps when the new slot is published. */
+  movePageIndex(source, previous, slot) {
+    const start = previous * RAD_PAGE_SIZE;
+    const target = slot * RAD_PAGE_SIZE;
+    const chunk = source.chunks.get(start);
+    source.releaseChunk(start);
+    this.chunks.set(target, { ...chunk, start: target });
   }
   /** Remove the displayed cut when its scheduler becomes hidden. */
   clearSelection() {
@@ -127,8 +142,9 @@ export class RadPagedSplats extends IndexedSplats {
  * in ascending storage order, so picking needs no pool-sized reverse map.
  */
 export class RadPageView extends IndexedSplats {
-  constructor(storage, palette) {
+  constructor(storage, palette, resolveView) {
     super({ storage, palette });
+    this.resolveView = resolveView;
     this.finalCut = undefined;
   }
   forEachRaycastRange(query, callback) {
@@ -136,10 +152,7 @@ export class RadPageView extends IndexedSplats {
     const indices = this.sourceIndices.subarray(0, this.numSplats);
     let rangeStart = -1;
     let rangeEnd = -1;
-    for (const [start, { count, bounds }] of this.spatialChunks) {
-      // Most pages may belong to other inputs or be outside this input's cut.
-      if (lowerBound(indices, start) === lowerBound(indices, start + count))
-        continue;
+    for (const { start, count, bounds } of this.storageRanges) {
       query.forEachRange(bounds, count, (base, length) => {
         const first = lowerBound(indices, start + base);
         const last = lowerBound(indices, start + base + length);
@@ -153,21 +166,59 @@ export class RadPageView extends IndexedSplats {
     }
     if (rangeStart >= 0) callback(rangeStart, rangeEnd - rangeStart);
   }
+  /** A retained hit is read from the view that holds its page now. */
+  getSplat(index, includeSh, includeBlind) {
+    const view = this.resolveView(index);
+    return view?.readSplat(index, includeSh, includeBlind);
+  }
+  readSplat(index, includeSh, includeBlind) {
+    return super.getSplat(index, includeSh, includeBlind);
+  }
+  getStorageIndex(fileIndex) {
+    const slot = super.getStorageIndex(fileIndex);
+    if (slot === undefined) return;
+    const indices = this.sourceIndices.subarray(0, this.numSplats);
+    if (indices[lowerBound(indices, slot)] === slot) return slot;
+  }
   /** Keep record indices and bounds on the same cut. */
   commitCut(cut) {
-    // Keep index capacity within the pages charged to this input, including
-    // after other inputs reuse its old slots or pages move between pools.
-    this.prepareIndices(
-      cut.indices.length,
-      Math.ceil(cut.indices.length / RAD_PAGE_SIZE) * RAD_PAGE_SIZE,
-    ).set(cut.indices);
+    this.assertLive();
+    const ranges = [];
+    for (const [slot, selectedCount] of cut.pages) {
+      const start = slot * RAD_PAGE_SIZE;
+      const chunk = this.chunks.get(start);
+      // Reuse the view's range while its selected records and storage slot match.
+      const previous =
+        !(cut.changedPages & (1 << slot)) &&
+        this.storageRanges.find(
+          (range) =>
+            range.start === start &&
+            range.bounds === chunk.bounds &&
+            range.selectedCount === selectedCount,
+        );
+      ranges.push(previous || { ...chunk, selectedCount });
+    }
+    const changed =
+      ranges.length !== this.storageRanges.length ||
+      ranges.some((range, i) => range !== this.storageRanges[i]);
+    if (changed) {
+      // Bound index capacity by the pages currently charged to this input.
+      this.numSplats = cut.indices.length;
+      this.prepareIndexWords(
+        cut.indices.length,
+        Math.ceil(cut.indices.length / RAD_PAGE_SIZE) * RAD_PAGE_SIZE,
+      ).set(cut.indices);
+      this.setIndexRanges(ranges);
+    }
     this.centerOnlyBounds = cut.centerOnlyBoundingBox;
     this.bounds = cut.boundingBox;
+    return changed;
   }
   /** Internal commit of worker-prepared data; the caller gives up the arrays. */
   commitSelection(cut) {
-    this.commitCut(cut);
+    const changed = this.commitCut(cut);
     this.finalCut = cut.final;
+    return changed;
   }
   /** The worker already removed outgoing records from the final cut. */
   finishFade() {

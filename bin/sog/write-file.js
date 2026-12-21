@@ -1,11 +1,12 @@
 // Keep the producer's encoded buffer alive until the writer consumes it.
 export async function writeFile(open, produce) {
   const writer = await open;
-  let size;
+  let size = 0;
   try {
     await produce((bytes) => {
-      size = bytes.byteLength;
-      return writer.write(bytes, 0);
+      const offset = size;
+      size += bytes.byteLength;
+      return writer.write(bytes, offset);
     });
   } catch (error) {
     await writer.abort();

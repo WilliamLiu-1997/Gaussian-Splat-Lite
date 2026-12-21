@@ -7,6 +7,7 @@ import type {
   SplatPostDecodeOutputs,
   SplatPostDecodeValueType,
 } from "./protocol.js";
+
 type NumericValueType = "float" | "vec2" | "vec3" | "vec4";
 type VectorValueType = "vec2" | "vec3" | "vec4";
 declare class SplatPostDecodeValue<T extends SplatPostDecodeValueType> {
@@ -45,8 +46,7 @@ type LiteralFor<T extends SplatPostDecodeValueType> = T extends "float"
         ? Vec3Literal
         : Vec4Literal;
 type ValueLike<T extends SplatPostDecodeValueType> =
-  | LiteralFor<T>
-  | SplatPostDecodeValue<T>;
+  LiteralFor<T> | SplatPostDecodeValue<T>;
 type BroadcastLike<T extends NumericValueType> = ValueLike<T> | FloatLike;
 type SplatPostDecodeAttributeOptions<
   Components extends AttributeComponents = 1,

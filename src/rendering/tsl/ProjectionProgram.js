@@ -1,15 +1,5 @@
-import { decodeQuatSmallestThree32 } from "./quaternion.js";
-import {
-  E,
-  N,
-  decodeAlphaShape,
-  decodeCenter,
-  decodeLnScales,
-  decodeRgba,
-  quatQuat,
-  quatVec,
-  uniformBinding,
-} from "./shaderUtils.js";
+import { E, N, quatQuat, quatVec, uniformBinding } from "./shaderUtils.js";
+
 const scaleQuaternionToMatrix = N.Fn(([scale, quaternion]) => {
   const x = quaternion.x;
   const y = quaternion.y;
@@ -84,17 +74,22 @@ const wideSupportRadius = N.Fn(
 // the edge fade: the amount the fragment stage subtracts so the kernel,
 // rescaled about its peak, reaches minAlpha there instead. A Gaussian's fade
 // follows from its alpha alone; see the edgeFade uniform.
-const wideEdgeFade = N.Fn(([alpha, power, radiusSquared, minimumAlpha]) => {
-  const edgeKernel = N.float(1)
-    .sub(N.float(1).sub(radiusSquared.mul(-0.5).exp()).pow(power))
-    .toVar();
-  // A kernel still flat at its edge cannot fade; bound the slope instead.
-  return alpha
-    .mul(edgeKernel)
-    .sub(minimumAlpha)
-    .max(0)
-    .div(N.float(1).sub(edgeKernel).max(0.001));
-}).setLayout({
+// A wide kernel's support reaches this much further per unit of kernel shape
+// above one; kernel shapes span one to five.
+export const WIDE_SUPPORT_GROWTH = 0.7;
+export const wideEdgeFade = N.Fn(
+  ([alpha, power, radiusSquared, minimumAlpha]) => {
+    const edgeKernel = N.float(1)
+      .sub(N.float(1).sub(radiusSquared.mul(-0.5).exp()).pow(power))
+      .toVar();
+    // A kernel still flat at its edge cannot fade; bound the slope instead.
+    return alpha
+      .mul(edgeKernel)
+      .sub(minimumAlpha)
+      .max(0)
+      .div(N.float(1).sub(edgeKernel).max(0.001));
+  },
+).setLayout({
   name: "gslWideEdgeFade",
   type: "float",
   inputs: [
@@ -105,25 +100,27 @@ const wideEdgeFade = N.Fn(([alpha, power, radiusSquared, minimumAlpha]) => {
   ],
 });
 /** Shared projection for vertex and compute paths. Call inside a TSL Fn. */
-export function createProjectionProgram(uniforms, view) {
-  const {
-    projectionMatrix,
-    renderToViewQuat,
-    renderToViewPos,
-    renderToViewScale,
-    near,
-    far,
-    renderSize,
-  } = view;
+export function createProjectionProgram(uniforms, { intersects } = {}) {
   const maxStdDev = uniformBinding(uniforms, "maxStdDev", "float");
   const minPixelRadius = uniformBinding(uniforms, "minPixelRadius", "float");
   const minAlpha = uniformBinding(uniforms, "minAlpha", "float");
-  const preBlurAmount = uniformBinding(uniforms, "preBlurAmount", "float");
-  const blurAmount = uniformBinding(uniforms, "blurAmount", "float");
+  const depthOfField = uniformBinding(uniforms, "depthOfField", "vec2");
   const clipXY = uniformBinding(uniforms, "clipXY", "float");
   const focalAdjustment = uniformBinding(uniforms, "focalAdjustment", "float");
+
+  const visibleAlpha = (alpha) =>
+    alpha.greaterThanEqual(minAlpha).and(alpha.greaterThan(0));
+
   /** View and clip position of a center, and whether the frustum keeps it. */
-  const projectCenter = (center) => {
+  const projectCenter = (view, center, enabled) => {
+    const {
+      projectionMatrix,
+      renderToViewQuat,
+      renderToViewScale,
+      renderToViewPos,
+      near,
+      far,
+    } = view;
     const viewCenter = quatVec(renderToViewQuat, center)
       .mul(renderToViewScale)
       .add(renderToViewPos)
@@ -133,7 +130,7 @@ export function createProjectionProgram(uniforms, view) {
     const depthVisible = viewCenter.z
       .lessThan(near.negate())
       .and(viewCenter.z.greaterThan(far.negate()));
-    N.If(depthVisible, () => {
+    N.If(enabled ? enabled.and(depthVisible) : depthVisible, () => {
       clipCenter.assign(projectionMatrix.mul(N.vec4(viewCenter, 1)));
       const clip = clipCenter.w.mul(clipXY);
       visible.assign(
@@ -145,252 +142,218 @@ export function createProjectionProgram(uniforms, view) {
     });
     return { viewCenter, clipCenter, visible };
   };
-  const project = (source, includeColor = true) => {
-    // This is a JS-time choice, not a shader branch. WebGL still reads its
-    // packed accumulator; native compute consumes transformed float32 values.
-    const packed = "first" in source;
-    const valid = N.bool(false).toVar();
-    const projectedClipCenter = N.vec4(0, 0, 2, 1).toVar();
-    const projectedViewDepth = N.float(0).toVar();
-    const projectedAxis1 = N.vec2(0).toVar();
-    const projectedAxis2 = N.vec2(0).toVar();
-    const projectedRgba = N.vec4(0).toVar();
-    const projectedSupportRadius = N.float(0).toVar();
-    const projectedSupportRadiusSquared = N.float(0).toVar();
-    const projectedKernelPower = N.float(0).toVar();
-    const alphaShape = packed
-      ? decodeAlphaShape(source.first)
-      : N.vec2(source.rgba.a, source.shapeAmount).clamp(0, 1);
-    const alpha = alphaShape.x.toVar();
-    const sourceValid = packed ? N.bool(true) : source.valid;
-    const sourceVisible = sourceValid
-      .and(alpha.greaterThanEqual(minAlpha))
-      .and(alpha.greaterThan(0));
-    N.If(sourceVisible, () => {
-      const {
-        viewCenter,
-        clipCenter,
-        visible: centerVisible,
-      } = projectCenter(packed ? decodeCenter(source.first) : source.center);
-      N.If(centerVisible, () => {
-        const lnScales = packed
-          ? decodeLnScales(source.second)
-          : source.lnScales;
-        const scales = lnScales.exp().mul(renderToViewScale).toVar();
-        N.If(N.all(scales.equal(N.vec3(0))).not(), () => {
-          const kernelShape = alphaShape.y.min(1).mul(4).add(1);
-          const kernelPower = N.float(0).toVar();
-          N.If(kernelShape.greaterThan(1), () => {
-            kernelPower.assign(
-              kernelShape.mul(kernelShape).sub(1).div(E).exp(),
-            );
-          });
-          const maximumSupportRadius = maxStdDev.add(
-            kernelShape.sub(1).max(0).mul(0.7),
+
+  // The two eyes share the source shape. Blur adjusts opacity per eye.
+  const prepareShape = ({ lnScales, quaternion }, alpha, shapeAmount) => {
+    const kernelShape = shapeAmount.min(1).mul(4).add(1).toVar();
+    const kernelPower = N.float(0).toVar();
+    N.If(kernelShape.greaterThan(1), () => {
+      kernelPower.assign(kernelShape.mul(kernelShape).sub(1).div(E).exp());
+    });
+    return {
+      alpha,
+      quaternion,
+      kernelPower,
+      scales: lnScales.exp().toVar(),
+      maximumSupportRadius: maxStdDev
+        .add(kernelShape.sub(1).max(0).mul(WIDE_SUPPORT_GROWTH))
+        .toVar(),
+    };
+  };
+
+  const projectShape = (view, { viewCenter, clipCenter }, shape, emit) => {
+    const {
+      projectionMatrix,
+      renderToViewQuat,
+      renderToViewScale,
+      renderSize,
+      blurVariance,
+    } = view;
+    const { maximumSupportRadius, kernelPower } = shape;
+    const scales = shape.scales.mul(renderToViewScale).toVar();
+    let visible = N.all(scales.equal(N.vec3(0))).not();
+    if (intersects)
+      visible = visible.and(
+        intersects(clipCenter, scales, maximumSupportRadius),
+      );
+
+    N.If(visible, () => {
+      const alpha = shape.alpha.toVar();
+      const supportRadius = maximumSupportRadius.toVar();
+      const viewQuaternion = quatQuat(renderToViewQuat, shape.quaternion);
+      const rotationScale = scaleQuaternionToMatrix(scales, viewQuaternion);
+      const scaledRenderSize = renderSize.mul(focalAdjustment).toVar();
+      const focal = scaledRenderSize
+        .mul(0.5)
+        .mul(
+          N.vec2(
+            projectionMatrix.element(0).element(0),
+            projectionMatrix.element(1).element(1),
+          ),
+        );
+      const j0 = N.vec3(0).toVar();
+      const j1 = N.vec3(0).toVar();
+      const isOrthographic = projectionMatrix.element(2).element(3).equal(0);
+      N.If(isOrthographic, () => {
+        j0.assign(N.vec3(focal.x, 0, 0));
+        j1.assign(N.vec3(0, focal.y, 0));
+      }).Else(() => {
+        const invZ = N.float(1).div(viewCenter.z);
+        const firstJacobian = focal.mul(invZ);
+        const secondJacobian = firstJacobian
+          .mul(viewCenter.xy)
+          .mul(invZ)
+          .negate();
+        j0.assign(N.vec3(firstJacobian.x, 0, secondJacobian.x));
+        j1.assign(N.vec3(0, firstJacobian.y, secondJacobian.y));
+      });
+      const transposed = rotationScale.transpose();
+      const p0 = transposed.mul(j0);
+      const p1 = transposed.mul(j1);
+      const a = p0.dot(p0).add(blurVariance.x).toVar();
+      const b = p0.dot(p1);
+      const d = p1.dot(p1).add(blurVariance.x).toVar();
+      const detOrig = a.mul(d).sub(b.mul(b)).toVar();
+      const det = detOrig.toVar();
+      const defocus = depthOfField.y.greaterThan(0).and(isOrthographic.not());
+      N.If(blurVariance.y.equal(0).and(defocus.not()), () => {
+        // No opacity compensation is needed, but reject degenerate covariance.
+        N.If(detOrig.greaterThan(0).not(), () => {
+          alpha.assign(0);
+        });
+      }).Else(() => {
+        const variance = N.vec2(blurVariance.y).toVar();
+        N.If(defocus, () => {
+          const focus = depthOfField.x.mul(renderToViewScale);
+          const sigma = N.vec2(j0.x, j1.y).mul(
+            depthOfField.y.mul(viewCenter.z.add(focus)),
           );
-          const supportRadius = maximumSupportRadius.toVar();
-          const viewQuaternion = quatQuat(
-            renderToViewQuat,
-            // Keep the unit-quaternion constraint without packing the float32 path.
-            packed
-              ? decodeQuatSmallestThree32(source.second.w)
-              : source.quaternion.normalize(),
+          variance.addAssign(sigma.mul(sigma));
+        });
+        a.addAssign(variance.x);
+        d.addAssign(variance.y);
+        det.assign(a.mul(d).sub(b.mul(b)));
+        N.If(det.greaterThan(0), () => {
+          alpha.mulAssign(detOrig.div(det).max(0).sqrt());
+        }).Else(() => {
+          alpha.assign(0);
+        });
+      });
+      N.If(visibleAlpha(alpha), () => {
+        N.If(kernelPower.equal(0), () => {
+          supportRadius.assign(
+            gaussianSupportRadius(alpha, supportRadius, minAlpha),
           );
-          const rotationScale = scaleQuaternionToMatrix(scales, viewQuaternion);
-          const scaledRenderSize = renderSize.mul(focalAdjustment).toVar();
-          const focal = scaledRenderSize
-            .mul(0.5)
-            .mul(
-              N.vec2(
-                projectionMatrix.element(0).element(0),
-                projectionMatrix.element(1).element(1),
-              ),
-            );
-          const j0 = N.vec3(0).toVar();
-          const j1 = N.vec3(0).toVar();
-          const isOrthographic = projectionMatrix
-            .element(2)
-            .element(3)
-            .equal(0);
-          N.If(isOrthographic, () => {
-            j0.assign(N.vec3(focal.x, 0, 0));
-            j1.assign(N.vec3(0, focal.y, 0));
-          }).Else(() => {
-            const invZ = N.float(1).div(viewCenter.z);
-            const firstJacobian = focal.mul(invZ);
-            const secondJacobian = firstJacobian
-              .mul(viewCenter.xy)
-              .mul(invZ)
-              .negate();
-            j0.assign(N.vec3(firstJacobian.x, 0, secondJacobian.x));
-            j1.assign(N.vec3(0, firstJacobian.y, secondJacobian.y));
-          });
-          const transposed = rotationScale.transpose();
-          const p0 = transposed.mul(j0);
-          const p1 = transposed.mul(j1);
-          const a = p0.dot(p0).add(preBlurAmount).toVar();
-          const b = p0.dot(p1);
-          const d = p1.dot(p1).add(preBlurAmount).toVar();
-          const detOrig = a.mul(d).sub(b.mul(b)).toVar();
-          const det = detOrig.toVar();
-          N.If(blurAmount.equal(0), () => {
-            // No opacity compensation is needed, but reject degenerate covariance.
-            N.If(detOrig.greaterThan(0).not(), () => {
-              alpha.assign(0);
-            });
-          }).Else(() => {
-            a.addAssign(blurAmount);
-            d.addAssign(blurAmount);
-            det.assign(a.mul(d).sub(b.mul(b)));
-            N.If(det.greaterThan(0), () => {
-              alpha.mulAssign(detOrig.div(det).max(0).sqrt());
-            }).Else(() => {
-              alpha.assign(0);
-            });
-          });
-          const alphaVisible = alpha
-            .greaterThanEqual(minAlpha)
-            .and(alpha.greaterThan(0));
-          N.If(alphaVisible, () => {
-            N.If(kernelPower.equal(0), () => {
-              supportRadius.assign(
-                gaussianSupportRadius(alpha, supportRadius, minAlpha),
-              );
-            }).Else(() => {
-              supportRadius.assign(
-                wideSupportRadius(alpha, kernelPower, supportRadius, minAlpha),
-              );
-            });
-            const eigenAverage = a.add(d).mul(0.5).toVar();
-            const halfDiagDiff = a.sub(d).mul(0.5).toVar();
-            const eigenDelta = N.vec2(halfDiagDiff, b).length().toVar();
-            const eigen1 = eigenAverage.add(eigenDelta).toVar();
-            // Recover the minor axis without subtracting nearly equal eigenvalues.
-            const eigen2 = det.div(eigen1).toVar();
-            const supportScale = N.select(
-              maximumSupportRadius.greaterThan(0),
-              supportRadius.div(maximumSupportRadius),
-              0,
+        }).Else(() => {
+          supportRadius.assign(
+            wideSupportRadius(alpha, kernelPower, supportRadius, minAlpha),
+          );
+        });
+        const eigenAverage = a.add(d).mul(0.5).toVar();
+        const halfDiagDiff = a.sub(d).mul(0.5).toVar();
+        const eigenDelta = N.vec2(halfDiagDiff, b).length().toVar();
+        const eigen1 = eigenAverage.add(eigenDelta).toVar();
+        // Recover the minor axis without subtracting nearly equal eigenvalues.
+        const eigen2 = det.div(eigen1).toVar();
+        const supportScale = N.select(
+          maximumSupportRadius.greaterThan(0),
+          supportRadius.div(maximumSupportRadius),
+          0,
+        ).toVar();
+        const maxProjectedRadius = renderSize.x
+          .min(renderSize.y)
+          .mul(focalAdjustment);
+        const fullScale1 = maxProjectedRadius.min(
+          maximumSupportRadius.mul(eigen1.sqrt()),
+        );
+        const fullScale2 = maxProjectedRadius.min(
+          maximumSupportRadius.mul(eigen2.sqrt()),
+        );
+        // Match the internal projection scale to keep the cutoff in screen pixels.
+        const minProjectedRadius = minPixelRadius.mul(focalAdjustment);
+        N.If(
+          fullScale1
+            .mul(supportScale)
+            .greaterThanEqual(minProjectedRadius)
+            .or(
+              fullScale2.mul(supportScale).greaterThanEqual(minProjectedRadius),
+            ),
+          () => {
+            // Only surviving splats need an oriented covariance basis.
+            const eigenVector1Unnorm = N.select(
+              halfDiagDiff.greaterThanEqual(0),
+              N.vec2(eigenDelta.add(halfDiagDiff), b),
+              N.vec2(b, eigenDelta.sub(halfDiagDiff)),
             ).toVar();
-            const maxProjectedRadius = renderSize.x
-              .min(renderSize.y)
-              .mul(focalAdjustment);
-            const fullScale1 = maxProjectedRadius.min(
-              maximumSupportRadius.mul(eigen1.sqrt()),
+            const eigenVector1Len2 = eigenVector1Unnorm
+              .dot(eigenVector1Unnorm)
+              .toVar();
+            // An isotropic covariance has no preferred direction.
+            const eigenVector1 = N.vec2(1, 0).toVar();
+            N.If(eigenVector1Len2.greaterThan(0), () => {
+              eigenVector1.assign(
+                eigenVector1Unnorm.mul(eigenVector1Len2.inverseSqrt()),
+              );
+            });
+            const eigenVector2 = N.vec2(
+              eigenVector1.y,
+              eigenVector1.x.negate(),
             );
-            const fullScale2 = maxProjectedRadius.min(
-              maximumSupportRadius.mul(eigen2.sqrt()),
-            );
-            // Match the internal projection scale to keep the cutoff in screen pixels.
-            const minProjectedRadius = minPixelRadius.mul(focalAdjustment);
-            N.If(
-              fullScale1
-                .mul(supportScale)
-                .greaterThanEqual(minProjectedRadius)
-                .or(
-                  fullScale2
-                    .mul(supportScale)
-                    .greaterThanEqual(minProjectedRadius),
-                ),
-              () => {
-                const supportRadiusSquared = supportRadius
-                  .mul(supportRadius)
-                  .toVar();
-                N.If(kernelPower.notEqual(0), () => {
-                  // A wide kernel carries its edge fade in the low half of
-                  // its squared radius. Round that radius down to its high
-                  // half first, with room for the fade, so the support never
-                  // grows. Only kernels that passed the size cutoff pay for
-                  // this.
-                  const highHalf = N.floatBitsToUint(
-                    supportRadiusSquared.mul(0.996),
-                  )
-                    .bitAnd(N.uint(0xffff0000))
-                    .toVar();
-                  const edgeFade = wideEdgeFade(
-                    alpha,
-                    kernelPower,
-                    N.uintBitsToFloat(highHalf),
-                    minAlpha,
-                  );
-                  supportRadiusSquared.assign(
-                    N.uintBitsToFloat(
-                      highHalf.bitOr(N.packHalf2x16(N.vec2(edgeFade, 0))),
-                    ),
-                  );
-                  supportRadius.assign(supportRadiusSquared.sqrt());
-                  supportScale.assign(
-                    N.select(
-                      maximumSupportRadius.greaterThan(0),
-                      supportRadius.div(maximumSupportRadius),
-                      0,
-                    ),
-                  );
-                });
-                // Only surviving splats need an oriented covariance basis.
-                const eigenVector1Unnorm = N.select(
-                  halfDiagDiff.greaterThanEqual(0),
-                  N.vec2(eigenDelta.add(halfDiagDiff), b),
-                  N.vec2(b, eigenDelta.sub(halfDiagDiff)),
-                ).toVar();
-                const eigenVector1Len2 = eigenVector1Unnorm
-                  .dot(eigenVector1Unnorm)
-                  .toVar();
-                // An isotropic covariance has no preferred direction.
-                const eigenVector1 = N.vec2(1, 0).toVar();
-                N.If(eigenVector1Len2.greaterThan(0), () => {
-                  eigenVector1.assign(
-                    eigenVector1Unnorm.mul(eigenVector1Len2.inverseSqrt()),
-                  );
-                });
-                const eigenVector2 = N.vec2(
-                  eigenVector1.y,
-                  eigenVector1.x.negate(),
-                );
-                projectedClipCenter.assign(clipCenter);
-                projectedViewDepth.assign(viewCenter.z.negate());
-                const scale1 = fullScale1.mul(supportScale);
-                const scale2 = fullScale2.mul(supportScale);
-                // NDC offsets for each +/-1 quad corner.
-                projectedAxis1.assign(
-                  eigenVector1.mul(scale1).mul(2).div(scaledRenderSize),
-                );
-                projectedAxis2.assign(
-                  eigenVector2.mul(scale2).mul(2).div(scaledRenderSize),
-                );
-                // Keep source RGB here; the draw stage applies encodeLinear.
-                projectedRgba.assign(
-                  N.vec4(
-                    includeColor
-                      ? (packed
-                          ? decodeRgba(source.second, alpha).rgb
-                          : source.rgba.rgb
-                        ).max(0)
-                      : N.vec3(0),
-                    alpha,
-                  ),
-                );
-                projectedSupportRadius.assign(supportRadius);
-                projectedSupportRadiusSquared.assign(supportRadiusSquared);
-                projectedKernelPower.assign(kernelPower);
-                valid.assign(true);
-              },
-            );
-          });
+            const scale1 = fullScale1.mul(supportScale);
+            const scale2 = fullScale2.mul(supportScale);
+            emit({
+              viewDepth: viewCenter.z.negate(),
+              axis1: eigenVector1.mul(scale1).mul(2).div(scaledRenderSize),
+              axis2: eigenVector2.mul(scale2).mul(2).div(scaledRenderSize),
+              alpha,
+              supportRadius,
+            });
+          },
+        );
+      });
+    });
+  };
+
+  const project = (view, source) => {
+    const projected = {
+      valid: N.bool(false).toVar(),
+      clipCenter: N.vec4(0, 0, 2, 1).toVar(),
+      viewDepth: N.float(0).toVar(),
+      axis1: N.vec2(0).toVar(),
+      axis2: N.vec2(0).toVar(),
+      rgba: N.vec4(0).toVar(),
+      supportRadius: N.float(0).toVar(),
+      kernelPower: N.float(0).toVar(),
+    };
+    const alpha = source.alphaShape.x.toVar();
+    N.If(visibleAlpha(alpha), () => {
+      const center = projectCenter(view, source.center);
+      N.If(center.visible, () => {
+        const shape = prepareShape(source, alpha, source.alphaShape.y);
+        projectShape(view, center, shape, (result) => {
+          projected.clipCenter.assign(center.clipCenter);
+          projected.viewDepth.assign(result.viewDepth);
+          projected.axis1.assign(result.axis1);
+          projected.axis2.assign(result.axis2);
+          projected.rgba.assign(N.vec4(source.rgb.max(0), result.alpha));
+          projected.supportRadius.assign(result.supportRadius);
+          projected.kernelPower.assign(shape.kernelPower);
+          projected.valid.assign(true);
         });
       });
     });
-    return {
-      valid,
-      clipCenter: projectedClipCenter,
-      viewDepth: projectedViewDepth,
-      axis1: projectedAxis1,
-      axis2: projectedAxis2,
-      rgba: projectedRgba,
-      supportRadius: projectedSupportRadius,
-      supportRadiusSquared: projectedSupportRadiusSquared,
-      kernelPower: projectedKernelPower,
-    };
+    return projected;
   };
-  return Object.assign(project, { projectCenter });
+
+  return {
+    project,
+    projectCenter,
+    projectShape,
+    prepareShape,
+    visibleAlpha,
+    maxStdDev,
+    minAlpha,
+    clipXY,
+    focalAdjustment,
+  };
 }

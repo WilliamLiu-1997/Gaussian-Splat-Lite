@@ -1,0 +1,456 @@
+main:has(#component-map) {
+  grid-template-columns: minmax(0, 1300px);
+  padding: 0 clamp(16px, 2.5vw, 40px) 40px;
+}
+
+main:has(#component-map) #outline {
+  display: none;
+}
+
+#component-map header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 24px;
+  margin-bottom: 18px;
+}
+
+#component-map h1 {
+  margin: 0;
+  font-size: 1.85rem;
+}
+
+#component-map [role="status"] {
+  color: var(--viewer-muted);
+  font-size: 13px;
+}
+
+#component-map select,
+:where(#component-map) input {
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--viewer-heading);
+  background: var(--viewer-surface);
+  border: 1px solid var(--viewer-border);
+  border-radius: 7px;
+}
+
+:where(#component-map) header input {
+  margin-left: auto;
+  width: min(31cqw, 280px);
+}
+
+#component-map select {
+  appearance: base-select;
+  width: 15em;
+  cursor: pointer;
+}
+
+/* Grouping these selectors drops the picker's appearance in minified CSS. */
+#component-map select::picker(select) {
+  appearance: base-select;
+  position-area: bottom span-left;
+  position-try-fallbacks: none;
+  margin: 6px 0 0 auto;
+  min-width: anchor-size(width);
+  max-height: min(350px, 50dvh, 100% - 12px);
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--viewer-border);
+  border-radius: 9px;
+  background: var(--viewer-surface);
+  color: var(--viewer-text);
+  box-shadow: 0 8px 24px #0003;
+}
+
+#component-map option {
+  padding: 6px 9px;
+  line-height: 22px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+#component-map option:hover {
+  background: var(--viewer-hover);
+}
+
+#component-map option:checked {
+  background: var(--viewer-selected);
+  color: var(--viewer-accent-text);
+}
+
+.map-canvas {
+  --gap: clamp(7px, 1.15cqw, 10px);
+  --row: clamp(38px, (100dvh - 278px) / var(--rows) - var(--gap), 48px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 2.6cqw, 26px);
+  padding: clamp(6px, 2cqw, 18px);
+  background:
+    radial-gradient(circle, var(--viewer-border) 0.8px, transparent 1px) center
+    / 16px 16px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 12px;
+}
+
+.map-columns {
+  width: 100%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(16px, 3.4cqw, 50px);
+  align-items: start;
+}
+
+.map-columns.upper {
+  align-items: end;
+}
+
+.map-columns:empty {
+  display: none;
+}
+
+.map-columns.separate {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+}
+
+.map-branch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.upper .map-branch {
+  flex-direction: column-reverse;
+}
+
+.map-branch > .map-branch {
+  margin-left: clamp(12px, 2.6cqw, 26px);
+}
+
+.map-canvas > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+[data-link] {
+  stroke: var(--viewer-subtle);
+  stroke-width: 1.5;
+  fill: none;
+  opacity: 0.7;
+}
+
+[data-link].cross {
+  stroke-dasharray: 4 3;
+}
+
+[data-link].active {
+  stroke: var(--viewer-accent-text);
+  stroke-width: 2;
+  opacity: 1;
+}
+
+.map-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--row);
+  padding: 0 12px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 9px;
+  background: var(--viewer-surface);
+  color: var(--viewer-heading);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.map-canvas > .map-node {
+  width: 30%;
+  justify-content: center;
+}
+
+.map-node.dimmed {
+  opacity: 0.43;
+}
+
+.map-node.match {
+  border-color: var(--viewer-accent-text);
+}
+
+.map-node small {
+  display: block;
+  color: var(--viewer-muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.map-node::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--viewer-subtle);
+}
+
+.map-node.connected::before,
+.map-node[aria-current]::before {
+  background: var(--viewer-accent-text);
+}
+
+.map-node.connected {
+  border-color: color-mix(
+    in srgb,
+    var(--viewer-accent) 50%,
+    var(--viewer-border)
+  );
+}
+
+.map-node:hover,
+.map-node[aria-current] {
+  background: var(--viewer-hover);
+  border-color: var(--viewer-accent-text);
+}
+
+.map-node[aria-current] {
+  background: color-mix(
+    in srgb,
+    var(--viewer-accent) 14%,
+    var(--viewer-surface)
+  );
+  color: var(--viewer-accent-text);
+  box-shadow: 0 0 0 2px var(--viewer-selected);
+}
+
+.map-intro {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 24px;
+  font-size: 14px;
+}
+
+.map-intro h2 {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  font-size: 1.35rem;
+}
+
+.map-intro p {
+  grid-column: 1 / -1;
+  margin: 0;
+  justify-self: start;
+}
+
+.map-intro > a {
+  text-decoration: none;
+}
+
+.map-related,
+.map-details details {
+  margin-top: 9px;
+  font-size: 13px;
+  color: var(--viewer-muted);
+}
+
+.map-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.map-related a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 4px 9px;
+  background: var(--viewer-surface);
+  border: 1px solid var(--viewer-border);
+  border-radius: 6px;
+  color: var(--viewer-text);
+  text-decoration: none;
+}
+
+.map-related small {
+  color: var(--viewer-muted);
+  font-size: 12px;
+}
+
+.map-intro > a:hover,
+.map-related a:hover {
+  color: var(--viewer-accent-text);
+  text-decoration: underline;
+}
+
+.map-details summary {
+  cursor: pointer;
+  color: var(--viewer-heading);
+}
+
+.map-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  padding-block: 12px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--viewer-border);
+  background: var(--viewer-background);
+}
+
+.map-tools input {
+  width: min(100%, 300px);
+  min-width: 0;
+}
+
+.map-tools button {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.map-group h3 {
+  margin: 20px 0 10px;
+  font-size: 1.1rem;
+}
+
+.map-group h3 small {
+  margin-left: 8px;
+  color: var(--viewer-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.map-group table {
+  margin: 10px 0;
+}
+
+.map-details:has(section:not([hidden]) input:not(:placeholder-shown)) {
+  min-height: calc(100dvh - var(--site-header-height));
+}
+
+@container (min-width: 681px) {
+  .map-group table {
+    display: table;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  .map-group :is(td, th) {
+    overflow-wrap: anywhere;
+    min-width: min(15cqw, 8em);
+  }
+
+  .map-group td:first-child {
+    min-width: 10em;
+  }
+
+  .map-group td:last-child {
+    min-width: 16em;
+  }
+}
+
+@container (max-width: 850px) {
+  .map-node {
+    padding: 0 7px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  #component-map header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  #component-map h1 {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: start;
+  }
+
+  :where(#component-map) header input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #component-map header [role="status"] {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+}
+
+@container (max-width: 720px) {
+  .map-node {
+    padding: 0 1px;
+    justify-content: center;
+    text-align: center;
+    font-size: clamp(11px, 3.1cqw, 13px);
+    line-height: 1.1;
+  }
+
+  .map-node::before,
+  .map-node small {
+    display: none;
+  }
+
+  .map-intro {
+    grid-template-columns: 1fr;
+  }
+
+  .map-intro > a {
+    grid-row: 3;
+  }
+
+  .map-tools {
+    flex-wrap: wrap;
+  }
+
+  .map-tools input {
+    flex: 1;
+  }
+
+  .map-tools [role="status"] {
+    order: 1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 800px) {
+  #component-map header {
+    padding-top: 12px;
+    margin-bottom: 12px;
+  }
+}
+
+@container (max-width: 540px) {
+  #component-map h1 {
+    font-size: 1.3rem;
+  }
+
+  #component-map header :is(input, select) {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+
+  .map-canvas {
+    --row: clamp(32px, (100dvh - 225px) / var(--rows) - var(--gap), 46px);
+  }
+}

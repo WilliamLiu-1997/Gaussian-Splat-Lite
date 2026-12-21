@@ -1,19 +1,19 @@
 import * as THREE from "three";
-import {
-  sogBatchAllocationSize,
-  sogBatchTextureLayout,
-} from "../../../data/SogRegionSplats.js";
-import { getBlindUploadBytes } from "../../../data/blindData.js";
 import { PendingUploads } from "../../../data/pendingUploads.js";
 import {
+  regionUploadBytes,
+  sogBatchAllocationSize,
+} from "../../../data/SogRegionSplats.js";
+import {
   getSplatByteLength,
-  getSplatShDegree,
   getSplatTextureBytes,
 } from "../../../data/splatData.js";
 import { RetryTimer } from "../../../runtime/retry.js";
-import { StreamCameras } from "../StreamCameras.js";
-import { captureSogView, getSogViewKey } from "../sog-stream/sogVisibility.js";
+import { StreamCameras, streamViewKey } from "../StreamCameras.js";
+import { StreamSourceEffects } from "../StreamSourceEffects.js";
+import { captureSogView } from "../sog-stream/sogVisibility.js";
 import {
+  checkLodBehindPenalty,
   checkStreamTransform,
   notifyStreamChange,
   notifyStreamError,
@@ -23,37 +23,40 @@ import {
 } from "../streamOptions.js";
 import { ChunkStreamBatch } from "./ChunkStreamBatch.js";
 import { ChunkStreamLoader } from "./ChunkStreamLoader.js";
+import {
+  ChunkStreamSource,
+  checkEnvironment,
+  checkLodBaseDistance,
+  checkLodMultiplier,
+} from "./ChunkStreamSource.js";
+
 const EMPTY_SELECTION = new Uint32Array(0);
 const MAX_REGION_WRITES = 64;
 function* retryDeadlines(chunks) {
   for (const chunk of chunks) yield chunk.retryAt;
 }
-function checkLodBaseDistance(value) {
-  if (!Number.isFinite(value) || value <= 0)
-    throw new Error("lodBaseDistance must be finite and positive");
-  return value;
-}
-function checkLodMultiplier(value) {
-  if (!Number.isFinite(value) || value < 1)
-    throw new Error("lodMultiplier must be finite and at least 1");
-  return value;
-}
-/** Omitted LOD settings follow the scheduler's current defaults. */
-function checkSourceLod({ lodBaseDistance, lodMultiplier }) {
+function sourceSettings({
+  url,
+  transform = new THREE.Matrix4(),
+  environment = true,
+  lodBaseDistance,
+  lodMultiplier,
+  lodBehindPenalty,
+}) {
+  if (typeof url !== "string" || !url.trim())
+    throw new TypeError("Expected a streaming source URL");
   if (lodBaseDistance !== undefined) checkLodBaseDistance(lodBaseDistance);
-  if (lodMultiplier !== undefined) checkLodMultiplier(lodMultiplier);
-}
-function sourceSettings(source) {
-  const settings = {
-    transform: checkStreamTransform(
-      source.transform ?? new THREE.Matrix4(),
-    ).clone(),
-    environment: source.environment !== false,
-    lodBaseDistance: source.lodBaseDistance,
-    lodMultiplier: source.lodMultiplier,
+  if (lodBehindPenalty !== undefined) checkLodBehindPenalty(lodBehindPenalty);
+  return {
+    transform: checkStreamTransform(transform).clone(),
+    environment: checkEnvironment(environment),
+    lodBaseDistance,
+    lodMultiplier:
+      lodMultiplier === undefined
+        ? undefined
+        : checkLodMultiplier(lodMultiplier),
+    lodBehindPenalty,
   };
-  checkSourceLod(settings);
-  return settings;
 }
 /** Shared chunk loading, region uploads, fades and source lifecycle. */
 export class ChunkStreamScheduler {
@@ -100,8 +103,7 @@ export class ChunkStreamScheduler {
     this.splatBudgetMode = options.splatBudgetMode ?? "target";
     this.lodBaseDistance = options.lodBaseDistance ?? 100;
     this.lodMultiplier = options.lodMultiplier ?? 2;
-    this.lodBehindPenalty = options.lodBehindPenalty ?? 5;
-    this.lodDistanceShrink = options.lodDistanceShrink ?? 0;
+    this._lodBehindPenalty = settings.lodBehindPenalty;
     this.sourceLodVersion = 0;
     this.cooldownMs = settings.cooldownMs;
     this.fadeDurationMs = settings.fadeDurationMs;
@@ -124,25 +126,24 @@ export class ChunkStreamScheduler {
   get sourceIds() {
     return [...this.sources.keys()];
   }
-  /** Add an independent input; resolves to its stable ID once metadata is ready. */
-  addSource(options) {
+  /** Add an input and return its stable ID immediately. */
+  addSource({ shaderModifiers, edits, ...options }) {
     this.abort.signal.throwIfAborted();
     if (this.refinementStopped)
       throw new Error("Streaming detail selection has stopped");
     if (this.nextSourceId > 0xffffffff)
       throw new Error("Streaming source ID capacity exceeded");
     const settings = sourceSettings(options);
+    settings.effects = new StreamSourceEffects({ shaderModifiers, edits });
     const source = {
       id: this.nextSourceId++,
       url: options.url,
       settings,
       controller: new AbortController(),
       chunks: [],
+      activeChunks: new Set(),
     };
-    this.sources.set(source.id, source);
-    const ready = this.initializeSource(source, options);
-    void ready.catch(() => {});
-    return ready;
+    return ChunkStreamSource.register(this, this.sources, source, options);
   }
   /** Remove only this input, canceling its pending work and releasing its data. */
   removeSource(id) {
@@ -176,10 +177,10 @@ export class ChunkStreamScheduler {
       this.activeChunks.delete(chunk);
       this.chunks.delete(chunk.index);
     }
-    this.selection = this.selection.filter(
+    const selection = this.selection.filter(
       (_, offset, selection) => selection[offset - (offset % 2)] !== id,
     );
-    if (!this.selection.length) this.selection = EMPTY_SELECTION;
+    this.setSelection(selection.length ? selection : EMPTY_SELECTION);
     this.sourceLodVersion++;
     this.lastRequestedKey = "";
     this.updateEnvironments();
@@ -188,65 +189,13 @@ export class ChunkStreamScheduler {
     this.changed();
     return true;
   }
-  /** A source's current settings; IDs are never renumbered or reused. */
-  getSourceSettings(id) {
-    const settings = this.sourceSetting(id);
-    return { ...settings, transform: settings.transform.clone() };
+  getSource(id) {
+    return this.sources.get(id)?.handle;
   }
-  /** Application-defined JSON from this input's lod-meta.json extras. */
-  getSceneExtra(id) {
+  source(id) {
     const source = this.sources.get(id);
     if (!source) throw new Error(`Unknown Streaming source ID ${id}`);
-    return source.metadata?.extra;
-  }
-  /**
-   * Change an input's settings; omitted keys keep their values, and undefined
-   * LOD settings follow the scheduler defaults. Loaded data is kept.
-   */
-  setSourceSettings(id, settings) {
-    const source = this.sourceSetting(id);
-    // Only LOD settings use undefined to follow the scheduler's values.
-    const { transform = source.transform, environment = source.environment } =
-      settings;
-    const next = { ...source, ...settings, transform, environment };
-    checkStreamTransform(next.transform);
-    checkSourceLod(next);
-    let changed = false;
-    if (!source.transform.equals(next.transform)) {
-      source.transform.copy(next.transform);
-      for (const chunk of this.activeChunks) {
-        if (!chunk.batch || chunk.source !== id) continue;
-        chunk.batch.matrix.copy(source.transform);
-        chunk.batch.matrixWorldNeedsUpdate = true;
-      }
-      changed = true;
-    }
-    if (
-      source.lodBaseDistance !== next.lodBaseDistance ||
-      source.lodMultiplier !== next.lodMultiplier
-    ) {
-      source.lodBaseDistance = next.lodBaseDistance;
-      source.lodMultiplier = next.lodMultiplier;
-      // In-flight decisions used the previous bands.
-      this.sourceLodVersion++;
-      changed = true;
-    }
-    if (source.environment !== (next.environment !== false)) {
-      source.environment = next.environment !== false;
-      this.sourceLodVersion++;
-      this.updateEnvironments();
-      changed = true;
-    }
-    if (!changed) return;
-    // Transforms, like camera motion, only request another decision.
-    this.lastRequestedKey = "";
-    void this.requestSelection();
-    this.changed();
-  }
-  sourceSetting(id) {
-    const source = this.sources.get(id);
-    if (!source) throw new Error(`Unknown Streaming source ID ${id}`);
-    return source.settings;
+    return source;
   }
   get hasLods() {
     for (const source of this.sources.values())
@@ -291,8 +240,9 @@ export class ChunkStreamScheduler {
     return this._lodMultiplier;
   }
   set lodMultiplier(value) {
-    if (value === this._lodMultiplier) return;
-    this._lodMultiplier = checkLodMultiplier(value);
+    const multiplier = checkLodMultiplier(value);
+    if (multiplier === this._lodMultiplier) return;
+    this._lodMultiplier = multiplier;
     void this.requestSelection();
   }
   /** Effective distance multiplier directly behind a camera; 1 disables it. */
@@ -301,20 +251,7 @@ export class ChunkStreamScheduler {
   }
   set lodBehindPenalty(value) {
     if (value === this._lodBehindPenalty) return;
-    if (!Number.isFinite(value) || value < 1)
-      throw new Error("lodBehindPenalty must be finite and at least 1");
-    this._lodBehindPenalty = value;
-    void this.requestSelection();
-  }
-  /** Fraction of excess region size removed when measuring LOD distance. */
-  get lodDistanceShrink() {
-    return this._lodDistanceShrink;
-  }
-  set lodDistanceShrink(value) {
-    if (value === this._lodDistanceShrink) return;
-    if (!Number.isFinite(value) || value < 0 || value > 1)
-      throw new Error("lodDistanceShrink must be finite and between 0 and 1");
-    this._lodDistanceShrink = value;
+    this._lodBehindPenalty = checkLodBehindPenalty(value);
     void this.requestSelection();
   }
   get stats() {
@@ -333,12 +270,13 @@ export class ChunkStreamScheduler {
       ...loaderStats,
     };
     let pendingSources = 0;
-    for (const { metadata } of this.sources.values()) {
+    for (const { metadata, coverage } of this.sources.values()) {
       if (!metadata) {
         pendingSources++;
         continue;
       }
       stats.residentCpuBytes +=
+        coverage.byteLength +
         metadata.bounds.byteLength +
         metadata.ranges.byteLength +
         metadata.counts.byteLength +
@@ -354,7 +292,7 @@ export class ChunkStreamScheduler {
       if (batch) {
         stats.residentMeshes++;
         stats.residentCpuBytes += batch.source.getByteLength();
-        stats.residentGpuBytes += batch.source.textureByteLength;
+        stats.residentGpuBytes += batch.source.getTextureByteLength();
         if (this.shown && batch.numSplats > 0) {
           stats.visibleMeshes++;
           stats.visibleSplats += batch.numSplats;
@@ -404,20 +342,9 @@ export class ChunkStreamScheduler {
     stats.residentBytes = stats.residentCpuBytes + stats.residentGpuBytes;
     return stats;
   }
-  /** Group-local bounds of inputs whose addSource() metadata is ready. */
-  getBoundingBox() {
-    const box = new THREE.Box3();
-    const bound = new THREE.Box3();
-    for (const { metadata, settings } of this.sources.values()) {
-      if (!metadata) continue;
-      bound.min.fromArray(metadata.bounds);
-      bound.max.fromArray(metadata.bounds, 3);
-      box.union(bound.applyMatrix4(settings.transform));
-    }
-    return box;
-  }
   async initializeSource(source, options) {
     const { id, controller } = source;
+    controller.signal.throwIfAborted();
     try {
       const metadata = await this.loader.addSource(
         id,
@@ -426,6 +353,7 @@ export class ChunkStreamScheduler {
       );
       controller.signal.throwIfAborted();
       source.metadata = metadata;
+      source.coverage = new Uint8Array(metadata.parents.length);
       source.chunks = metadata.urls.map((url, local) => {
         const index = metadata.fileBase + local;
         const chunk = {
@@ -480,12 +408,12 @@ export class ChunkStreamScheduler {
     return this.streamCameras.has(camera);
   }
   /**
-   * Select detail for this camera on each update. Detail follows distance,
-   * so it needs no resolution. For WebXR register renderer.xr.getCamera(): it
-   * selects the greatest detail needed by any eye that sees the region. Returns whether the camera was
-   * newly added.
+   * Select detail by distance without setting a resolution. For WebXR, register
+   * renderer.xr.getCamera() to select from the midpoint between the eyes.
+   * Returns whether the camera was newly added.
    */
   setCamera(camera) {
+    if (this.disposed) return false;
     return this.streamCameras.add(camera);
   }
   /** Stop selecting detail for this camera. Returns whether it was registered. */
@@ -522,7 +450,7 @@ export class ChunkStreamScheduler {
       return changed;
     }
     if (!shown) {
-      this.selection = EMPTY_SELECTION;
+      this.setSelection(EMPTY_SELECTION);
       this.lastRequestedKey = "";
     }
     const refresh = this.regionsDirty;
@@ -567,7 +495,6 @@ export class ChunkStreamScheduler {
     const lodBaseDistance = this.lodBaseDistance;
     const lodMultiplier = this.lodMultiplier;
     const lodBehindPenalty = this.lodBehindPenalty;
-    const lodDistanceShrink = this.lodDistanceShrink;
     const sourceLodVersion = this.sourceLodVersion;
     const budget = Math.max(
       0,
@@ -577,7 +504,7 @@ export class ChunkStreamScheduler {
           0,
         ),
     );
-    const key = `${getSogViewKey(view)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}/${lodDistanceShrink}`;
+    const key = `${streamViewKey(view.cameras)}/${splatBudget}/${budget}/${splatBudgetMode}/${lodBaseDistance}/${lodMultiplier}/${lodBehindPenalty}`;
     if (key === this.lastRequestedKey) return;
     this.lastRequestedKey = key;
     this.selecting = true;
@@ -593,10 +520,9 @@ export class ChunkStreamScheduler {
           id,
           lodBaseDistance: input.lodBaseDistance ?? lodBaseDistance,
           lodMultiplier: input.lodMultiplier ?? lodMultiplier,
+          lodBehindPenalty: input.lodBehindPenalty ?? lodBehindPenalty,
           transform: input.transform.elements,
         })),
-        lodBehindPenalty,
-        lodDistanceShrink,
       });
       if (
         this.disposed ||
@@ -606,21 +532,21 @@ export class ChunkStreamScheduler {
         lodBaseDistance !== this.lodBaseDistance ||
         lodMultiplier !== this.lodMultiplier ||
         sourceLodVersion !== this.sourceLodVersion ||
-        lodBehindPenalty !== this.lodBehindPenalty ||
-        lodDistanceShrink !== this.lodDistanceShrink
+        lodBehindPenalty !== this.lodBehindPenalty
       )
         return;
       // Coalesce results; update() applies the latest one against current caches.
-      this.selection = selection;
+      this.setSelection(selection);
       this.selectionPending = true;
       this.regionsDirty = true;
-      this.changed();
     } catch (error) {
       if (sourceLodVersion === this.sourceLodVersion)
         this.stopRefinement(error);
+      return;
     } finally {
       this.selecting = false;
     }
+    this.changed();
   }
   updateRequests(now) {
     for (const chunk of this.activeChunks) {
@@ -646,9 +572,6 @@ export class ChunkStreamScheduler {
       this.nodeRanges.set(id, range);
     }
     return range;
-  }
-  isRangeVisible(range) {
-    return !!this.regions.get(range.node)?.target;
   }
   regionState(id) {
     let region = this.regions.get(id);
@@ -690,7 +613,6 @@ export class ChunkStreamScheduler {
       }
       const { data, chunk } = pending;
       const start = range.batchStart;
-      if (start === undefined) throw new Error("Missing chunk region slot");
       let batch = chunk.batch;
       const palette = batch?.source.palette ?? chunk.data.palette;
       if (palette && !palette.prepareUpload(this.uploads)) {
@@ -698,42 +620,31 @@ export class ChunkStreamScheduler {
         changed = true;
         continue;
       }
-      const numSh = getSplatShDegree(data.extra);
-      const { capacity, layerSize } = batch
-        ? {
-            capacity: batch.source.maxSplats,
-            layerSize: batch.source.layerSize,
-          }
-        : sogBatchTextureLayout(chunk.batchCapacity);
-      const firstLayer = Math.floor(start / layerSize);
-      const lastLayer = Math.ceil(
-        (start + sogBatchAllocationSize(range.count)) / layerSize,
+      const { numSh } = pending;
+      const bytes = regionUploadBytes(
+        batch?.source,
+        chunk.batchCapacity,
+        start,
+        range.count,
+        numSh,
+        data.extra,
       );
-      // Charge whole layers; dirty layers already await upload.
-      const bytes = batch
-        ? batch.source.getUploadBytes(firstLayer, lastLayer)
-        : getSplatTextureBytes(
-            (lastLayer - firstLayer) * layerSize,
-            numSh,
-            !!data.extra.shDegree,
-          ) +
-          getBlindUploadBytes(
-            capacity,
-            data.extra.blind?.length ?? 0,
-            layerSize,
-            firstLayer,
-            lastLayer,
-          );
       // Later regions wait until rendering consumes the queued uploads.
       if (!this.uploads.canAdd(bytes)) {
         this.regionsDirty = true;
         break;
       }
       if (!batch) {
+        const { settings, metadata } = this.source(chunk.source);
         batch = new ChunkStreamBatch({
           capacity: chunk.batchCapacity,
           numSh,
           group: this.group,
+          settings,
+          uploads: this.uploads,
+          name: chunk.environment
+            ? `${this.format}-environment`
+            : `${this.format}-chunk-${range.file}`,
           onEmpty: () => {
             chunk.batch = undefined;
             this.pruneChunk(chunk);
@@ -741,19 +652,12 @@ export class ChunkStreamScheduler {
           palette,
           blindFields: data.extra.blind?.map(({ fields }) => fields),
           extra: chunk.data.info.extra,
-          sceneExtra: this.getSceneExtra(chunk.source),
+          sceneExtra: metadata.extra,
         });
-        batch.matrixAutoUpdate = false;
-        batch.matrix.copy(this.sourceSetting(chunk.source).transform);
-        batch.matrixWorldNeedsUpdate = true;
-        batch.source.uploadQueue = this.uploads;
-        batch.name = chunk.environment
-          ? `${this.format}-environment`
-          : `${this.format}-chunk-${range.file}`;
         chunk.batch = batch;
-        this.activeChunks.add(chunk);
+        this.activateChunk(chunk);
       }
-      batch.writeRegion(start, data);
+      batch.writeRegion(start, range.offset, data);
       written++;
       region.pending = undefined;
       region.current = { batch, start, range, opacity: 0 };
@@ -779,7 +683,8 @@ export class ChunkStreamScheduler {
       const pending = {
         range,
         chunk,
-        bytes: bytes + range.count * (source.info.blindTextureCount ?? 0) * 4,
+        numSh: source.info.numSh,
+        bytes: bytes + range.count * (5 + source.info.blindTextureCount) * 4,
       };
       region.pending = pending;
       const batch = batches.get(chunk) ?? { source, regions: [] };
@@ -867,14 +772,14 @@ export class ChunkStreamScheduler {
   }
   releaseUnused(now, allowRelease) {
     this.releaseAt = Number.POSITIVE_INFINITY;
-    const referenced = new Set(this.wanted);
+    // Once written to a batch, a region no longer needs its decoded chunk.
+    const neededForExtraction = new Set(this.wanted);
     for (const [id, region] of this.regions) {
       const { current, pending } = region;
-      if (pending) referenced.add(pending.chunk);
+      if (pending) neededForExtraction.add(pending.chunk);
       if (current) {
         if (region.target || current.opacity > 0 || this.fades.has(current)) {
           current.expiresAt = undefined;
-          referenced.add(this.chunks.get(current.range.file));
         } else {
           current.expiresAt ??= now + this.cooldownMs;
           if (allowRelease && now >= current.expiresAt)
@@ -886,7 +791,7 @@ export class ChunkStreamScheduler {
         this.regions.delete(id);
     }
     for (const chunk of this.activeChunks) {
-      if (referenced.has(chunk) || chunk.controller || !chunk.data) {
+      if (neededForExtraction.has(chunk) || chunk.controller || !chunk.data) {
         chunk.expiresAt = undefined;
       } else {
         chunk.expiresAt ??= now + this.cooldownMs;
@@ -908,7 +813,7 @@ export class ChunkStreamScheduler {
       if (loading >= this.maxConcurrentLoads) break;
       if (chunk.data || chunk.controller || now < chunk.retryAt) continue;
       chunk.controller = new AbortController();
-      this.activeChunks.add(chunk);
+      this.activateChunk(chunk);
       loading++;
       void this.load(chunk, chunk.controller);
     }
@@ -989,11 +894,17 @@ export class ChunkStreamScheduler {
     data.dispose();
     chunk.data = undefined;
   }
+  activateChunk(chunk) {
+    this.activeChunks.add(chunk);
+    this.source(chunk.source).activeChunks.add(chunk);
+  }
   pruneChunk(chunk) {
     if (chunk.data && !chunk.data.alive) this.releaseChunkData(chunk);
     if (!chunk.data) chunk.expiresAt = undefined;
-    if (!chunk.batch && !chunk.data && !chunk.controller)
+    if (!chunk.batch && !chunk.data && !chunk.controller) {
       this.activeChunks.delete(chunk);
+      this.sources.get(chunk.source)?.activeChunks.delete(chunk);
+    }
   }
   releaseRegion(region) {
     this.regionsDirty = true;
@@ -1066,6 +977,6 @@ export class ChunkStreamScheduler {
     this.sources.clear();
     this.nodeRanges.clear();
     this.view = undefined;
-    this.selection = EMPTY_SELECTION;
+    this.setSelection(EMPTY_SELECTION);
   }
 }
