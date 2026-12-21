@@ -51,10 +51,10 @@ export const examples = [
       .href,
   },
   {
-    id: "depth-of-field",
-    title: "Depth of Field",
+    id: "storm-meadow",
+    title: "Storm Meadow",
     thumbnail: new URL(
-      "./examples/depth-of-field/thumbnail.webp",
+      "./examples/storm-meadow/thumbnail.webp",
       import.meta.url,
     ).href,
   },
@@ -63,6 +63,14 @@ export const examples = [
     title: "Bubble Portals",
     thumbnail: new URL(
       "./examples/bubble-portals/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
+    id: "depth-of-field",
+    title: "Depth of Field",
+    thumbnail: new URL(
+      "./examples/depth-of-field/thumbnail.webp",
       import.meta.url,
     ).href,
   },
