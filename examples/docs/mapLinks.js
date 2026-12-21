@@ -1,4 +1,5 @@
-const arrowLength = 5;
+// The marker extends 2px beyond the line so the stroke stops inside the tip.
+const arrowRefX = 3;
 
 function branchPath(a, b, root, width, startGap, endGap) {
   const down = b.y > a.y;
@@ -12,8 +13,8 @@ function branchPath(a, b, root, width, startGap, endGap) {
     if (Math.abs(x - start) < 1) return `M${x} ${y} V${end}`;
 
     // Leave a straight segment under the arrowhead.
-    const from = startGap ? y + direction * arrowLength : y;
-    const to = endGap ? end - direction * arrowLength : end;
+    const from = startGap ? y + direction * arrowRefX : y;
+    const to = endGap ? end - direction * arrowRefX : end;
     const mid = (from + to) / 2;
     const radius = Math.min(
       5,
@@ -27,8 +28,8 @@ function branchPath(a, b, root, width, startGap, endGap) {
 
   const x = a.x + (b.x - a.x) / 3;
   const end = (b.y + b.bottom) / 2;
-  const tip = b.x - endGap;
-  const radius = Math.min(5, tip - x - (endGap ? arrowLength : 0));
+  const tip = b.x - Math.min(endGap, (b.x - x) / 2);
+  const radius = Math.min(5, tip - x - (endGap ? arrowRefX : 0));
   return `M${x} ${y} V${end - direction * radius} Q${x} ${end} ${x + radius} ${end} H${tip}`;
 }
 
@@ -54,7 +55,7 @@ export function drawLinks(canvas, nodes, paths) {
   const inset = parseFloat(style.paddingInlineStart) / 2;
   const columns = canvas.querySelector(".map-columns");
   const pad = parseFloat(getComputedStyle(columns).columnGap) / 2;
-  const clearance = Math.min(5, pad - arrowLength);
+  const clearance = Math.min(5, pad - arrowRefX);
   const boxes = new Map();
   for (const [id, node] of nodes) {
     const { left, top, right, bottom } = node.getBoundingClientRect();

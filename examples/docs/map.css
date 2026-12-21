@@ -132,7 +132,7 @@ main:has(#component-map) #outline {
 }
 
 .map-branch > .map-branch {
-  margin-left: clamp(12px, 2.6cqw, 26px);
+  margin-left: clamp(16px, 2.6cqw, 26px);
 }
 
 .map-canvas > svg {
@@ -158,6 +158,14 @@ main:has(#component-map) #outline {
   stroke: var(--viewer-accent-text);
   stroke-width: 2;
   opacity: 1;
+}
+
+[data-link].active[marker-start] {
+  marker-start: url("#map-arrow-active");
+}
+
+[data-link].active[marker-end] {
+  marker-end: url("#map-arrow-active");
 }
 
 .map-node {
@@ -452,5 +460,9 @@ main:has(#component-map) #outline {
 
   .map-canvas {
     --row: clamp(32px, (100dvh - 225px) / var(--rows) - var(--gap), 46px);
+  }
+
+  .map-branch > .map-branch {
+    margin-left: clamp(12px, 4cqw, 16px);
   }
 }

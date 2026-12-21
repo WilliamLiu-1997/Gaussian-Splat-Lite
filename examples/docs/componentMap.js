@@ -11,6 +11,12 @@ function branch(node) {
   return `<div class="map-branch">${card(node)}${node.children.map(branch).join("")}</div>`;
 }
 
+function arrow(id, color) {
+  return `<marker id="${id}" orient="auto-start-reverse" markerWidth="5" markerHeight="6" refX="3" refY="3" markerUnits="userSpaceOnUse">
+    <path d="M0 0L5 3L0 6Z" fill="var(${color})"/>
+  </marker>`;
+}
+
 function connector([a, b]) {
   if (b.children.includes(a)) [a, b] = [b, a];
   const cross = a.children.includes(b) ? "" : ' class="cross"';
@@ -44,9 +50,8 @@ function diagram([root, ...others], edges) {
     ${others.length ? `<div class="map-columns separate">${others.map(branch).join("")}</div>` : ""}
     <svg aria-hidden="true">
       <defs>
-        <marker id="map-arrow" orient="auto-start-reverse" markerWidth="5" markerHeight="6" refX="5" refY="3" markerUnits="userSpaceOnUse">
-          <path d="M0 0L5 3L0 6Z" fill="context-stroke"/>
-        </marker>
+        ${arrow("map-arrow", "--viewer-subtle")}
+        ${arrow("map-arrow-active", "--viewer-accent-text")}
       </defs>
       ${edges.map(connector).join("")}
     </svg>
