@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-21
+
 ### Breaking changes
 
 - Raised the minimum Three.js version to r188 (`three >=0.188.0`).
@@ -963,7 +965,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Initial public release of the Three.js Gaussian Splatting renderer.
 
-[Unreleased]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.11.1...v2.0.0
 [1.11.1]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.10.3...v1.11.0
 [1.10.3]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.10.2...v1.10.3
