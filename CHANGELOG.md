@@ -9,7 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Breaking changes
 
-- Use the Three.js `188dev` build pinned in [package.json](package.json) with this development branch.
+- Raised the minimum Three.js version to r188 (`three >=0.188.0`).
 - `addSource()` returns an ID immediately. Await `streaming.getSource(id).initialized` for metadata. For the first visible data from any input, keep rendering while you await `streaming.firstRenderable`.
 - Replace `getSourceSettings()` and `setSourceSettings()` with [methods on `streaming.getSource(id)`](docs/StreamSource.md). Read SOG metadata with `source.getSceneExtra()`. For scene bounds, [combine each input's `getBoundingBox()` result](docs/StreamSource.md#bounds).
 - Create a new streaming scheduler when switching Three.js renderers.
@@ -26,6 +26,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Hover over or tap the FPS counter in the viewer and examples to see GPU time per draw on supported WebGPU and WebGL fallback devices.
 - Stack [shader modifiers](docs/SplatModifiers.md) to move, rotate, resize or recolor Splats without changing model data. Set parameters per mesh or streaming input and [prepare effects in advance](docs/SplatModifiers.md#preparing-and-caching) for rendering, picking and captures.
 - Build models from your own arrays or generate them in a worker with [ProceduralSplats](docs/ProceduralSplats.md).
 - [GPU picking](docs/GaussianSplatRenderer.md#gpu-picking) accounts for edits and modifiers. Use `pick()` for a world-space ray or `pickPoints()` for multiple points in one view. Set the accumulated opacity threshold with `pickOpacity`.
@@ -39,6 +40,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Quality mode in [neural denoising](docs/NeuralDenoiseNode.md) and the Wind Maple example use fewer texture samples.
+- [SplatCapture](docs/SplatCapture.md) instances using the same `WebGPURenderer` now share its environment map generator. You still own each returned environment map.
 - On WebGL2, [2D captures](docs/SplatCapture.md#render-to-a-target) now draw the current view with the last completed Splat order by default. Pass `waitForSort: true` to sort and draw a screenshot in one frame.
 - SPZ v4 files decode faster and can include multiple Zstandard frames per attribute stream. Unknown extension frames are skipped. Building the WebAssembly decoder from source now requires Rust 1.89 or newer.
 - Both WebGL2 backends now sort Splats on the GPU using their positions after modifiers. Even small camera movements and rotations trigger a new sort in both rendering modes. For [manual updates](docs/GaussianSplatRenderer.md#methods), pass `waitForSort: false` to spread subsequent sorts across frames.
@@ -58,6 +61,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Fixed [neural denoising](docs/NeuralDenoiseNode.md) spreading invalid pixels across subsequent frames after a non-finite color sample or an intense HDR highlight.
+- Splat projection now matches the renderer's viewport size at fractional pixel ratios.
+- When `WebGPURenderer` uses WebGL2, resizing or disposing Splat buffers now releases their framebuffers.
 - In the viewer and examples, the camera keeps moving while the controls pick a new pivot during inertia.
 - Fixed misplaced Splats in [WebXR](docs/RadStreamScheduler.md#webxr) when only one eye is ready. Call `streaming.update()` after Three.js updates the eye cameras, for example in `scene.onBeforeRender`.
 - RAD scenes retain their colors if finer detail fails to load. Removing the last input during loading releases unused memory.

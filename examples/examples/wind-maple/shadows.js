@@ -37,6 +37,8 @@ import { canopyFlex, canopyMotion, leafAngle } from "./wind.js";
 const sample = (tex, coord) => texture(tex, coord).level(0);
 const bands = vec4(0.84, 2.48, 3.95, 5.38);
 const SIZE = 1024;
+export const shadowCeiling = 6.25;
+
 // Wood and leaves keep separate halves of one map, so that a branch can
 // take the shade of the leaves without the shade of its own casters.
 const half = (at, side) =>
@@ -139,20 +141,19 @@ function resolveShadow(depth) {
     Fn(() => {
       const at = vec2(fract(uv().x.mul(2)), uv().y).toVar();
       const blur = (side) => {
-        const d = sample(depth, half(at, side)).mul(0.72).toVar();
-        for (const [x, y] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ])
-          d.addAssign(
-            sample(depth, half(at.add(vec2(x, y).div(SIZE)), side)).mul(0.07),
-          );
-        return d;
+        // Each bilinear tap contributes 0.18 at the center and 0.07 at a neighbor.
+        const tap = (x, y) =>
+          sample(depth, half(at.add(vec2(x, y).mul(0.28 / SIZE)), side));
+        return tap(1, 0)
+          .add(tap(-1, 0))
+          .add(tap(0, 1))
+          .add(tap(0, -1))
+          .mul(0.25);
       };
-      const wood = blur(0).mul(uv().x.lessThan(0.5).select(1, 0));
-      const d = blur(0.5).add(wood);
+      const d = blur(0.5).toVar();
+      If(uv().x.lessThan(0.5), () => {
+        d.addAssign(blur(0));
+      });
       // A clear border keeps clamp-to-edge sampling beyond the shadow map lit.
       const edge = at.sub(0.5).abs();
       const coverage = smoothstep(0.485, 0.5, edge.x.max(edge.y)).oneMinus();
@@ -176,7 +177,7 @@ function visibility(lit, p, mapUV, { side = 0, lift = 0, level = 0 } = {}) {
       .oneMinus()
       .max(0),
   );
-  return mix(direct, float(1), smoothstep(4.86, 6.25, p.y));
+  return mix(direct, float(1), smoothstep(4.86, shadowCeiling, p.y));
 }
 
 // Shear each caster onto the ground plane along the sunlight. Centre the

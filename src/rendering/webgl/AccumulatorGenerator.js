@@ -22,6 +22,7 @@ export function createWebGLAccumulatorTarget(width, height, depth) {
     type: THREE.UnsignedIntType,
   });
   target.scissorTest = true;
+  target.texture.renderTarget = target;
   target.texture.name = "SplatAccumulator.dataA";
   // Two textures hold the 24-byte 3D record. The third holds depth and optional seed.
   const second = target.texture.clone();

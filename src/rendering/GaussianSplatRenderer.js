@@ -322,15 +322,17 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     // uniforms per eye in the shader. XR preparation uses the first ready eye.
     const viewport = camera.viewport ?? poseViews[0].viewport;
     const currentRenderTarget = renderer.getRenderTarget();
-    const renderViewport = viewport ?? currentRenderTarget?.viewport;
-    if (renderViewport) {
-      this.renderSize.set(renderViewport.z, renderViewport.w);
-    } else {
-      renderer.getViewport(this.viewportSize);
-      this.renderSize
-        .set(this.viewportSize.z, this.viewportSize.w)
-        .multiplyScalar(renderer.getPixelRatio());
+    let renderViewport = viewport ?? currentRenderTarget?.viewport;
+    if (!renderViewport) {
+      renderViewport =
+        this.backend.kind === "webgl"
+          ? renderer.getCurrentViewport(this.viewportSize)
+          : renderer
+              .getViewport(this.viewportSize)
+              .multiplyScalar(renderer.getPixelRatio())
+              .floor();
     }
+    this.renderSize.set(renderViewport.z, renderViewport.w);
     this.uniforms.viewportOrigin.value.set(viewport?.x ?? 0, viewport?.y ?? 0);
     this.uniforms.renderSize.value.copy(this.renderSize);
 

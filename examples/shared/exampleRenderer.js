@@ -4,6 +4,7 @@ import { WebGPURenderer } from "three/webgpu";
 
 import { CameraController } from "./cameraController.js";
 import { createFrameGate } from "./frameGate.js";
+import { bindGpuTime } from "./performanceStats.js";
 import { createViewerDenoise } from "./viewerDenoise.js";
 import { createViewportResize } from "./viewportResize.js";
 
@@ -74,6 +75,7 @@ export async function createRenderer(
   let splats;
   let controls;
   let frameGate;
+  let frame;
   let needsFrame = true;
   let performanceDenoiser;
   const overlay = new THREE.Scene();
@@ -106,6 +108,21 @@ export async function createRenderer(
     },
   );
 
+  function render(postProcess) {
+    beforeDraw?.();
+    if (postProcess) postProcess.render();
+    else renderer.render(scene, camera);
+    if (controls?.indicator.visible) {
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
+      try {
+        renderer.render(overlay, camera);
+      } finally {
+        renderer.autoClear = autoClear;
+      }
+    }
+  }
+
   function attachInspector(toolbar) {
     if (!ViewerInspector) return;
     if (!(renderer.inspector instanceof ViewerInspector)) {
@@ -131,6 +148,9 @@ export async function createRenderer(
       controls?.addEventListener("update", onDirty);
       scene.add(splats);
       if (toolbar) attachInspector(toolbar);
+      frame = bindGpuTime(renderer, render, () => {
+        needsFrame = true;
+      });
       viewportSize.mount(viewport);
     },
     requestFrame() {
@@ -157,18 +177,7 @@ export async function createRenderer(
       needsFrame = false;
       // Changing the drawing buffer clears the canvas. Do it only once a draw can replace it.
       viewportSize.apply();
-      beforeDraw?.();
-      if (postProcess) postProcess.render();
-      else renderer.render(scene, camera);
-      if (controls?.indicator.visible) {
-        const autoClear = renderer.autoClear;
-        renderer.autoClear = false;
-        try {
-          renderer.render(overlay, camera);
-        } finally {
-          renderer.autoClear = autoClear;
-        }
-      }
+      frame.draw(postProcess);
       frameGate.submitted();
       // WebGL may still draw stochastic frames while a sorted order is pending.
       if (
@@ -187,6 +196,7 @@ export async function createRenderer(
       splats.removeFromParent();
       renderer.domElement.remove();
       renderer.setAnimationLoop(null);
+      frame?.dispose();
       viewportSize.dispose();
       frameGate.dispose();
       controls?.removeEventListener("update", onDirty);

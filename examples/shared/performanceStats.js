@@ -1,7 +1,62 @@
+import { GPUTimer } from "three/webgpu";
+
+// Sample one draw at a time, only while the performance popover is open.
+export function bindGpuTime(renderer, render, requestFrame) {
+  const document = renderer.domElement.ownerDocument;
+  const tooltip = document.querySelector("#performance-tooltip");
+  const line = document.createElement("div");
+  tooltip.append(line);
+
+  const frame = {
+    draw: render,
+    dispose() {
+      frame.draw = render;
+      tooltip.removeEventListener("toggle", sync);
+      line.remove();
+    },
+  };
+
+  function sync() {
+    frame.draw = render;
+    if (!tooltip.matches(":popover-open")) return;
+    if (!renderer.isWebGPURenderer || !renderer.backend.hasTimestamp) {
+      line.textContent = "GPU time unavailable";
+      return;
+    }
+
+    line.textContent = "GPU time —";
+    const timer = new GPUTimer(renderer);
+    let nextSample = 0;
+    frame.draw = function measure(postProcess) {
+      if (performance.now() < nextSample) return render(postProcess);
+      nextSample = Infinity;
+      timer.begin();
+      try {
+        render(postProcess);
+      } finally {
+        timer.end().then((result) => {
+          if (frame.draw !== measure) return;
+          line.textContent = result
+            ? `GPU time ${result.delta.toFixed(2)} ms`
+            : "GPU time unavailable";
+          nextSample = performance.now() + 500;
+        });
+      }
+    };
+    requestFrame();
+  }
+
+  tooltip.addEventListener("toggle", sync);
+  sync();
+  return frame;
+}
+
 export function createPerformanceStats(document) {
   const window = document.defaultView;
   const performanceStats = document.querySelector("#performance-stats");
   const performanceTooltip = document.querySelector("#performance-tooltip");
+  const heapDetails = document.createTextNode("");
+  performanceTooltip.append(heapDetails);
   const performanceFps = document.querySelector("#performance-fps");
   const performanceHeap = document.querySelector("#performance-heap");
 
@@ -18,13 +73,13 @@ export function createPerformanceStats(document) {
   function updateHeapStat(memory) {
     if (!memory || !Number.isFinite(memory.usedJSHeapSize)) {
       performanceHeap.value = "N/A";
-      performanceTooltip.textContent =
+      heapDetails.textContent =
         "JS heap reporting is not available in this browser.";
       return;
     }
 
     performanceHeap.value = formatHeapSize(memory.usedJSHeapSize);
-    performanceTooltip.textContent = Number.isFinite(memory.jsHeapSizeLimit)
+    heapDetails.textContent = Number.isFinite(memory.jsHeapSizeLimit)
       ? `${formatHeapSize(memory.usedJSHeapSize)} used of ${formatHeapSize(memory.jsHeapSizeLimit)}`
       : `${formatHeapSize(memory.usedJSHeapSize)} used`;
   }

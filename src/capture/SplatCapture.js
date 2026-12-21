@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CubeRenderTarget, PMREMGenerator } from "three/webgpu";
+import { CubeRenderTarget } from "three/webgpu";
 import { GaussianSplatRenderer } from "../rendering/GaussianSplatRenderer.js";
 import {
   isWebGPURenderer,
@@ -375,10 +375,10 @@ export class SplatCapture {
     return this.enqueue(async () => {
       const cube = await capture();
       this.assertActive();
-      this.pmrem ??= isWebGPURenderer(this.renderer)
-        ? new PMREMGenerator(this.renderer)
-        : new THREE.PMREMGenerator(this.renderer);
-      const pmrem = this.pmrem;
+      if (!isWebGPURenderer(this.renderer)) {
+        this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+      }
+      const pmrem = this.pmrem ?? this.renderer.getPMREMGenerator();
       const target = withCaptureState(this.renderer, () =>
         pmrem.fromCubemap(cube),
       );

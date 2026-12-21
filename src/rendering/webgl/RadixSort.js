@@ -43,6 +43,7 @@ function pairTarget(name) {
     ...targetOptions,
     format: THREE.RGIntegerFormat,
   });
+  output.texture.renderTarget = output;
   output.texture.name = `SplatRadix.${name}`;
   return output;
 }

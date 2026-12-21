@@ -19,12 +19,13 @@ import {
   vec4,
   workingToColorSpace,
 } from "three/tsl";
-import { createShadows, pass, target } from "./shadows.js";
+import { createShadows, pass, shadowCeiling, target } from "./shadows.js";
 
 const sample = (tex, coord) => texture(tex, coord).level(0);
-// Share the soft lower boundary of the mist between both integrals.
+const mistFloor = -1.34;
+
 function layerDensity(y) {
-  return smoothstep(-1.34, 0.06, y).div(y.max(0).mul(0.36).add(1).pow(2));
+  return smoothstep(mistFloor, 0.06, y).div(y.max(0).mul(0.36).add(1).pow(2));
 }
 
 // Integrate four blocks of six-metre rays. Each channel stores one more
@@ -48,6 +49,20 @@ export function createSunlight(renderer, shadow) {
     p.clamp(vec2(0.5 / W, 0.5 / H), vec2(1 - 0.5 / W, 1 - 0.5 / H));
   const atlas = (coord, block) =>
     coord.add(vec2(block.mod(2), floor(block.div(2)))).mul(0.5);
+
+  const shadowLoss = Fn(([p, depth]) => {
+    const vis = shadows.visibility(p, { level: 1.5 });
+    const trans = float(1).div(depth.mul(0.057).add(1));
+    return vis.oneMinus().mul(layerDensity(p.y)).mul(trans);
+  }).setLayout({
+    name: "mapleShadowLoss",
+    type: "float",
+    inputs: [
+      { name: "p", type: "vec3" },
+      { name: "depth", type: "float" },
+    ],
+  });
+
   const march = pass(
     Fn(() => {
       const xy = uv().mul(2),
@@ -60,26 +75,26 @@ export function createSunlight(renderer, shadow) {
           .add(up.mul(ndc.y.mul(lens))),
       ).toVar();
       const start = block.mul(6);
-      const x = origin.add(ray.mul(start.add(0.09375))).toVar();
-      const sum = float(0).toVar(),
-        prefix = [];
-      for (let j = 0; j < 32; j++) {
-        // Every unoccluded sample sees the sun. A branch attenuates only
-        // the direct term behind it. Optical depth grows towards the ground.
-        // One step passes many leaves and takes their mean shade.
-        const vis = shadows.visibility(x, { level: 1.5 });
-        const rho = layerDensity(x.y);
-        const trans = float(1).div(
-          start
-            .add((j + 0.5) * 0.1875)
-            .mul(0.057)
-            .add(1),
-        );
-        sum.addAssign(vis.oneMinus().mul(rho).mul(trans));
-        if (j % 8 === 7) prefix.push(sum.mul(1 / 32).toVar());
-        x.addAssign(ray.mul(0.1875));
-      }
-      return vec4(...prefix);
+      const y0 = origin.y.add(ray.y.mul(start));
+      const y1 = y0.add(ray.y.mul(6));
+      const prefix = vec4(0).toVar();
+      // Outside this band the mist is absent or fully lit.
+      If(
+        y0
+          .max(y1)
+          .greaterThan(mistFloor)
+          .and(y0.min(y1).lessThan(shadowCeiling)),
+        () => {
+          const x = origin.add(ray.mul(start.add(0.09375))).toVar();
+          const sum = float(0).toVar();
+          for (let j = 0; j < 32; j++) {
+            sum.addAssign(shadowLoss(x, start.add((j + 0.5) * 0.1875)));
+            if (j % 8 === 7) prefix.element(j >> 3).assign(sum.mul(1 / 32));
+            x.addAssign(ray.mul(0.1875));
+          }
+        },
+      );
+      return prefix;
     })(),
   );
   const scan = pass(
@@ -90,8 +105,9 @@ export function createSunlight(renderer, shadow) {
       const block = tile.x.add(tile.y.mul(2));
       const integral = sample(blocks.texture, uv()).toVar();
       for (let j = 0; j < 3; j++) {
-        const f = sample(blocks.texture, atlas(at, float(j))).w;
-        integral.addAssign(f.mul(block.greaterThan(j).select(1, 0)));
+        If(block.greaterThan(j), () => {
+          integral.addAssign(sample(blocks.texture, atlas(at, float(j))).w);
+        });
       }
       return integral.mul(0.75);
     })(),
@@ -153,15 +169,22 @@ export function createSunlight(renderer, shadow) {
     const ndc = vec2(ray.dot(right).div(aspect), ray.dot(up)).div(z.mul(lens));
     const coord = grid(ndc.mul(0.5).add(0.5)).toVar();
     const k = v.length().div(1.5).min(16).toVar();
-    function read(idx) {
-      const b = idx.sub(1).max(0);
-      const f = sample(volume.texture, atlas(coord, floor(b.div(4))));
-      return f.element(b.mod(4).toInt()).mul(idx.min(1));
-    }
-    const a = floor(k);
+    // Four consecutive depths share one texel. Only the first interval
+    // in each later block needs the previous block's final depth.
+    const interval = floor(k).min(15);
+    const block = floor(interval.div(4));
+    const i = interval.mod(4);
+    const depths = sample(volume.texture, atlas(coord, block)).toVar();
+    const lower = depths
+      .element(i.sub(1).max(0).toInt())
+      .mul(interval.min(1))
+      .toVar();
+    If(i.equal(0).and(block.greaterThan(0)), () => {
+      lower.assign(sample(volume.texture, atlas(coord, block.sub(1))).w);
+    });
     // The texture stores the sun lost to branches, integrated along
     // the view ray. The unshadowed reference uses the same height fog.
-    const loss = mix(read(a), read(a.add(1).min(16)), fract(k)).mul(8);
+    const loss = mix(lower, depths.element(i.toInt()), k.sub(interval)).mul(8);
     const span = k.mul(1.5);
     const slope = ray.y.mul(span);
     const heightAt = (f) => origin.y.add(slope.mul(f));
