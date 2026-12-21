@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Storm Meadow · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../shared/exampleLayout.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">Storm Meadow</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Growing the meadow…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-camera-help">
+      <section aria-labelledby="camera-controls-title">
+        <h2 id="camera-controls-title">Touch the meadow</h2>
+        <dl class="mouse-help">
+          <div><dt>Comb the grass</dt><dd>Move the pointer</dd></div>
+          <div><dt>Part the grass</dt><dd>Press and hold</dd></div>
+          <div><dt>Send a gust</dt><dd><kbd>Space</kbd></dd></div>
+          <div><dt>Circle the dunes</dt><dd>Drag</dd></div>
+          <div><dt>Zoom</dt><dd>Scroll</dd></div>
+        </dl>
+        <dl class="touch-help">
+          <div><dt>Comb the grass</dt><dd>One-finger drag</dd></div>
+          <div><dt>Part the grass</dt><dd>Touch and hold</dd></div>
+          <div><dt>Circle the dunes</dt><dd>Two-finger drag</dd></div>
+          <div><dt>Zoom</dt><dd>Pinch</dd></div>
+        </dl>
+      </section>
+    </template>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Rendering</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="backend">Renderer</label></div>
+          <div class="option-control">
+            <select class="select-input" id="backend" disabled>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Wind</h3>
+          <p>Passing gusts bend the grass and lift the dust.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="gale">Strength</label></div>
+          <div class="option-control">
+            <output class="range-value" for="gale"></output>
+            <input class="range-input" id="gale" type="range" min="0.2" max="1.8" step="0.01" value="1" />
+          </div>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./stormMeadow.js"></script>
+  </body>
+</html>
