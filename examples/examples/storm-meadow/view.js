@@ -1,7 +1,8 @@
 import { MathUtils } from "three";
+import { createOrbitControls } from "../shared/orbitControls.js";
 
-const { clamp, damp, euclideanModulo } = MathUtils;
-const { sin, cos, hypot, PI } = Math;
+const { clamp } = MathUtils;
+const { sin, cos } = Math;
 const steepest = 0.62;
 
 /**
@@ -9,17 +10,20 @@ const steepest = 0.62;
  * to move in and out. It rises over a dune rather than pass through it.
  */
 export function createView(camera, viewport, preset, at) {
-  const events = new AbortController(),
-    { signal } = events;
-  const { pivot } = preset;
-  const pointers = new Map();
-  const start = { yaw: 0, pitch: preset.pitch, radius: preset.distance },
-    goal = { ...start };
-  let { yaw, pitch, radius } = start;
-  let dragged = 0,
-    portrait = 0;
+  const { pivot, near, far } = preset;
+  const start = { yaw: 0, pitch: preset.pitch, radius: preset.distance };
+  const controls = createOrbitControls(viewport, start, {
+    near,
+    far,
+    minPitch: -0.1,
+    maxPitch: steepest,
+    reserveTouch: true,
+  });
+  const { current } = controls;
+  let portrait = 0;
 
   function place(tilt, visit) {
+    const { yaw, radius } = current;
     // Keep the cloud opening and its reflection in a narrow frame.
     const bearing = yaw - 0.21 * portrait;
     const elevation = tilt + 0.036 * portrait;
@@ -49,22 +53,22 @@ export function createView(camera, viewport, preset, at) {
       return true;
     });
 
-  function update(dt) {
-    portrait = clamp((1 - camera.aspect) / 0.55, 0, 1);
-    yaw = damp(yaw, goal.yaw, 12, dt);
-    radius = damp(radius, goal.radius, 12, dt);
+  function resolvePitch(goal) {
     let low = goal.pitch,
       high = steepest;
-    if (!clear(low))
-      for (let k = 0; k < 12; k++) {
-        const mid = (low + high) / 2;
-        if (clear(mid)) high = mid;
-        else low = mid;
-      }
-    else high = low;
-    pitch = damp(pitch, high, 12, dt);
+    if (clear(low)) return low;
+    for (let k = 0; k < 12; k++) {
+      const mid = (low + high) / 2;
+      if (clear(mid)) high = mid;
+      else low = mid;
+    }
+    return high;
+  }
 
-    place(pitch, (x, y, z) => camera.position.set(x, y, z));
+  function update(dt) {
+    portrait = clamp((1 - camera.aspect) / 0.55, 0, 1);
+    controls.update(dt, resolvePitch);
+    place(current.pitch, (x, y, z) => camera.position.set(x, y, z));
     camera.lookAt(pivot.x, pivot.y, pivot.z);
     const fov = MathUtils.lerp(preset.fov, 62, portrait);
     if (camera.fov !== fov) {
@@ -74,84 +78,12 @@ export function createView(camera, viewport, preset, at) {
     camera.updateMatrixWorld();
   }
 
-  function zoom(factor) {
-    goal.radius = clamp(goal.radius * factor, preset.near, preset.far);
-  }
-
-  function span() {
-    const [a, b] = pointers.values();
-    return hypot(a.clientX - b.clientX, a.clientY - b.clientY) + 1;
-  }
-
-  // One finger belongs to the hand in the grass. A mouse turns the camera
-  // once it has dragged a few pixels, and two fingers always do.
-  function turning() {
-    const [first] = pointers.values();
-    return (
-      pointers.size === 2 ||
-      (pointers.size === 1 && first.pointerType !== "touch" && dragged > 4)
-    );
-  }
-
-  viewport.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (pointers.size === 2) return;
-      pointers.set(event.pointerId, event);
-      viewport.setPointerCapture(event.pointerId);
-      dragged = 0;
-    },
-    { signal },
-  );
-  viewport.addEventListener(
-    "pointermove",
-    (event) => {
-      const last = pointers.get(event.pointerId);
-      if (!last) return;
-      const before = pointers.size === 2 ? span() : 0;
-      pointers.set(event.pointerId, event);
-      const dx = event.clientX - last.clientX,
-        dy = event.clientY - last.clientY;
-      dragged += hypot(dx, dy);
-      if (!turning()) return;
-      if (before) zoom(before / span());
-      goal.yaw -= (dx * 0.0055) / pointers.size;
-      goal.pitch = clamp(
-        goal.pitch + (dy * 0.0026) / pointers.size,
-        -0.1,
-        steepest,
-      );
-    },
-    { signal },
-  );
-  viewport.addEventListener(
-    "lostpointercapture",
-    (event) => pointers.delete(event.pointerId),
-    { signal },
-  );
-  viewport.addEventListener("contextmenu", (e) => e.preventDefault(), {
-    signal,
-  });
-  viewport.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
-      zoom(Math.exp(event.deltaY * 0.0013));
-    },
-    { passive: false, signal },
-  );
-
   return {
     update,
-    reset() {
-      // Turn back the short way round.
-      yaw = euclideanModulo(yaw + PI, 2 * PI) - PI;
-      Object.assign(goal, start);
-    },
-    // True while a gesture is turning the camera.
+    reset: () => controls.reset(start),
     get looking() {
-      return turning();
+      return controls.looking;
     },
-    dispose: () => events.abort(),
+    dispose: controls.dispose,
   };
 }

@@ -18,6 +18,9 @@ export const weather = () => ({
   sent: { type: "vec4", value: new Vector4(-99, -99, -99, -99) },
 });
 
+// Where to look for ground between the eye, at 0, and the splat, at 1.
+const sightline = [0.94, 0.88, 0.8, 0.73, 0.66, 0.58, 0.47, 0.36, 0.25];
+
 /** Bend each blade in an arc, keeping its root fixed and its length intact. */
 export function createGrassModifier(light, air, wake) {
   return new SplatModifier({
@@ -29,11 +32,14 @@ export function createGrassModifier(light, air, wake) {
       // Sample the sightline before bending or shading a hidden patch.
       const blocked = (t) => {
         const p = mix(eye, rest, t);
-        return light.land(p.xz).r.greaterThan(p.y.add(0.08));
+        return light.land(p.xz).r.greaterThan(p.y);
       };
-      If(blocked(0.88).or(blocked(0.66)).or(blocked(0.36)), () => {
-        color.a.assign(0);
-      }).Else(() => {
+      If(
+        sightline.map(blocked).reduce((a, b) => a.or(b)),
+        () => {
+          color.a.assign(0);
+        },
+      ).Else(() => {
         const along = color.a.sub(reach.base).div(reach.scale).toVar();
         const blade = along.greaterThan(0).toVar();
 
