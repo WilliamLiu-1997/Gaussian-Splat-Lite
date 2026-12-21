@@ -30,19 +30,25 @@
     </section>
     <template id="example-camera-help">
       <section aria-labelledby="camera-controls-title">
-        <h2 id="camera-controls-title">Touch the meadow</h2>
-        <dl class="mouse-help">
-          <div><dt>Comb the grass</dt><dd>Move the pointer</dd></div>
-          <div><dt>Part the grass</dt><dd>Press and hold</dd></div>
-          <div><dt>Send a gust</dt><dd><kbd>Space</kbd></dd></div>
-          <div><dt>Circle the dunes</dt><dd>Drag</dd></div>
-          <div><dt>Zoom</dt><dd>Scroll</dd></div>
-        </dl>
-        <dl class="touch-help">
-          <div><dt>Comb the grass</dt><dd>One-finger drag</dd></div>
-          <div><dt>Part the grass</dt><dd>Touch and hold</dd></div>
-          <div><dt>Circle the dunes</dt><dd>Two-finger drag</dd></div>
-          <div><dt>Zoom</dt><dd>Pinch</dd></div>
+        <h2 id="camera-controls-title">Orbit</h2>
+        <dl>
+          <div><dt>Orbit</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Left drag"><title>Left drag</title><use href="#help-left-drag"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Two-finger drag"><title>Two-finger drag</title><use href="#help-two-finger"/></svg>
+          </dd></div>
+          <div><dt>Zoom</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Scroll"><title>Scroll</title><use href="#help-scroll"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Pinch"><title>Pinch</title><use href="#help-pinch"/></svg>
+          </dd></div>
+          <div><dt>Comb the grass</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Move the pointer"><title>Move the pointer</title><use href="#help-drag" x="1" y="7"/><use href="#help-mouse" x="16"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="One-finger drag"><title>One-finger drag</title><use href="#help-one-finger"/></svg>
+          </dd></div>
+          <div><dt>Part the grass (hold)</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Hold left button"><title>Hold left button</title><use href="#help-left"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Touch and hold"><title>Touch and hold</title><use href="#help-touch" x="24" y="13"/></svg>
+          </dd></div>
+          <div class="mouse-help"><dt>Send a gust</dt><dd><kbd>Space</kbd></dd></div>
         </dl>
       </section>
     </template>

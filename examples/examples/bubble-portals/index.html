@@ -27,19 +27,33 @@
     <template id="example-camera-help">
       <section aria-labelledby="camera-controls-title">
         <h2 id="camera-controls-title">Walk</h2>
-        <dl class="mouse-help">
-          <div><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
-          <div><dt>Run</dt><dd><kbd>Shift</kbd></dd></div>
-          <div><dt>Jump</dt><dd><kbd>Space</kbd></dd></div>
-          <div><dt>Crouch</dt><dd>Hold <kbd>Ctrl</kbd></dd></div>
-          <div><dt>Look around</dt><dd>Click and move mouse</dd></div>
-          <div><dt>Release mouse</dt><dd><kbd>Esc</kbd></dd></div>
-        </dl>
-        <dl class="touch-help">
-          <div><dt>Move</dt><dd>Left stick</dd></div>
-          <div><dt>Run</dt><dd>Drag past the ring</dd></div>
-          <div><dt>Look around</dt><dd>Drag on scene</dd></div>
-          <div><dt>Jump</dt><dd>Tap Jump</dd></div>
+        <dl>
+          <div><dt>Look around</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Click and move mouse"><title>Click and move mouse</title><use href="#help-left-drag"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="One-finger drag"><title>One-finger drag</title><use href="#help-one-finger"/></svg>
+          </dd></div>
+          <div class="mouse-help"><dt>Move</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd></div>
+          <div class="mouse-help"><dt>Run</dt><dd><kbd>Shift</kbd></dd></div>
+          <div class="mouse-help"><dt>Jump</dt><dd><kbd>Space</kbd></dd></div>
+          <div class="mouse-help"><dt>Crouch (hold)</dt><dd><kbd>Ctrl</kbd></dd></div>
+          <div class="mouse-help"><dt>Release mouse</dt><dd><kbd>Esc</kbd></dd></div>
+          <div class="touch-help"><dt>Move</dt><dd>
+            <svg viewBox="0 0 34 26" role="img" aria-label="Left stick">
+              <title>Left stick</title>
+              <use href="#help-drag" x="1" y="7"/>
+              <circle cx="24" cy="13" r="9" fill="none" stroke="currentColor"/>
+              <circle cx="24" cy="13" r="4"/>
+            </svg>
+          </dd></div>
+          <div class="touch-help"><dt>Run</dt><dd>
+            <svg viewBox="0 0 34 26" role="img" aria-label="Drag stick past the ring">
+              <title>Drag stick past the ring</title>
+              <circle cx="24" cy="16" r="9" fill="none" stroke="currentColor"/>
+              <circle cx="24" cy="11" r="4"/>
+              <path d="M24 10V1m-4 4 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </dd></div>
+          <div class="touch-help"><dt>Jump</dt><dd><kbd>Jump</kbd></dd></div>
         </dl>
       </section>
     </template>

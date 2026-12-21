@@ -23,7 +23,7 @@ const shell = mountExampleShell({
   cameraModes: false,
   viewportLabel:
     "Windblown grass on dunes above a grey sea, under a breaking storm sky",
-  info: "3 million procedural splats form the dunes, grass, dust and drifting seeds. Move across the grass to comb it, hold to part it, drag to circle the dunes, or press Space for a gust.",
+  info: "3 million procedural splats form the dunes, grass, dust and drifting seeds.",
 });
 document.querySelector(".statusbar").insertAdjacentHTML(
   "beforeend",

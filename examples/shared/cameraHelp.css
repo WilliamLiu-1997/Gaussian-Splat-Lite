@@ -37,6 +37,7 @@
   color: var(--viewer-control);
   font-size: 0.78rem;
   line-height: 1.5;
+  text-align: start;
   pointer-events: auto;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);

@@ -20,6 +20,19 @@ const markup = `
         <circle r="4" fill="none" stroke="currentColor"/>
         <circle r="2" fill="currentColor"/>
       </g>
+      <g id="help-left" transform="translate(16)"><path d="M1 9a8 8 0 0 1 8-8v8Z"/><use href="#help-mouse"/></g>
+      <g id="help-left-drag">
+        <use href="#help-drag" x="1" y="7"/><use href="#help-left"/>
+      </g>
+      <g id="help-one-finger">
+        <use href="#help-drag" x="1" y="7"/><use href="#help-touch" x="24" y="13"/>
+      </g>
+      <g id="help-two-finger">
+        <use href="#help-drag" x="1" y="7"/><use href="#help-touch" x="20" y="16"/><use href="#help-touch" x="28" y="10"/>
+      </g>
+      <g id="help-pinch">
+        <use href="#help-touch" x="11" y="17"/><use href="#help-touch" x="23" y="9"/><path d="m9 20-5 4m0-4v4h4m18-18 5-4m0 4V2h-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
     </defs>
   </svg>
   <section aria-labelledby="camera-controls-title">
@@ -30,11 +43,11 @@ const markup = `
         <dd>
           <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Left drag">
             <title>Left drag</title>
-            <use href="#help-drag" x="1" y="7"/><g transform="translate(16)"><path d="M1 9a8 8 0 0 1 8-8v8Z"/><use href="#help-mouse"/></g>
+            <use href="#help-left-drag"/>
           </svg>
           <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="One-finger drag">
             <title>One-finger drag</title>
-            <use href="#help-drag" x="1" y="7"/><use href="#help-touch" x="24" y="13"/>
+            <use href="#help-one-finger"/>
           </svg>
         </dd>
       </div>
@@ -47,7 +60,7 @@ const markup = `
           </svg>
           <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Two-finger drag">
             <title>Two-finger drag</title>
-            <use href="#help-drag" x="1" y="7"/><use href="#help-touch" x="20" y="16"/><use href="#help-touch" x="28" y="10"/>
+            <use href="#help-two-finger"/>
           </svg>
         </dd>
       </div>
@@ -60,7 +73,7 @@ const markup = `
           </svg>
           <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Pinch">
             <title>Pinch</title>
-            <use href="#help-touch" x="11" y="17"/><use href="#help-touch" x="23" y="9"/><path d="m9 20-5 4m0-4v4h4m18-18 5-4m0 4V2h-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+            <use href="#help-pinch"/>
           </svg>
         </dd>
       </div>
