@@ -38,10 +38,9 @@ const reach = 2 * (preset.shore + preset.far);
 const gale = document.querySelector("#gale");
 const sent = new Vector4(-99, -99, -99, -99);
 let active, worker, meadow, dust, view, hand;
-let noise, clouds, waves, slopes, light, wake, sky;
+let noise, clouds, waves, slopes, light, wake, sky, air;
 let grass, motes;
 let disposed = false;
-// Open as the first gust reaches the foreground.
 let clock = 13;
 let lastTime;
 
@@ -56,6 +55,7 @@ function updateGale() {
   if (sky) {
     const strength = value * 1.2;
     sky.gale.value = strength;
+    air.setStrength(strength, clock);
     setWeather("gale", strength);
   }
 }
@@ -76,6 +76,7 @@ function draw(time = performance.now()) {
     view.update(dt);
     hand.update(dt, time);
     wake.update(dt);
+    air.update(clock);
     setWeather("clock", clock);
     setWeather("eye", camera.position);
     meadow.setParameter(
@@ -122,6 +123,8 @@ async function setBackend(backend) {
   shell.setLoadingDetail("Preparing wind and light…");
   scene.backgroundNode = sky.background;
   view.update(0);
+  air.update(clock);
+  setWeather("clock", clock);
   await Promise.all([
     active.splats.prepareShaderModifiers([grass]),
     active.splats.prepareShaderModifiers([motes]),
@@ -162,11 +165,11 @@ async function load() {
   waves = createNoiseMap(data.waves);
   slopes = createNoiseMap(data.slopes);
   light = createLight(preset, data.terrain, noise);
-  wake = createWake(preset);
-  const air = createAir(preset, noise);
+  wake = createWake(preset.pivot, 2 * preset.shore + 16);
+  air = createAir(preset, noise);
   sky = createSky(preset, air, { clouds, waves, slopes });
   grass = createGrassModifier(light, air, wake);
-  motes = createDustModifier(light, air, wake, preset.sea);
+  motes = createDustModifier(light, air, wake, preset);
   view = createView(camera, shell.viewport, preset, at);
   hand = createHand(
     camera,
@@ -206,7 +209,7 @@ window.addEventListener("pagehide", (event) => {
     mesh?.removeFromParent();
     mesh?.dispose();
   }
-  for (const item of [noise, clouds, waves, slopes, light, wake])
+  for (const item of [noise, clouds, waves, slopes, light, wake, air])
     item?.dispose();
   shell.stats.dispose();
   active?.dispose();

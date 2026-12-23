@@ -24,11 +24,9 @@ export function noise(x, y) {
 function dunes({ mounds, pivot, shore, sea }) {
   return (x, z) => {
     let y =
-      0.9 * noise(x * 0.045 + 11, z * 0.05) +
-      0.35 * noise(x * 0.11, z * 0.13 + 5) +
-      // Hummocks keep the crests from running smooth.
-      0.24 * noise(x * 0.36 + 3, z * 0.33) +
-      0.1 * noise(x * 0.8, z * 0.74 + 7);
+      0.8 * noise(x * 0.042 + 11, z * 0.046) +
+      0.27 * noise(x * 0.105, z * 0.115 + 5) +
+      0.105 * noise(x * 0.26 + 3, z * 0.23);
     for (const [cx, cz, rx, rz, h] of mounds)
       y += h * exp(-(((x - cx) / rx) ** 2) - ((z - cz) / rz) ** 2);
 

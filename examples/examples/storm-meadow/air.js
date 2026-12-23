@@ -1,14 +1,48 @@
-import { exp, float, smoothstep, texture, vec2 } from "three/tsl";
+import { If, exp, float, smoothstep, texture, uniform, vec2 } from "three/tsl";
+import { createGusts } from "./gusts.js";
 import { cellsPer } from "./noiseMap.js";
 
+const squallLife = 12;
+
 /** Wind direction and moving gusts over the dunes and sea. */
-export function createAir(preset, noise) {
+export function createAir(preset, noise, origins) {
   const [x, , z] = preset.wind.direction,
     { speed } = preset.wind;
   const direction = vec2(x, z),
     side = vec2(-z, x);
   const drift = speed * 0.78;
   const field = (p) => texture(noise, p).level(0);
+  const gusts = createGusts();
+
+  // Keep stem deflection and velocity continuous while dragging the strength slider.
+  const recoil = uniform(0);
+  const released = uniform(0);
+  let target, updated;
+  let velocity = 0;
+
+  function setStrength(value, time) {
+    if (target !== undefined) recoil.value += target - value;
+    if (value === 0) released.value = time;
+    target = value;
+    updated = time;
+  }
+
+  function update(time) {
+    gusts.update(time);
+    const offset = recoil.value;
+    if (!offset && !velocity) return;
+
+    const dt = time - updated;
+    updated = time;
+    const decay = Math.exp(-4 * dt);
+    const c = decay * Math.cos(5 * dt);
+    const s = decay * Math.sin(5 * dt);
+    const b = (velocity + 4 * offset) / 5;
+    recoil.value = offset * c + b * s;
+    velocity = velocity * c - (5 * offset + 4 * b) * s;
+    if (Math.abs(recoil.value) + Math.abs(velocity) < 0.001)
+      recoil.value = velocity = 0;
+  }
 
   // Smaller eddies run through each front at a different speed.
   function gust(xz, time) {
@@ -21,12 +55,10 @@ export function createAir(preset, noise) {
       ),
     );
     const front = along.add(eddy.b.sub(0.5).mul(3.7)).add(across.mul(0.16));
-    const broad = field(
-        vec2(front.mul(cellsPer(8.5)), across.mul(cellsPer(9))).add(0.31),
-      ).r,
-      small = field(
-        vec2(front.mul(cellsPer(4.7)), across.mul(cellsPer(5.7))).add(0.41),
-      ).g;
+    const broad = gusts.sample(vec2(front, across), time);
+    const small = field(
+      vec2(front.mul(cellsPer(4.7)), across.mul(cellsPer(5.7))).add(0.41),
+    ).g;
     return smoothstep(
       0.34,
       0.74,
@@ -41,11 +73,12 @@ export function createAir(preset, noise) {
     ).toVar();
     const edge = along.sub(patch.b.mul(7)).add(22).toVar();
     let sum = float(0);
-    for (const start of [sent.x, sent.y, sent.z, sent.w]) {
-      const age = time.sub(start);
-      const behind = age.mul(19).sub(edge);
+    for (const k of ["x", "y", "z", "w"]) {
+      const age = time.sub(sent[k]);
+      const behind = age.mul(19).sub(origins ? edge.sub(origins[k]) : edge);
       sum = sum.add(
         smoothstep(0, 0.22, age)
+          .mul(smoothstep(8, squallLife, age).oneMinus())
           .mul(smoothstep(-4, 2, behind))
           .mul(exp(behind.max(0).div(-21))),
       );
@@ -58,7 +91,10 @@ export function createAir(preset, noise) {
     const distance = xz.dot(direction).toVar();
     const along = distance.sub(time.mul(drift)).toVar();
     const across = xz.dot(side).toVar();
-    const pulse = squall(distance, across, time, sent).toVar();
+    const pulse = float(0).toVar();
+    If(time.sub(sent.x).lessThan(squallLife), () => {
+      pulse.assign(squall(distance, across, time, sent));
+    });
     const wind = gust(xz, time)
       .mul(1.05)
       .add(0.16)
@@ -76,8 +112,22 @@ export function createAir(preset, noise) {
     const surge = smoothstep(0.22, 1, patch.mul(0.64).add(wind.mul(0.36)))
       .max(smoothstep(0, 0.8, pulse))
       .toVar();
-    return { along, across, wind, surge };
+    const blow = wind.mul(surge.mul(0.92).add(0.28)).toVar();
+    return { along, across, wind, blow };
   }
 
-  return { direction, side, speed, drift, field, gust, flow };
+  return {
+    direction,
+    side,
+    speed,
+    drift,
+    field,
+    gust,
+    flow,
+    recoil,
+    released,
+    setStrength,
+    update,
+    dispose: gusts.dispose,
+  };
 }

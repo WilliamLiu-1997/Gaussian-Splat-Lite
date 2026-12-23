@@ -1,15 +1,13 @@
-import { DataTexture, LinearFilter, RGFormat } from "three";
-import { texture, vec2 } from "three/tsl";
+import { DataTexture, LinearFilter, RGFormat, Vector2 } from "three";
+import { texture, uniform } from "three/tsl";
 
 const { hypot, exp, min, max, floor, ceil, round } = Math;
 
-/** A two-component field of damped, coupled springs over the island. */
-export function createWake({ pivot, shore }) {
-  const span = 2 * shore + 16,
-    size = round(span / 0.16),
-    cell = span / size,
-    x0 = pivot.x - span / 2,
-    z0 = pivot.z - span / 2;
+/** A two-component field of damped, coupled springs under the grass. */
+export function createWake(pivot, span, followBrush = false) {
+  const size = round(span / 0.16),
+    cell = span / size;
+  const origin = uniform(new Vector2(pivot.x - span / 2, pivot.z - span / 2));
   const row = 2 * size;
   const lean = new Float32Array(row * size),
     speed = new Float32Array(row * size),
@@ -30,9 +28,47 @@ export function createWake({ pivot, shore }) {
     bottom = min(size - 2, max(bottom, j + radius));
   }
 
+  // Shift by whole cells to keep existing strokes fixed in the world.
+  function follow(x, z) {
+    const offset = (d) => (Math.abs(d) > span / 4 ? round(d / cell) : 0);
+    const dx = offset(x - origin.value.x - span / 2);
+    const dz = offset(z - origin.value.y - span / 2);
+    if (!dx && !dz) return;
+    origin.value.x += dx * cell;
+    origin.value.y += dz * cell;
+    if (right < left) return;
+
+    const x1 = max(1, left - dx),
+      x2 = min(size - 2, right - dx);
+    const z1 = max(1, top - dz),
+      z2 = min(size - 2, bottom - dz);
+    const shift = (values, empty) => {
+      for (let j = 0; j < size; j++) {
+        const start = (dz < 0 ? size - 1 - j : j) * row;
+        if (start < z1 * row || start > z2 * row || x2 < x1) {
+          values.fill(empty, start, start + row);
+        } else {
+          const src = start + dz * row + 2 * dx;
+          values.copyWithin(start + 2 * x1, src + 2 * x1, src + 2 * (x2 + 1));
+          values.fill(empty, start, start + 2 * x1);
+          values.fill(empty, start + 2 * (x2 + 1), start + row);
+        }
+      }
+    };
+    shift(lean, 0);
+    shift(speed, 0);
+    shift(pixels, 128);
+    left = x1;
+    right = x2;
+    top = z1;
+    bottom = z2;
+    map.needsUpdate = true;
+  }
+
   function press(x, z, radius, rate, firm, dx, dz) {
-    const u = (x - x0) / cell,
-      v = (z - z0) / cell;
+    if (followBrush) follow(x, z);
+    const u = (x - origin.value.x) / cell,
+      v = (z - origin.value.y) / cell;
     const reach = ceil((1.6 * radius) / cell);
     include(floor(u), floor(v), reach);
     for (
@@ -73,7 +109,7 @@ export function createWake({ pivot, shore }) {
       if (!length || length > 0.35 * distance) return;
 
       // At grazing angles even a short stroke can cross several brush widths.
-      const radius = max(0.34, 0.062 * distance);
+      const radius = min(span / 8, max(0.34, 0.062 * distance));
       const steps = ceil(length / radius);
       const rate = (1.65 * length) / (radius * steps);
       for (let i = 0; i < steps; i++) {
@@ -90,7 +126,15 @@ export function createWake({ pivot, shore }) {
       }
     },
     part(point, dt) {
-      press(point.x, point.z, 0.088 * point.distance, 18 * dt, 1, 0, 0);
+      press(
+        point.x,
+        point.z,
+        min(span / 8, 0.088 * point.distance),
+        18 * dt,
+        1,
+        0,
+        0,
+      );
     },
     update(dt) {
       if (right < left) return;
@@ -127,7 +171,7 @@ export function createWake({ pivot, shore }) {
       map.needsUpdate = true;
     },
     lean: (xz) =>
-      texture(map, xz.sub(vec2(x0, z0)).div(span))
+      texture(map, xz.sub(origin).div(span))
         .level(0)
         .xy.sub(128 / 255)
         .mul(255 / 127),

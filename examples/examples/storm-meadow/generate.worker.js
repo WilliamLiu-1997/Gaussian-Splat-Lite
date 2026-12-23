@@ -17,7 +17,7 @@ self.onmessage = ({ data: preset }) => {
       reach: shore + 8,
     };
     const meadow = growMeadow(view, preset),
-      dust = seedDust(view, preset);
+      dust = seedDust(preset, view);
     const clouds = bakeNoise(512, 8, 6);
     const { waves, slopes } = bakeWaves();
     self.postMessage({ terrain, clouds, waves, slopes, meadow, dust }, [

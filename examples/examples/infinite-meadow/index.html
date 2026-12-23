@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Infinite Meadow · Gaussian Splat Lite</title>
+    <link rel="icon" href="../../favicon.svg" />
+    <link rel="stylesheet" href="../shared/exampleLayout.css" />
+    <link rel="stylesheet" href="../../shared/rangeInput.css" />
+  </head>
+  <body>
+    <div id="loading-backdrop" class="loading-backdrop" aria-hidden="true"></div>
+    <section id="loading-panel" class="loading-panel" aria-live="polite">
+      <div class="loading-header">
+        <div class="loading-copy">
+          <span>Loading</span>
+          <strong id="loading-name">Infinite Meadow</strong>
+        </div>
+      </div>
+      <div
+        id="loading-progress"
+        class="progress-track is-indeterminate"
+        role="progressbar"
+        aria-label="Model loading progress"
+      >
+        <span id="loading-progress-fill"></span>
+      </div>
+      <span id="loading-detail" class="loading-detail">Growing the meadow…</span>
+      <button type="button" id="retry" hidden>Retry</button>
+    </section>
+    <template id="example-camera-help">
+      <section aria-labelledby="camera-controls-title">
+        <h2 id="camera-controls-title">Fly</h2>
+        <dl>
+          <div><dt>Turn, climb or dive</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Move the pointer"><title>Move the pointer</title><use href="#help-drag" x="1" y="7"/><use href="#help-mouse" x="16"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="One-finger drag"><title>One-finger drag</title><use href="#help-one-finger"/></svg>
+          </dd></div>
+          <div><dt>Fly straight</dt><dd><span class="mouse-help">Centre pointer</span><span class="touch-help">Release</span></dd></div>
+          <div><dt>Speed up</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Click or hold the left button"><title>Click or hold the left button</title><use href="#help-left"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Tap or hold"><title>Tap or hold</title><use href="#help-touch" x="24" y="13"/></svg>
+          </dd></div>
+          <div><dt>Look around the bird</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Right drag"><title>Right drag</title><use href="#help-drag" x="1" y="7"/><g transform="translate(16)"><path d="M17 9a8 8 0 0 0-8-8v8Z"/><use href="#help-mouse"/></g></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Two-finger drag"><title>Two-finger drag</title><use href="#help-two-finger"/></svg>
+          </dd></div>
+          <div><dt>Zoom</dt><dd>
+            <svg class="mouse-help" viewBox="0 0 34 26" role="img" aria-label="Scroll"><title>Scroll</title><use href="#help-scroll"/></svg>
+            <svg class="touch-help" viewBox="0 0 34 26" role="img" aria-label="Pinch"><title>Pinch</title><use href="#help-pinch"/></svg>
+          </dd></div>
+          <div class="mouse-help"><dt>Steer with keys</dt><dd><kbd>WASD</kbd> / <kbd>↑ ← ↓ →</kbd></dd></div>
+          <div class="mouse-help"><dt>Hold to accelerate</dt><dd><kbd>Shift</kbd></dd></div>
+          <div class="mouse-help"><dt>Send a gust</dt><dd><kbd>Space</kbd></dd></div>
+        </dl>
+      </section>
+    </template>
+    <template id="example-controls">
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Rendering</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="backend">Renderer</label></div>
+          <div class="option-control">
+            <select class="select-input" id="backend" disabled>
+              <option value="webgpu">WebGPU</option>
+              <option value="webgl-fallback">WebGPU (WebGL2 fallback)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading"><h3>Sky</h3></div>
+        <div class="option-row">
+          <div class="option-copy"><label for="time-of-day">Time of day</label></div>
+          <div class="option-control">
+            <output class="range-value" for="time-of-day" aria-live="off"></output>
+            <input class="range-input" id="time-of-day" type="range" min="0" max="24" step="0.01" value="6.5" />
+          </div>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="time-speed">Time speed</label></div>
+          <div class="option-control">
+            <output class="range-value" for="time-speed"></output>
+            <input class="range-input" id="time-speed" type="range" min="0" max="60" step="1" value="6" />
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Flight</h3>
+          <p>Move the pointer or drag to steer. Click or tap for a burst, or hold to stay at top speed. Dive to gain speed and climb to lose it.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="cruise">Cruise speed</label></div>
+          <div class="option-control">
+            <output class="range-value" for="cruise"></output>
+            <input class="range-input" id="cruise" type="range" min="5" max="32" step="0.5" value="18" />
+          </div>
+        </div>
+      </section>
+      <section class="option-group">
+        <div class="option-group-heading">
+          <h3>Wind</h3>
+          <p>Passing gusts bend the grass and lift the dust.</p>
+        </div>
+        <div class="option-row">
+          <div class="option-copy"><label for="gale">Strength</label></div>
+          <div class="option-control">
+            <output class="range-value" for="gale"></output>
+            <input class="range-input" id="gale" type="range" min="0" max="1.8" step="0.01" value="1" />
+          </div>
+        </div>
+      </section>
+    </template>
+    <script type="module" src="./infiniteMeadow.js"></script>
+  </body>
+</html>

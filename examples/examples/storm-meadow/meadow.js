@@ -42,14 +42,26 @@ export function growMeadow(view, { splats, motes }) {
     );
   });
 
-  scatter(view, out, rand, (x, z, d) => {
-    const y = at(x, z);
+  const plant = createBladePlanter(out, rand);
+  scatter(view, out, rand, (x, z, d) => plant(x, at(x, z), z, d));
+  return out.finish();
+}
+
+export function createBladePlanter(out, rand, bladeStretch = 1) {
+  const between = (a, b) => a + rand() * (b - a);
+  const scale = reach.scale / bladeStretch;
+  return (x, y, z, d) => {
     const patch = noise(x * 0.17 + 40, z * 0.17),
       tuft = 0.54 * noise(x * 1.24, z * 1.1 + 9) + 0.46 * noise(x * 5, z * 4.5);
-    const length = (0.38 + 0.065 * patch + 0.096 * tuft) * between(0.63, 1.27);
+    const baseLength =
+      (0.38 + 0.065 * patch + 0.096 * tuft) * between(0.63, 1.27);
+    const length = baseLength * bladeStretch;
     const single = min(1, 12 / d),
       width = between(0.0026, 0.0054) * (d / closest) ** 0.78;
-    const parts = min(out.remaining, rand() < (length + 0.27) * single ? 2 : 1);
+    const parts = min(
+      out.remaining,
+      rand() < (baseLength + 0.27) * single ? 2 : 1,
+    );
     const turn = rand() * 2 * PI,
       lean = between(0.05, 0.56);
     const dx = lean * cos(turn) + 0.23 * noise(x * 1.3, z * 2) - 0.34,
@@ -60,8 +72,8 @@ export function growMeadow(view, { splats, motes }) {
 
     const dry = sat(
       0.52 +
-        0.55 * noise(x * 0.086 + 3, z * 0.095 + 8) +
-        0.18 * noise(x * 0.52, z * 0.57) +
+        0.37 * noise(x * 0.086 + 3, z * 0.095 + 8) +
+        0.3 * noise(x * 0.28 - z * 0.13, z * 0.35 + x * 0.14) +
         0.22 * tuft +
         between(-0.17, 0.17),
     );
@@ -84,7 +96,7 @@ export function growMeadow(view, { splats, motes }) {
         r,
         g,
         b,
-        reach.base + reach.scale * along,
+        reach.base + scale * along,
         axis,
         side,
       );
@@ -111,7 +123,5 @@ export function growMeadow(view, { splats, motes }) {
       const gold = rand() < 0.32;
       segment(1, 0.006, 0.011, 0.73, gold ? 0.6 : 0.73, gold ? 0.19 : 0.68);
     }
-  });
-
-  return out.finish();
+  };
 }

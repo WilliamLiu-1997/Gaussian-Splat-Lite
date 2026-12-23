@@ -1,19 +1,37 @@
 import { SplatModifier } from "gaussian-splat-lite";
+import { Vector3 } from "three";
 import { cos, fract, mix, sin, smoothstep, vec2, vec3, vec4 } from "three/tsl";
 import { cellsPer } from "./noiseMap.js";
 import { after, weather } from "./wind.js";
 
-/** Fine streamers hug the crests. The lighter seeds lift away and tumble. */
-export function createDustModifier(light, air, wake, sea) {
+/** Seeds tumble inside the moving streamers. */
+export function createDustModifier(light, air, wake, { sea, dustSpan }) {
+  const uniforms = weather();
+  if (dustSpan)
+    uniforms.observer = { type: "worldPosition", value: new Vector3() };
   return new SplatModifier({
-    uniforms: weather(),
-    tsl: (splat, { clock, gale, sent, eye }) => {
+    uniforms,
+    tsl: (splat, { clock, gale, sent, eye, observer }) => {
       const { center, renderOrigin, rotation, scale, color, shapeAmount } =
         splat;
-      const start = center.add(renderOrigin).toVar();
+      const start = (
+        dustSpan ? center.sub(observer) : center.add(renderOrigin)
+      ).toVar();
+      const world = (p) => (dustSpan ? p.add(eye.xz) : p);
+      let coverage;
+      if (dustSpan) {
+        const span = start.y.add(eye.y).round().toVar();
+        const tile = start.xz.div(span).add(0.5).floor();
+        start.xz.subAssign(tile.mul(span));
+        const radius = start.xz.length().toVar();
+        const edge = (width) => smoothstep(0.34, 0.5, radius.div(width));
+        coverage = edge(span)
+          .oneMinus()
+          .mul(span.equal(dustSpan).select(1, edge(dustSpan)));
+      }
       const seed = color.a.greaterThan(0.75).select(1, 0).toVar();
       const random = color.rgb.toVar();
-      const life = random.g.mul(1.4).add(2.7).add(seed.mul(0.5));
+      const life = random.g.mul(1.4).add(2.7);
       const age = fract(clock.div(life).add(random.r)).toVar();
       const { drift } = air;
       const elapsed = age.mul(life).toVar();
@@ -23,19 +41,26 @@ export function createDustModifier(light, air, wake, sea) {
       const origin = start.xz
         .sub(air.direction.mul(life.mul(drift * 0.5)))
         .toVar();
-      const launch = air.gust(origin, clock.sub(elapsed)).toVar();
+      const launch = air.gust(world(origin), clock.sub(elapsed)).toVar();
       const phase = age.mul(8).add(random.b.mul(37));
-      const sway = sin(phase).mul(age).mul(seed.mul(0.56).add(0.37));
+      const sway = sin(phase).mul(age).mul(0.37);
       const speed = launch.mul(0.5).add(random.b.mul(0.14)).add(0.7).mul(drift);
-      const xz = origin
+      const offset = origin
         .add(air.direction.mul(elapsed.mul(speed)))
         .add(air.side.mul(sway))
         .toVar();
-      const brush = wake.lean(xz).mul(seed).toVar();
-      const lift = brush.length().min(1).toVar();
-      xz.addAssign(brush.mul(0.24));
+      const brush = wake.lean(world(offset)).toVar();
+      const pressure = brush.length().min(1).toVar();
+      const lift = pressure.mul(dustSpan ? seed.max(0.42) : seed);
+      offset.addAssign(brush.mul(dustSpan ? 0.56 : 0.24));
+      const xz = world(offset).toVar();
 
-      const { along, across, wind, surge } = air.flow(xz, clock, gale, sent);
+      const { along, across, wind, blow } = air.flow(xz, clock, gale, sent);
+      if (dustSpan) {
+        // The wing wake lifts mist and seeds even in otherwise still air.
+        wind.addAssign(pressure);
+        blow.addAssign(pressure.mul(1.24));
+      }
       const plume = air
         .field(vec2(along.mul(cellsPer(6)), across.mul(cellsPer(2.6))))
         .toVar();
@@ -67,7 +92,9 @@ export function createDustModifier(light, air, wake, sea) {
         .add(lift.mul(0.62))
         .add(sin(phase).mul(0.06));
       const p = vec3(xz.x, y, xz.y).toVar();
-      center.assign(p.sub(renderOrigin));
+      if (dustSpan) {
+        center.assign(observer.add(vec3(offset.x, y.sub(eye.y), offset.y)));
+      } else center.assign(p.sub(renderOrigin));
 
       const ahead = light.land(xz.add(air.direction.mul(0.85))).r;
       const behind = light.land(xz.sub(air.direction.mul(0.85))).r;
@@ -94,30 +121,25 @@ export function createDustModifier(light, air, wake, sea) {
       const exposed = land.b.mul(land.g.mul(0.45).add(0.55));
       const back = light.backlight(p, eye);
 
-      // Fresh mist follows the grass. Older wisps retain the gust that lifted them.
-      const lifted = wind.div(wind.add(1)).mul(surge);
-      const carried = launch.mul(0.96).add(0.16).mul(gale).toVar();
-      const remaining = carried
-        .div(carried.add(1))
-        .mul(plume.b.mul(0.66).add(0.5));
+      // Launch sets the speed. Only the current gust can keep mist and seeds visible.
+      const lifted = blow.div(wind.add(1)).toVar();
+      const remaining = lifted.mul(plume.b.mul(0.66).add(0.5));
       const ridge = smoothstep(0.8, 1, land.b);
       const dust = mix(lifted, remaining, age.mul(0.4).add(0.28))
         .mul(veil)
         .mul(exposed)
         .mul(ridge.mul(0.82).add(0.54))
         .mul(back.mul(0.037).add(0.042));
-      const fleck = wind
+      const fleck = blow
         .mul(0.68)
-        .add(0.27)
-        .mul(surge.mul(0.6).add(0.4))
-        .add(lift.mul(0.68))
+        .add(lifted.mul(0.54))
         .mul(cos(half.mul(2)).abs().mul(0.88).add(0.12));
       color.a.assign(
         mix(dust, fleck, seed)
           .mul(fade)
           .mul(close)
           .mul(sunlit.mul(0.55).add(0.45))
-          .mul(smoothstep(sea, 0, land.r)),
+          .mul(coverage ?? smoothstep(sea, 0, land.r)),
       );
 
       const mist = mix(
@@ -131,6 +153,8 @@ export function createDustModifier(light, air, wake, sea) {
         sunlit,
       );
       color.rgb.assign(mix(mist, seedColor, seed));
+      if (light.haze)
+        color.rgb.mulAssign(light.haze(p.sub(eye).normalize()).mul(1.15));
     },
   });
 }

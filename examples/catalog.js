@@ -59,6 +59,14 @@ export const examples = [
     ).href,
   },
   {
+    id: "infinite-meadow",
+    title: "Infinite Meadow",
+    thumbnail: new URL(
+      "./examples/infinite-meadow/thumbnail.webp",
+      import.meta.url,
+    ).href,
+  },
+  {
     id: "bubble-portals",
     title: "Bubble Portals",
     thumbnail: new URL(

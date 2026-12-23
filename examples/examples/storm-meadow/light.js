@@ -20,10 +20,6 @@ export function createLight(preset, terrain, noise) {
   map.minFilter = map.magFilter = LinearFilter;
   map.needsUpdate = true;
 
-  const sun = vec3(...preset.sun),
-    [wx, , wz] = preset.wind.direction,
-    wind = vec2(wx, wz);
-
   // Height, sun past the dunes, open sky and facing at a ground position.
   const land = (xz) =>
     texture(
@@ -32,6 +28,14 @@ export function createLight(preset, terrain, noise) {
         .sub(vec2(x0 - cell / 2, z0 - cell / 2))
         .div(vec2(width * cell, depth * cell)),
     ).level(0);
+
+  return { ...meadowLight(preset, noise, land), dispose: () => map.dispose() };
+}
+
+export function meadowLight(preset, noise, land, daylight) {
+  const sun = daylight?.sun ?? vec3(...preset.sun),
+    [wx, , wz] = preset.wind.direction,
+    wind = vec2(wx, wz);
 
   // Patches of sunlight drift downwind with the clouds.
   function breaks(xz, time) {
@@ -47,30 +51,13 @@ export function createLight(preset, terrain, noise) {
   const backlight = (p, eye) =>
     p.sub(eye).normalize().dot(sun).max(0).pow(5).toVar();
 
-  // Sample the path through the low, drifting banks. A downward view
-  // spends much less of its length in the mist than a grazing one.
-  function mist(rgb, p, eye, time, back) {
-    const offset = mix(p.xz, eye.xz, 0.28).sub(wind.mul(time.mul(1.25)));
-    const bank = texture(noise, offset.mul(cellsPer(14))).level(0).a;
-    const top = bank.mul(2.6).add(2.2).toVar();
-    const density = (t) => smoothstep(-2.4, 1.1, top.sub(mix(p.y, eye.y, t)));
-    const column = density(0.16).add(density(0.58)).mul(0.5);
-    const depth = p
-      .sub(eye)
-      .length()
-      .sub(6)
-      .max(0)
-      .mul(column.mul(0.0125).add(0.0019));
-    const tint = mix(vec3(0.29, 0.36, 0.41), vec3(0.81, 0.8, 0.73), back);
-    return mix(rgb, tint, exp(depth.negate()).oneMinus());
-  }
-
   // The grass self-shadows most strongly at the foot of a slope. The
   // highest tips still transmit light as they cross a backlit ridge.
-  function grass(rgb, p, eye, time) {
+  function grass(rgb, p, eye, time, haze) {
     const ground = land(p.xz).toVar();
-    const above = p.y.sub(ground.r);
-    const sky = vec3(0.57, 0.62, 0.74).mul(ground.b.mul(0.45).add(0.55));
+    const above = p.y.sub(ground.r).div(preset.bladeStretch ?? 1);
+    const ambient = daylight?.ambient ?? vec3(0.57, 0.62, 0.74);
+    const sky = ambient.mul(ground.b.mul(0.45).add(0.55));
     const shaded = ground.a.oneMinus().mul(0.36);
     const reached = smoothstep(shaded.sub(0.2), shaded.add(0.32), above).mul(
       ground.a.mul(0.68).add(0.32),
@@ -78,15 +65,19 @@ export function createLight(preset, terrain, noise) {
     const back = backlight(p, eye);
     const tips = smoothstep(0.22, 0.45, above).mul(back).mul(1.24);
     const light = direct(p.xz, time, ground);
-    const beam = vec3(1.03, 0.96, 0.68).mul(reached.add(tips)).mul(light);
-    return mist(rgb.mul(sky.add(beam)), p, eye, time, back);
+    const sunlight = daylight?.beam ?? vec3(1.03, 0.96, 0.68);
+    const beam = sunlight.mul(reached.add(tips)).mul(light);
+
+    // Wind lifts the separate dust layer. Air attenuates equally over every slope.
+    const distance = p.sub(eye).length().sub(6).max(0);
+    const transmission = exp(
+      distance.mul(daylight?.extinction ?? -0.0056),
+    ).toVar();
+    const fog = haze
+      ? haze.mul(mix(1, mix(0.55, 1, back), transmission))
+      : mix(vec3(0.29, 0.36, 0.41), vec3(0.81, 0.8, 0.73), back);
+    return mix(fog, rgb.mul(sky.add(beam)), transmission);
   }
 
-  return {
-    land,
-    direct,
-    grass,
-    backlight,
-    dispose: () => map.dispose(),
-  };
+  return { land, direct, grass, backlight, haze: daylight?.haze };
 }
