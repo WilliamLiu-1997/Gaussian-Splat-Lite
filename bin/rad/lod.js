@@ -63,7 +63,7 @@ export function buildLod(splats, lodBase, pool, shCodebook) {
   // consecutive logical indices: `first` and the `counts` - 1 after it.
   const order = new IndexArray(workspace);
   const first = new IndexArray(workspace);
-  const counts = new IndexArray(workspace);
+  const counts = new PagedArray(workspace, Uint16Array);
   const ordered = new PagedArray(workspace, Float32Array);
   order.push(root);
   ordered.push(sizes.get(root));

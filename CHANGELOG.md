@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Reduced memory usage when building RAD LOD trees in the browser converter and CLI.
+
 ## [2.0.0] - 2026-12-21
 
 ### Breaking changes

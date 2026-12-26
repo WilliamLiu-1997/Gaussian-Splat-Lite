@@ -112,8 +112,8 @@ function gather(splats, base, count, codebook) {
     ...(codebook && {
       labels: codebook.labels.stream(base, new codebook.labels.Type(count)),
     }),
-    counts: splats.childCount.stream(base, new Uint32Array(count)),
-    starts: splats.childStart.stream(base, new Float64Array(count)),
+    counts: splats.childCount.stream(base, new Uint16Array(count)),
+    starts: splats.childStart.stream(base, new Uint32Array(count)),
   };
 }
 
@@ -312,7 +312,7 @@ function encodingWorkers(splats, chunks, format, codebook) {
   const bands = RAD_SH_DIMS.slice(0, maxSh);
   const dims = bands.reduce((sum, width) => sum + width, 0);
   const label = codebook?.labels.Type.BYTES_PER_ELEMENT ?? 0;
-  const inputRow = 64 + 4 + 8 + (label || dims * 2);
+  const inputRow = 64 + 2 + 4 + (label || dims * 2);
   const scratchRow = Math.max(12, codebook ? 0 : (bands.at(-1) ?? 0)) + 4;
   // Center, orientation and child columns always take 21 bytes per row.
   const packedRow =

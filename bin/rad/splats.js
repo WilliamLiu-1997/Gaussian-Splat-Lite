@@ -54,8 +54,8 @@ export class Splats extends MergeTree {
     // The two children of the i-th merged splat are entries 2i and 2i + 1 of
     // `children`. Once buildLod() has laid out the tree, a splat's children
     // are the childCount consecutive rows from row childStart.
-    this.childStart = new PagedArray(workspace, Float64Array);
-    this.childCount = new IndexArray(workspace);
+    this.childStart = new IndexArray(workspace);
+    this.childCount = new PagedArray(workspace, Uint16Array);
     // Area × opacity for merging and, after selection clears the column,
     // for SH clustering in chunk order.
     this.weight = new PagedArray(workspace, Float64Array);
