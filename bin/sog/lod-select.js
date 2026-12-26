@@ -42,6 +42,7 @@ export function selectLevels(tree, leaves, targets, density) {
     }
     progress.finish();
     counts.dispose();
+    sizes.dispose();
     sorted = sortItems(items, merges, workspace, true, "Sorting SOG merges");
     items.dispose();
 

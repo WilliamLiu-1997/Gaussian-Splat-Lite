@@ -1,7 +1,6 @@
-// The histogram of quantize(), kept from call to call: its 1.25 MiB would
-// otherwise be garbage after every codebook. QUANTIZE_BYTES counts it.
+// Reuse the histogram across codebooks. Each bin stores two f64s and a u16 index.
 const BINS = 65536;
-export const QUANTIZE_BYTES = BINS * 20;
+export const QUANTIZE_BYTES = BINS * 18;
 let histogram;
 
 // Scalar codebooks remain CPU-only, including scale importance weighting.
@@ -19,7 +18,7 @@ export function quantize(values, importance = 0) {
   histogram ??= {
     weights: new Float64Array(BINS),
     sums: new Float64Array(BINS),
-    used: new Uint32Array(BINS),
+    used: new Uint16Array(BINS),
   };
   const { weights, sums } = histogram;
   weights.fill(0);

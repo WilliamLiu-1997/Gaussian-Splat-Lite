@@ -93,7 +93,6 @@ export async function buildLevels(input, rootSplats, factor, density) {
       // Every merge down to one splat, for the levels to choose from.
       mergeLevels(tree, pool, 1, attributes);
       const ranges = selectLevels(tree, length, targets, density);
-      tree.sizes.dispose();
       if (!attributes) tree.children.dispose();
       workspace.rest([]);
       return collectLevels(input, tree, order, targets, ranges, levels, pool);
