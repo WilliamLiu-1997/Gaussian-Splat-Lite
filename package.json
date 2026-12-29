@@ -87,7 +87,7 @@
     "@types/three": "0.187.0",
     "@vercel/blob": "2.9.0",
     "3d-tiles-renderer": "0.5.4",
-    "3d-tiles-rendererjs-3dgs-plugin": "0.3.1",
+    "3d-tiles-rendererjs-3dgs-plugin": "0.3.2",
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "gaussian-splat-rs": "file:rust/gaussian-splat-rs/pkg",
