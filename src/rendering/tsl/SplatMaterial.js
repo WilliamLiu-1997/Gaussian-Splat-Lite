@@ -26,6 +26,23 @@ import { splatViewUniforms } from "./viewUniforms.js";
  * NodeMaterial's clamp to zero: one max per channel and fragment.
  */
 class UnclampedNodeMaterial extends NodeMaterial {
+  get blending() {
+    return this._blending;
+  }
+
+  set blending(value) {
+    // NodeBuilder.isOpaque() bakes alpha = 1 into the fragment shader.
+    if (
+      this.transparent === false &&
+      !this.alphaToCoverage &&
+      (this._blending === THREE.NormalBlending) !==
+        (value === THREE.NormalBlending)
+    ) {
+      this.needsUpdate = true;
+    }
+    this._blending = value;
+  }
+
   setupPremultipliedAlpha(builder, outputNode) {
     const color = super.setupPremultipliedAlpha(builder, outputNode);
     if (!this.additiveNode) return color;
