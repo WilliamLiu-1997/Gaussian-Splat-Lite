@@ -1,5 +1,5 @@
 import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";
-import { AdditiveBlending, Vector2 } from "three";
+import { Vector2 } from "three";
 import { cueAt, score } from "../show/score.js";
 import { allocateBanks } from "./afterglow.js";
 import { createLaunchers } from "./launchers.js";
@@ -13,7 +13,6 @@ export function createStage({ renderer, splats }, scene, camera) {
   splats.minPixelRadius = 0;
   splats.minAlpha = 0.0019;
   splats.maxStdDev = 2.74;
-  splats.material.blending = AdditiveBlending;
 
   const lens = renderer.isWebGPURenderer
     ? createNodeLens(renderer)
@@ -61,6 +60,7 @@ export function createStage({ renderer, splats }, scene, camera) {
         );
       const mesh = new SplatMesh({
         splats: buffers.get(n),
+        additiveBlending: true,
         editable: false,
         raycastable: false,
       });

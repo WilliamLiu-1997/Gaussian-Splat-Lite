@@ -11,6 +11,9 @@ vec2 splatKernel(float z2) {
     float kernelPower = blueKernelPower.y;
     float kernelAlpha = exp(-0.5 * z2);
     float alpha = uintBitsToFloat(vSplat.z);
+    #if defined(PREMULTIPLIED_ALPHA) && !GSL_STOCHASTIC
+    alpha = abs(alpha);
+    #endif
     // A kernel still above minAlpha where its support ends fades to minAlpha
     // there: it is rescaled about its peak. A Gaussian's fade follows from
     // its alpha; a wide kernel carries its own in the low half of its squared

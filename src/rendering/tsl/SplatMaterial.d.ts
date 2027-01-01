@@ -3,7 +3,7 @@ import type { Node, NodeMaterial } from "three/webgpu";
 import type { Uniforms } from "../uniforms.js";
 export type ProjectedVertexData = {
   clipPosition: Node<"vec4">;
-  /** Half RGB/kernel power and float32 alpha/squared support radius. */
+  /** Half RGB/kernel power and float32 alpha/squared support radius. The alpha sign flags additive blending. */
   packedSplat: Node<"uvec4">;
   splatUv: Node<"vec2">;
   /** Low 15 bits of the source hash, for stochastic draws only. */

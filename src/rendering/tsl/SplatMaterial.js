@@ -26,6 +26,13 @@ import { splatViewUniforms } from "./viewUniforms.js";
  * NodeMaterial's clamp to zero: one max per channel and fragment.
  */
 class UnclampedNodeMaterial extends NodeMaterial {
+  setupPremultipliedAlpha(builder, outputNode) {
+    const color = super.setupPremultipliedAlpha(builder, outputNode);
+    if (!this.additiveNode) return color;
+    // Keep premultiplied RGB, but let all of the destination color through.
+    return N.vec4(color.rgb, N.select(this.additiveNode, 0, color.a));
+  }
+
   setupOutput(builder) {
     return super.setupOutput(builder, N.diffuseColor);
   }
@@ -38,7 +45,7 @@ function createSplatFragment(
   coverage,
 ) {
   // Per-Splat constants share one flat varying: RGB and kernel power as
-  // halves, alpha and squared support radius as float32 bits. See
+  // halves, float32 alpha (sign flags additive) and squared support radius. See
   // packSplatVarying and ProjectionCodec.
   const vSplat = N.varyingProperty("uvec4", "gslSplat");
   // Atlas offset: x in bits 0-4, y in 5-9, time in 10-14. See stochasticTileOffset.
@@ -73,6 +80,7 @@ function createSplatFragment(
       vSplatUv,
       fragmentParams,
       coverage ? undefined : noise,
+      !stochasticNoise,
     );
     if (coverage) coverage(alpha, stochasticValue(noise));
 
@@ -212,10 +220,16 @@ export function createSplatNodeMaterial({
         rgba.rgb.assign(N.sRGBTransferEOTF(rgba.rgb));
       });
       clipPosition.assign(data.clipPosition);
-      assignVaryings(
-        packSplatVarying(rgba, data.supportRadiusSquared, data.kernelPower),
-        data,
-      );
+      const packed = packSplatVarying(
+        rgba,
+        data.supportRadiusSquared,
+        data.kernelPower,
+      ).toVar();
+      if (!stochastic) {
+        const mask = uniformBinding(uniforms, "additiveMask", "uint");
+        packed.z.bitOrAssign(data.flags.shiftLeft(10).bitAnd(mask));
+      }
+      assignVaryings(packed, data);
     };
     const view = splatViewUniforms(uniforms, camera);
     const { project } = createProjectionProgram(uniforms);
@@ -251,6 +265,7 @@ export function createSplatNodeMaterial({
             projected.clipCenter.zw,
           ),
           rgba: projected.rgba,
+          flags: source.flags,
           splatUv: uv,
           // Only the low 15 bits of the packed depth feed the atlas offset.
           stochasticSeed: accumulator.seeds
@@ -267,6 +282,9 @@ export function createSplatNodeMaterial({
   const material = Object.assign(new UnclampedNodeMaterial(), {
     uniforms,
     vertexNode: N.Fn(buildVertex)(),
+    additiveNode: stochastic
+      ? null
+      : vSplat.z.greaterThanEqual(N.uint(0x80000000)),
     colorNode: fragmentNode,
     // SplatMesh.opacity is applied during generation, as in the WebGL material.
     opacityNode: N.float(1),

@@ -30,6 +30,7 @@ export function createProjectionKernel({
     modifierProgram,
     language: "wgsl",
   });
+  const additive = u("additive", "uint");
   const base = u("targetBase", "uint");
   const viewCount = u("viewCount", "int");
   const stereo = viewCount.equal(2);
@@ -114,7 +115,7 @@ export function createProjectionKernel({
                 maxStdDev,
               );
               output.geometry.assign(packed.geometry);
-              output.kernel.assign(packed.kernel);
+              output.kernel.assign(packed.kernel.bitOr(additive));
               output.visible.assign(true);
             });
           });

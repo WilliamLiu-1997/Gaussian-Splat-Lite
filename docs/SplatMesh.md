@@ -46,6 +46,7 @@ For large streamed scenes, use [RadStreamScheduler](RadStreamScheduler.md), [Sog
 | `onProgress`        | `(event: SplatProgressEvent) => void` | `undefined`                | [Loading progress](SplatLoader.md#loading-progress) callback                                                                              |
 | `onLoad`            | `(mesh) => void \| Promise<void>`     | `undefined`                | Called when loading completes                                                                                                             |
 | `onFrame`           | `({ mesh, time, deltaTime }) => void` | `undefined`                | Called before each update of the model; use it for animation                                                                              |
+| `additiveBlending`  | `boolean`                             | `false`                    | Enable [additive blending](#additive-blending) for this mesh                                                                              |
 | `editable`          | `boolean`                             | `true`                     | Allow [SDF](SplatEdit.md) and [Blind](SplatEditBlind.md) edits                                                                            |
 | `raycastable`       | `boolean`                             | `true`                     | Include this model in Three.js raycasting and GPU picking                                                                                 |
 | `minRaycastOpacity` | `number`                              | `0.1`                      | Minimum opacity per Splat for [Three.js raycasting](#raycasting)                                                                          |
@@ -54,20 +55,29 @@ Choose at most one of `url`, `file`, `fileBytes`, or `splats`; combining them th
 
 ## Properties
 
-| Property          | Type / default                            | Description                                                                                                                                                                                              |
-| ----------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `initialized`     | `Promise<SplatMesh>`                      | Resolves when loading and the `onLoad` callback have finished. Disposing the mesh rejects a pending initialization with `AbortError`. Reading `initialized` after disposal also gives a rejected promise |
-| `isInitialized`   | `boolean`                                 | Whether loading has finished                                                                                                                                                                             |
-| `numSplats`       | `number`                                  | Current Splat count                                                                                                                                                                                      |
-| `recolor`         | `THREE.Color(1, 1, 1)`                    | Color multiplier for the whole model                                                                                                                                                                     |
-| `opacity`         | `1`                                       | Opacity multiplier for the whole model                                                                                                                                                                   |
-| `maxSh`           | Read-only, default `4`                    | SH limit chosen at construction; effective rendering is also limited by the data's degree                                                                                                                |
-| `shaderModifiers` | Read-only, `SplatModifier[]`              | A copy of this mesh's modifiers in execution order                                                                                                                                                       |
-| `edits`           | `(SplatEdit \| SplatEditBlind)[] \| null` | Explicit list of [SDF](SplatEdit.md) and [Blind](SplatEditBlind.md) edit groups for this mesh                                                                                                            |
-| `splats`          | `Splats \| undefined`                     | The model's [Splats](Splats.md) data                                                                                                                                                                     |
-| `needsUpdate`     | `boolean` setter                          | Set to `true` to force a refresh                                                                                                                                                                         |
+| Property           | Type / default                            | Description                                                                                                                                                                                              |
+| ------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialized`      | `Promise<SplatMesh>`                      | Resolves when loading and the `onLoad` callback have finished. Disposing the mesh rejects a pending initialization with `AbortError`. Reading `initialized` after disposal also gives a rejected promise |
+| `isInitialized`    | `boolean`                                 | Whether loading has finished                                                                                                                                                                             |
+| `numSplats`        | `number`                                  | Current Splat count                                                                                                                                                                                      |
+| `recolor`          | `THREE.Color(1, 1, 1)`                    | Color multiplier for the whole model                                                                                                                                                                     |
+| `opacity`          | `1`                                       | Opacity multiplier for the whole model                                                                                                                                                                   |
+| `additiveBlending` | `false`                                   | Use [additive blending](#additive-blending) for this mesh                                                                                                                                                |
+| `maxSh`            | Read-only, default `4`                    | SH limit chosen at construction; effective rendering is also limited by the data's degree                                                                                                                |
+| `shaderModifiers`  | Read-only, `SplatModifier[]`              | A copy of this mesh's modifiers in execution order                                                                                                                                                       |
+| `edits`            | `(SplatEdit \| SplatEditBlind)[] \| null` | Explicit list of [SDF](SplatEdit.md) and [Blind](SplatEditBlind.md) edit groups for this mesh                                                                                                            |
+| `splats`           | `Splats \| undefined`                     | The model's [Splats](Splats.md) data                                                                                                                                                                     |
+| `needsUpdate`      | `boolean` setter                          | Set to `true` to force a refresh                                                                                                                                                                         |
 
-Changes to the transform, `recolor`, `opacity`, and edits are picked up automatically. If the mesh's `Splats` is loaded again, `initialized` and `isInitialized` follow the new load, and `onLoad` runs again when it finishes.
+Changes to the transform, `recolor`, `opacity`, `additiveBlending`, and edits are picked up automatically. If the mesh's `Splats` is loaded again, `initialized` and `isInitialized` follow the new load, and `onLoad` runs again when it finishes.
+
+## Additive blending
+
+Use `new SplatMesh({ splats, additiveBlending: true })` for glowing particles. Toggle `mesh.additiveBlending` at runtime without changing the shared `Splats` data.
+
+An additive mesh adds its color scaled by opacity and leaves the destination alpha unchanged. Ordinary Splats in front still obscure the glow. The switch does not change depth testing, picking, or sort order.
+
+Use the default [sorted rendering settings](GaussianSplatRenderer.md#sorting-and-blending-options) with transparency, premultiplied alpha, and `THREE.NormalBlending`. Other material blend modes apply to the whole draw. Stochastic rendering ignores `additiveBlending`.
 
 ## Methods
 

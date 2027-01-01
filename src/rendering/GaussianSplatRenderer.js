@@ -371,6 +371,11 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     } else {
       lens.set(0, 0);
     }
+    // A global blend override takes precedence without invalidating the cache.
+    this.uniforms.additiveMask.value =
+      material.transparent && material.blending === THREE.NormalBlending
+        ? 0x80000000
+        : 0;
     this.uniforms.stochastic.value = this.stochasticFrame;
     this.uniforms.stochasticSample.value = this.stochasticSample >>> 0;
     configureSplatOutput(

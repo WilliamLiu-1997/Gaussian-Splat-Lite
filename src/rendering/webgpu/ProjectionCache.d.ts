@@ -18,5 +18,6 @@ export declare class ProjectionCache extends SplatStorage {
     /** Projection of the drawn eye. */
     projectionMatrix: Node<"mat4">,
     maxStdDev: Node<"float">,
+    additiveMask?: Node<"uint">,
   ): Omit<ProjectedVertexData, "viewportOrigin">;
 }

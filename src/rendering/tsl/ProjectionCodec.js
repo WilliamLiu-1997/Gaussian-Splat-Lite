@@ -110,7 +110,7 @@ const packedProjection = N.struct(
  *   first.w   axis exponent (6), axis ratio as a half without its two
  *             high bits (14), alpha (11), edge fade bit 8
  *   second.x  low 32 packed RGB bits (remaining 4 in second.y bits 0-3)
- *   second.y  kernel power (13) from bit 4, bit 17 reserved, support radius
+ *   second.y  kernel power (13) from bit 4, bit 17 additive, support radius
  *             (10) from bit 18, edge fade bits 9-12
  * The support radius rounds up for a Gaussian, whose fade ends it before the
  * quad does, and down for a wide kernel, whose fade is recomputed for it and
@@ -239,6 +239,7 @@ export function unpackProjection(
   jitter,
   matrix,
   maxStdDev,
+  additiveMask,
 ) {
   const ndc = N.unpackSnorm2x16(first.x).mul(centerRange).add(jitter);
   const viewZ = N.uintBitsToFloat(first.y).negate();
@@ -287,7 +288,11 @@ export function unpackProjection(
     .shiftLeft(2);
   const rgb = decodeProjectedRgb(second).toVar();
   // The fragment varying: half RGB and kernel power, float32 alpha and
-  // squared radius, a wide kernel's fade in the radius's low half.
+  // squared radius. The alpha sign carries the additive flag and the low
+  // half of a wide kernel's radius carries its fade.
+  const alphaBits = N.floatBitsToUint(
+    decodeAlpha(first.w.shiftRight(20).bitAnd(0x7ff)),
+  );
   const packedSplat = N.uvec4(
     N.packHalf2x16(rgb.xy),
     N.packHalf2x16(N.vec2(rgb.z, 0)).bitOr(
@@ -297,7 +302,9 @@ export function unpackProjection(
         N.uint(0),
       ).shiftLeft(16),
     ),
-    N.floatBitsToUint(decodeAlpha(first.w.shiftRight(20).bitAnd(0x7ff))),
+    additiveMask
+      ? alphaBits.bitOr(second.y.shiftLeft(14).bitAnd(additiveMask))
+      : alphaBits,
     fragmentRadiusSquared(radius, wide).bitOr(edgeFade),
   );
   return {

@@ -59,6 +59,7 @@ export declare function makeSplatUniforms(): {
   focalAdjustment: {
     value: number;
   };
+  additiveMask: { value: number };
   encodeLinear: {
     value: boolean;
   };

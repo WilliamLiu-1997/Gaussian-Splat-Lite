@@ -128,7 +128,7 @@ const encodeRgb = N.Fn(([rgb]) => {
  * Camera-relative 24-byte WebGL accumulator record. `first` holds everything culling reads:
  *   x, y  20-bit center axes x, y and z, then the low 4 exponent bits
  *   z     high RGB bit, RGB range (3), ln scales x, y (12 each), ln scale z low (4)
- *   w     alpha (11), shape (10), reserved (1), center exponent
+ *   w     alpha (11), shape (10), additive (1), center exponent
  *         high (2), ln scale z high (8)
  * `second` holds the low 32 RGB bits and the smallest-three quaternion.
  * Unused records have zero alpha.

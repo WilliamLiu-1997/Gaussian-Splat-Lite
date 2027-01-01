@@ -21,14 +21,21 @@ export function stochasticValue(noise) {
   return N.float(noise).add(0.5).div(32768);
 }
 
-export function splatCoverage(vSplat, vSplatUv, fragmentParams, noise) {
+export function splatCoverage(
+  vSplat,
+  vSplatUv,
+  fragmentParams,
+  noise,
+  signedAlpha = false,
+) {
   const z2 = vSplatUv.dot(vSplatUv);
   const outside = z2.greaterThan(N.uintBitsToFloat(vSplat.w));
 
   const blueKernelPower = N.unpackHalf2x16(vSplat.y);
   const kernelPower = blueKernelPower.y;
   const kernelAlpha = z2.mul(-0.5).exp().toVar();
-  const peakAlpha = N.uintBitsToFloat(vSplat.z);
+  const rawAlpha = N.uintBitsToFloat(vSplat.z);
+  const peakAlpha = signedAlpha ? rawAlpha.abs() : rawAlpha;
   // A kernel still above minAlpha where its support ends fades to minAlpha
   // there: it is rescaled about its peak. A Gaussian's fade follows from
   // its alpha; a wide kernel carries its own in the low half of its squared

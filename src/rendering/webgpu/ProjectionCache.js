@@ -27,6 +27,7 @@ export class ProjectionCache extends SplatStorage {
     /** Projection of the drawn eye. */
     matrix,
     maxStdDev,
+    additiveMask,
   ) {
     const first = loadArray(uintTexture(this.textures[0]), coord).toVar();
     const second = loadArray(uintTexture(this.textures[1]), coord).toVar();
@@ -38,6 +39,7 @@ export class ProjectionCache extends SplatStorage {
       jitter,
       matrix,
       maxStdDev,
+      additiveMask,
     );
   }
 }

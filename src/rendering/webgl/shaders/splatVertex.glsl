@@ -1,6 +1,7 @@
 #include <splatVertexPars>
 
 uniform bool encodeLinear;
+uniform uint additiveMask;
 uniform usampler2D ordering;
 #if GSL_STOCHASTIC
 // Noise atlas offset: x in bits 0-4, y in 5-9, temporal slice in 10-14.
@@ -48,12 +49,16 @@ void main() {
     if (encodeLinear) {
         rgb = srgbToLinear(rgb);
     }
-    // Match the TSL varying layout: half RGB/kernel power, float32 alpha/radius.
+    uint alphaBits = floatBitsToUint(alpha);
+    #if !GSL_STOCHASTIC && defined(PREMULTIPLIED_ALPHA)
+    // Only a sorted draw with normal blending can use the alpha sign bit.
+    alphaBits |= (splat1.w << 10u) & additiveMask;
+    #endif
     rgb = min(rgb, vec3(65504.0));
     vSplat = uvec4(
         packHalf2x16(rgb.rg),
         packHalf2x16(vec2(rgb.b, kernelPower)),
-        floatBitsToUint(alpha),
+        alphaBits,
         floatBitsToUint(supportRadiusSquared)
     );
 

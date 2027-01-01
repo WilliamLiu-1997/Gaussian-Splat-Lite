@@ -30,6 +30,8 @@ export type SplatMeshOptions = {
   splats?: Splats;
   onProgress?: (event: SplatProgressEvent) => void;
   onLoad?: (mesh: SplatMesh) => Promise<void> | void;
+  /** Use additive blending in the default sorted pass. Defaults to false. */
+  additiveBlending?: boolean;
   editable?: boolean;
   raycastable?: boolean;
   /** Minimum opacity per Splat for CPU raycasting only. Defaults to 0.1. */
@@ -68,6 +70,8 @@ export declare class SplatMesh extends THREE.Object3D {
   numSplats: number;
   recolor: THREE.Color;
   opacity: number;
+  /** Add this mesh's color without attenuating the background. */
+  additiveBlending: boolean;
   /** SH limit fixed at construction; loading a file also caps its stored SH data. */
   get maxSh(): number;
   edits: (SplatEdit | SplatEditBlind)[] | null;
@@ -88,6 +92,7 @@ export declare class SplatMesh extends THREE.Object3D {
   private lastNumSplats;
   private lastMatrixWorld;
   private hasLastMatrixWorld;
+  private lastAdditiveBlending;
   private lastRecolor;
   private sdfCoordinateOrigin;
   constructor(options?: SplatMeshOptions);

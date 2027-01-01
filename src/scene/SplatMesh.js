@@ -89,6 +89,7 @@ export class SplatMesh extends THREE.Object3D {
     this.numSplats = 0;
     this.recolor = new THREE.Color(1, 1, 1);
     this.opacity = 1;
+    this.additiveBlending = options.additiveBlending ?? false;
     this._maxSh = options.maxSh ?? 4;
     if (!Number.isInteger(this._maxSh) || this._maxSh < 0 || this._maxSh > 4)
       throw new Error("maxSh must be an integer between 0 and 4");
@@ -105,6 +106,7 @@ export class SplatMesh extends THREE.Object3D {
     this.lastNumSplats = -1;
     this.lastMatrixWorld = new THREE.Matrix4();
     this.hasLastMatrixWorld = false;
+    this.lastAdditiveBlending = this.additiveBlending;
     this.lastRecolor = new THREE.Vector4().setScalar(Number.NaN);
     this.sdfCoordinateOrigin = new THREE.Vector3();
     if (options.splats !== undefined && !(options.splats instanceof Splats)) {
@@ -248,6 +250,10 @@ export class SplatMesh extends THREE.Object3D {
     const { r, g, b } = this.recolor;
     const opacity = THREE.MathUtils.clamp(this.opacity, 0, 1);
     const last = this.lastRecolor;
+    if (this.additiveBlending !== this.lastAdditiveBlending) {
+      this.lastAdditiveBlending = this.additiveBlending;
+      updated = true;
+    }
     const opacityChanged = opacity !== last.w;
     if (opacityChanged || r !== last.x || g !== last.y || b !== last.z) {
       if (opacityChanged) this.fadeVersion += 1;

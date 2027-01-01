@@ -6,4 +6,4 @@ export declare function readAccumulator(
     splats2: TextureNode<"uvec4">;
   },
   texCoord: Node<"ivec3">,
-): ProjectionInput;
+): ProjectionInput & { flags: Node<"uint"> };

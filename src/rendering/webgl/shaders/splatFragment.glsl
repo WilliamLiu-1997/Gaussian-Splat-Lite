@@ -55,7 +55,8 @@ void main() {
     #if GSL_STOCHASTIC
         fragColor = vec4(rgba.rgb, 1.0);
     #elif defined(PREMULTIPLIED_ALPHA)
-        fragColor = vec4(rgba.rgb * rgba.a, rgba.a);
+        bool additive = vSplat.z >= 0x80000000u;
+        fragColor = vec4(rgba.rgb * rgba.a, additive ? 0.0 : rgba.a);
     #else
         fragColor = rgba;
     #endif

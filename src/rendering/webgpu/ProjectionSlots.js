@@ -107,8 +107,13 @@ export class ProjectionSlots {
         renderer.compute(pending);
         pending.length = 0;
       }
-      if (drawn) accumulator.prepareUniforms(mesh, slot.uniforms, matrixWorld);
-      else resetGenerateTextures(slot.uniforms);
+      if (drawn) {
+        accumulator.prepareUniforms(mesh, slot.uniforms, matrixWorld);
+        slot.uniforms.additive.value =
+          !slot.uniforms.stochastic.value && mesh.additiveBlending
+            ? 1 << 17
+            : 0;
+      } else resetGenerateTextures(slot.uniforms);
       slot.uniforms.targetBase.value = base;
       slot.uniforms.targetCount.value = drawn ? count : 0;
       slot.node.count = count;

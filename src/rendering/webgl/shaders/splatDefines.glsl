@@ -55,7 +55,7 @@ vec3 decodeSplatCenter(uvec4 splatData) {
 // Camera-relative 24-byte accumulator record. `first` holds everything culling
 // reads: 20-bit center axes x, y and z followed by the low 4 bits of their
 // exponent in x and y, the high RGB bit, range (3) and low 28 ln scale bits
-// in z, and in w alpha (11), shape (10), reserved (1), center exponent high
+// in z, and in w alpha (11), shape (10), additive (1), center exponent high
 // (2) and ln scale z high (8). `second` holds the low 32 RGB bits and the
 // quaternion. Unused records have zero alpha.
 

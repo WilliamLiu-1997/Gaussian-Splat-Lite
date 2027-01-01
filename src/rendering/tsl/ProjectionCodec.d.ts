@@ -31,6 +31,7 @@ export declare function unpackProjection(
   jitter: Node<"vec2">,
   matrix: Node<"mat4">,
   maxStdDev: Node<"float">,
+  additiveMask?: Node<"uint">,
 ): Omit<ProjectedVertexData, "viewportOrigin">;
 
 export {};

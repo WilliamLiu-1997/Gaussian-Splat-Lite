@@ -207,6 +207,8 @@ export class SplatAccumulator {
 
     const { uniforms } = generator;
     this.prepareUniforms(mesh, uniforms);
+    if (!needsSeeds)
+      uniforms.additive.value = mesh.additiveBlending ? 1 << 21 : 0;
     // Streaming selection can change before the next WebGL order is ready.
     entry.pickReader =
       entry.source instanceof IndexedSplats

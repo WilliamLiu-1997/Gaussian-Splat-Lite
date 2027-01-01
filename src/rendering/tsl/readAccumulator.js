@@ -14,6 +14,7 @@ export function readAccumulator(textures, texCoord) {
   // Keep these as expressions so projection decodes each field after its cutoff.
   return {
     alphaShape,
+    flags: first.w,
     center: decodeAccumulatorCenter(first),
     lnScales: decodeAccumulatorLnScales(first),
     quaternion: decodeAccumulatorQuaternion(second),

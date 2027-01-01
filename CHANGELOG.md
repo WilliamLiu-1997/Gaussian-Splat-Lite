@@ -13,7 +13,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Watch a ten-minute [Hanabi Fireworks](https://gaussian-splat-lite.vercel.app/examples/#hanabi) show with up to two million procedural splats. Orbit the display and scrub the timeline. Spatial audio made from field recordings stays in sync with each burst at any distance.
+- Set [`SplatMesh.additiveBlending`](docs/SplatMesh.md#additive-blending) to mix glowing effects with ordinary Splats in the same sorted pass.
 
 ### Changed
 

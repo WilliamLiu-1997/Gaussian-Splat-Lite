@@ -251,6 +251,9 @@ export class ProjectedSplats {
         uniformBinding(this.state, "projectionJitter", "vec2"),
         projectionMatrix,
         uniformBinding(this.uniforms, "maxStdDev", "float"),
+        stochastic
+          ? undefined
+          : uniformBinding(this.uniforms, "additiveMask", "uint"),
       );
       clipPosition.assign(projected.clipPosition);
       packedSplat.assign(projected.packedSplat);

@@ -32,6 +32,7 @@ uniform vec3 objectLnScale;
 uniform vec4 objectQuaternion;
 uniform bool objectReflected;
 uniform vec4 recolor;
+uniform uint additive;
 
 uniform usampler2DArray blindTexture;
 uniform uint blindStride;
@@ -587,6 +588,9 @@ void produceSplat(int index) {
 
     targetDepth = sortDepth(center, sourceIndex);
     encodeMeshSplat(target, target2, center, lnScales, quaternion, rgba, shapeAmount);
+    #if !GSL_STOCHASTIC_SEEDS
+    target.w |= additive;
+    #endif
 }
 
 void main() {

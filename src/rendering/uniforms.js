@@ -79,6 +79,7 @@ export function makeSplatUniforms() {
     ...makeAccumulatorUniforms(),
     // Resolved from GaussianSplatRenderer.encodeLinear or the active blend space.
     encodeLinear: { value: false },
+    additiveMask: { value: 0 },
     ordering: { type: "t", value: emptyOrdering },
     stochasticNoise: { value: createBlueNoiseTexture() },
     stochasticSample: { value: 0 },
@@ -127,6 +128,7 @@ export function makeGenerateUniforms() {
     objectLnScale: { value: new THREE.Vector3() },
     objectQuaternion: { value: new THREE.Quaternion() },
     objectReflected: { value: false },
+    additive: { value: 0 },
     recolor: { value: new THREE.Vector4(1, 1, 1, 1) },
     blindTexture: { value: emptySplatTexture },
     blindStride: { value: 0 },

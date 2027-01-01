@@ -60,6 +60,10 @@ export class WebGLFallbackAccumulatorGenerator {
       const emit = (splat) => {
         const packed = packAccumulator(splat);
         first.assign(packed.first);
+        if (!needsSeeds)
+          first.w.bitOrAssign(
+            uniformBinding(this.uniforms, "additive", "uint"),
+          );
         second.assign(packed.second);
       };
       generate(index, emit, writeSortData);
