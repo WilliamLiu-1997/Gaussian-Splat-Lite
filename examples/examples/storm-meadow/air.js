@@ -5,7 +5,7 @@ import { cellsPer } from "./noiseMap.js";
 const squallLife = 12;
 
 /** Wind direction and moving gusts over the dunes and sea. */
-export function createAir(preset, noise, origins) {
+export function createAir(preset, noise) {
   const [x, , z] = preset.wind.direction,
     { speed } = preset.wind;
   const direction = vec2(x, z),
@@ -73,9 +73,9 @@ export function createAir(preset, noise, origins) {
     ).toVar();
     const edge = along.sub(patch.b.mul(7)).add(22).toVar();
     let sum = float(0);
-    for (const k of ["x", "y", "z", "w"]) {
-      const age = time.sub(sent[k]);
-      const behind = age.mul(19).sub(origins ? edge.sub(origins[k]) : edge);
+    for (const start of [sent.x, sent.y, sent.z, sent.w]) {
+      const age = time.sub(start);
+      const behind = age.mul(19).sub(edge);
       sum = sum.add(
         smoothstep(0, 0.22, age)
           .mul(smoothstep(8, squallLife, age).oneMinus())

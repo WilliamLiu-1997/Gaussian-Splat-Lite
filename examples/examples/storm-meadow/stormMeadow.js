@@ -165,11 +165,11 @@ async function load() {
   waves = createNoiseMap(data.waves);
   slopes = createNoiseMap(data.slopes);
   light = createLight(preset, data.terrain, noise);
-  wake = createWake(preset.pivot, 2 * preset.shore + 16);
+  wake = createWake(preset);
   air = createAir(preset, noise);
   sky = createSky(preset, air, { clouds, waves, slopes });
   grass = createGrassModifier(light, air, wake);
-  motes = createDustModifier(light, air, wake, preset);
+  motes = createDustModifier(light, air, wake, preset.sea);
   view = createView(camera, shell.viewport, preset, at);
   hand = createHand(
     camera,

@@ -29,11 +29,7 @@ export function createLight(preset, terrain, noise) {
         .div(vec2(width * cell, depth * cell)),
     ).level(0);
 
-  return { ...meadowLight(preset, noise, land), dispose: () => map.dispose() };
-}
-
-export function meadowLight(preset, noise, land, daylight) {
-  const sun = daylight?.sun ?? vec3(...preset.sun),
+  const sun = vec3(...preset.sun),
     [wx, , wz] = preset.wind.direction,
     wind = vec2(wx, wz);
 
@@ -53,11 +49,10 @@ export function meadowLight(preset, noise, land, daylight) {
 
   // The grass self-shadows most strongly at the foot of a slope. The
   // highest tips still transmit light as they cross a backlit ridge.
-  function grass(rgb, p, eye, time, haze) {
+  function grass(rgb, p, eye, time) {
     const ground = land(p.xz).toVar();
-    const above = p.y.sub(ground.r).div(preset.bladeStretch ?? 1);
-    const ambient = daylight?.ambient ?? vec3(0.57, 0.62, 0.74);
-    const sky = ambient.mul(ground.b.mul(0.45).add(0.55));
+    const above = p.y.sub(ground.r);
+    const sky = vec3(0.57, 0.62, 0.74).mul(ground.b.mul(0.45).add(0.55));
     const shaded = ground.a.oneMinus().mul(0.36);
     const reached = smoothstep(shaded.sub(0.2), shaded.add(0.32), above).mul(
       ground.a.mul(0.68).add(0.32),
@@ -65,19 +60,14 @@ export function meadowLight(preset, noise, land, daylight) {
     const back = backlight(p, eye);
     const tips = smoothstep(0.22, 0.45, above).mul(back).mul(1.24);
     const light = direct(p.xz, time, ground);
-    const sunlight = daylight?.beam ?? vec3(1.03, 0.96, 0.68);
-    const beam = sunlight.mul(reached.add(tips)).mul(light);
+    const beam = vec3(1.03, 0.96, 0.68).mul(reached.add(tips)).mul(light);
 
     // Wind lifts the separate dust layer. Air attenuates equally over every slope.
     const distance = p.sub(eye).length().sub(6).max(0);
-    const transmission = exp(
-      distance.mul(daylight?.extinction ?? -0.0056),
-    ).toVar();
-    const fog = haze
-      ? haze.mul(mix(1, mix(0.55, 1, back), transmission))
-      : mix(vec3(0.29, 0.36, 0.41), vec3(0.81, 0.8, 0.73), back);
+    const transmission = exp(distance.mul(-0.0056));
+    const fog = mix(vec3(0.29, 0.36, 0.41), vec3(0.81, 0.8, 0.73), back);
     return mix(fog, rgb.mul(sky.add(beam)), transmission);
   }
 
-  return { land, direct, grass, backlight, haze: daylight?.haze };
+  return { land, direct, grass, backlight, dispose: () => map.dispose() };
 }

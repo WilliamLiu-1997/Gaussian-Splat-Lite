@@ -83,7 +83,7 @@ export function createGrassModifier(light, air, wake) {
   });
 }
 
-export function bladeAxis(q) {
+function bladeAxis(q) {
   return vec3(
     q.y.mul(q.y).add(q.z.mul(q.z)).mul(-2).add(1),
     q.x.mul(q.y).add(q.w.mul(q.z)).mul(2),
@@ -91,7 +91,7 @@ export function bladeAxis(q) {
   ).toVar();
 }
 
-export function grassMotion(air, wake, root, { clock, gale, sent }) {
+function grassMotion(air, wake, root, { clock, gale, sent }) {
   // Sample the load at this root as the gust passes, then spring slightly past rest.
   const lean = float(0).toVar();
   const strength = gale.add(air.recoil).toVar();
@@ -111,16 +111,7 @@ export function grassMotion(air, wake, root, { clock, gale, sent }) {
   return { root, lean, pressed, flat };
 }
 
-export function bendBlade(
-  splat,
-  air,
-  motion,
-  axis,
-  along,
-  far,
-  { clock, pixel },
-  bladeStretch = 1,
-) {
+function bendBlade(splat, air, motion, axis, along, far, { clock, pixel }) {
   const { center, rotation, scale, color, shapeAmount } = splat;
   const { root, lean, pressed, flat } = motion;
   const eddy = air.field(
@@ -132,7 +123,7 @@ export function bendBlade(
   const rest = air.field(
     root.sub(air.direction.mul(clock.mul(1.12))).mul(cellsPer(0.96)),
   );
-  const length = scale.z.div(bladeStretch).toVar();
+  const length = scale.z;
   const flex = rest.a.mul(0.6).add(0.7).mul(length.add(0.62));
   const phase = axis.x
     .mul(13)
@@ -151,9 +142,8 @@ export function bendBlade(
     .mul(flat.mul(-0.94).add(1))
     .add(pressed.mul(9.4))
     .toVar();
-  const magnitude = curve.length().max(0.01).toVar();
-  const way = curve.div(magnitude).toVar();
-  const bend = magnitude.div(bladeStretch).toVar();
+  const bend = curve.length().max(0.01).toVar();
+  const way = curve.div(bend).toVar();
   const normal = vec3(way.y, 0, way.x.negate()).toVar();
 
   // Integrate the rotating tangent, then continue straight once flat.
@@ -184,5 +174,4 @@ export function bendBlade(
   color.a.assign(0.94);
   scale.y.assign(scale.y.max(far.mul(pixel.mul(0.265).max(0.000185))));
   scale.z.assign(scale.y.mul(0.46));
-  return sheen.mul(eddy.r.mul(1.85).add(0.3));
 }
