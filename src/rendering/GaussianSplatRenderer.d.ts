@@ -119,12 +119,6 @@ export interface GaussianSplatRendererOptions {
    */
   fastSort?: boolean;
   /**
-   * Minimum interval between WebGL sort calls in milliseconds. Native WebGPU
-   * projects and sorts each draw without CPU throttling.
-   * @default 0
-   */
-  minSortIntervalMs?: number;
-  /**
    * Enables front-to-back sorted stochastic transparency. Also applies to WebXR.
    * @default false
    */
@@ -180,7 +174,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   focalAdjustment: number;
   sortRadial: boolean;
   private _fastSort;
-  minSortIntervalMs: number;
   /**
    * Noise pattern index, wrapped to uint32. Each value selects an independent
    * pattern. Disable autoAdvanceStochasticSample for manual control.
@@ -212,7 +205,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   current: SplatAccumulator;
   sorting: boolean;
   sortDirty: boolean;
-  lastSortTime: number;
   sortedCenter: THREE.Vector3;
   sortedDir: THREE.Vector3;
   private disposed;

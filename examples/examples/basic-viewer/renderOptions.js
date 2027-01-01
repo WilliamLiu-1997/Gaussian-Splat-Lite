@@ -93,16 +93,6 @@ export const renderOptionGroups = [
         trueLabel: "On",
       },
       {
-        property: "minSortIntervalMs",
-        description:
-          "Limits asynchronous WebGL sorting. Higher values save work but may lag while moving.",
-        min: 0,
-        max: 500,
-        step: 10,
-        defaultValue: 0,
-        format: (value) => `${Math.round(value)} ms`,
-      },
-      {
         property: "clipXY",
         description:
           "Keeps splat centers this far beyond the viewport before culling them.",

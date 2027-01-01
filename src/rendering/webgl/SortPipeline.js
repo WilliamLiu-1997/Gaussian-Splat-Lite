@@ -163,9 +163,7 @@ export class WebGLSortPipeline {
         shrinkResources,
       );
 
-      const throttled =
-        !drawWhileSorting && needsSort && owner.minSortIntervalMs > 0;
-      const reuse = canReuseOrder && !throttled ? owner.display : null;
+      const reuse = canReuseOrder ? owner.display : null;
       if (reuse) next.swapStorage(reuse);
       try {
         next.generateAll(frame, stochastic, sortRadial, capacity, reuse);
@@ -189,21 +187,10 @@ export class WebGLSortPipeline {
     const { shrinkResources: shrink, automatic } = frame;
     const { owner } = this;
     if (owner.disposed || !owner.sortDirty) return;
-    const now = performance.now();
-    const nextSortTime = owner.lastSortTime
-      ? owner.lastSortTime + owner.minSortIntervalMs
-      : now;
     owner.sorting = true;
     owner.sortDirty = false;
     const current = owner.current;
     try {
-      const forceSort = shrink || owner.stochasticActive !== stochastic;
-      const delay = nextSortTime - performance.now();
-      if (!forceSort && delay > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        if (owner.disposed) return;
-      }
-      owner.lastSortTime = performance.now();
       if (current.numSplats) {
         this.sorter ??= new RadixSort(owner.renderer, this.maxCapacity);
         this.sorter.reserve(owner.maxSplats, this.limits);

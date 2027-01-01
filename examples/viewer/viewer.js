@@ -247,10 +247,8 @@ const optionsPanel = createRenderOptionsPanel({
   groups: renderOptionGroups,
   onChange: applyRenderOption,
   syncDependencies(getValue, setHidden) {
-    const nativeWebGPU = getValue("rendererBackend") === "webgpu";
     const stochastic = getValue("stochastic");
     const denoise = stochastic && getValue("denoiseEnabled");
-    setHidden("minSortIntervalMs", nativeWebGPU);
     setHidden("denoiseEnabled", !stochastic);
     setHidden("denoiserQuality", !denoise);
     setHidden("msaa", !denoise);

@@ -55,15 +55,14 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 
 ## Sorting and blending options
 
-| Option              | Type      | Default     | Description                                                                                                                |
-| ------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `sortRadial`        | `boolean` | `false`     | Sort by camera distance instead of Z-depth for alpha blending. Stochastic rendering always uses Z-depth                    |
-| `fastSort`          | `boolean` | `true`      | Faster, lower-precision sorting. Has no effect on stochastic rendering                                                     |
-| `minSortIntervalMs` | `number`  | `0`         | Minimum time between sorts on WebGL. Not used on native WebGPU                                                             |
-| `transparent`       | `boolean` | `true`      | Blend Splats as transparent objects                                                                                        |
-| `encodeLinear`      | `boolean` | `undefined` | Convert model colors from sRGB to linear before blending; `false` keeps their sRGB values. Chosen automatically when unset |
-| `depthTest`         | `boolean` | `true`      | Let other geometry hide the Splats behind it                                                                               |
-| `depthWrite`        | `boolean` | `false`     | Write Splat depth. Normally leave off, because most of a Splat is transparent                                              |
+| Option         | Type      | Default     | Description                                                                                                                |
+| -------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `sortRadial`   | `boolean` | `false`     | Sort by camera distance instead of Z-depth for alpha blending. Stochastic rendering always uses Z-depth                    |
+| `fastSort`     | `boolean` | `true`      | Faster, lower-precision sorting. Has no effect on stochastic rendering                                                     |
+| `transparent`  | `boolean` | `true`      | Blend Splats as transparent objects                                                                                        |
+| `encodeLinear` | `boolean` | `undefined` | Convert model colors from sRGB to linear before blending; `false` keeps their sRGB values. Chosen automatically when unset |
+| `depthTest`    | `boolean` | `true`      | Let other geometry hide the Splats behind it                                                                               |
+| `depthWrite`   | `boolean` | `false`     | Write Splat depth. Normally leave off, because most of a Splat is transparent                                              |
 
 With automatic updates on WebGL2, overlapping Splats may briefly appear in the wrong order when the camera or Splats move. Streamed scenes keep showing the current level of detail until the next one is ready.
 

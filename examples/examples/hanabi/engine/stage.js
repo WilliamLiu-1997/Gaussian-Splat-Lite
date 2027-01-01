@@ -12,7 +12,6 @@ export function createStage({ renderer, splats }, scene, camera) {
   splats.encodeLinear = false;
   splats.minPixelRadius = 0;
   splats.minAlpha = 0.0019;
-  splats.minSortIntervalMs = 350;
   splats.maxStdDev = 2.74;
   splats.material.blending = AdditiveBlending;
 

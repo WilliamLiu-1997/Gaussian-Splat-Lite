@@ -85,7 +85,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.activeSplats = 0;
     this.sorting = false;
     this.sortDirty = false;
-    this.lastSortTime = 0;
     this.sortedCenter = new THREE.Vector3().setScalar(Number.NEGATIVE_INFINITY);
     this.sortedDir = new THREE.Vector3().setScalar(0);
     this.disposed = false;
@@ -136,7 +135,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.focalAdjustment = options.focalAdjustment ?? 2.0;
     this.sortRadial = options.sortRadial ?? false;
     this._fastSort = options.fastSort ?? true;
-    this.minSortIntervalMs = options.minSortIntervalMs ?? 0;
     const { timer, ownsTimer } = resolveTimer(options.timer);
     this.timer = timer;
     this.ownsTimer = ownsTimer;
