@@ -77,6 +77,8 @@ Use `new SplatMesh({ splats, additiveBlending: true })` for glowing particles. T
 
 An additive mesh adds its color scaled by opacity and leaves the destination alpha unchanged. Ordinary Splats in front still obscure the glow. The switch does not change depth testing, picking, or sort order.
 
+With `WebGPURenderer` (including its WebGL2 fallback), the glow can dim over a translucent background or disappear over a fully transparent one. Use an opaque background by setting `scene.background = new THREE.Color(0x000000)` or calling `renderer.setClearColor(0x000000, 1)`. A CSS background does not change the canvas alpha.
+
 Use the default [sorted rendering settings](GaussianSplatRenderer.md#sorting-and-blending-options) with transparency, premultiplied alpha, and `THREE.NormalBlending`. Other material blend modes apply to the whole draw. Stochastic rendering ignores `additiveBlending`.
 
 ## Methods
