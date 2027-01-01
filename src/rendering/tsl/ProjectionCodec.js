@@ -51,24 +51,14 @@ const encodeAxis = N.Fn(([axis]) => {
   const magnitude = axis.abs().toVar();
   const largest = magnitude.x.max(magnitude.y);
   // Values are integers times 2^(exponent - 34).
+  // Add half a step before extracting the exponent to include rounding carry (11 significant bits).
+  const rounded = N.floatBitsToUint(largest).add(N.uint(0x1000));
   const exponent = N.uint(
-    N.int(N.floatBitsToUint(largest).shiftRight(23)).sub(103).clamp(0, 63),
+    N.int(rounded.shiftRight(23)).sub(103).clamp(0, 63),
   ).toVar();
   const scale = N.uintBitsToFloat(
     N.uint(161).sub(exponent).shiftLeft(23),
   ).toVar();
-  // Rounding can carry the larger component into the next exponent.
-  N.If(
-    largest
-      .mul(scale)
-      .add(0.5)
-      .greaterThanEqual(2048)
-      .and(exponent.lessThan(N.uint(63))),
-    () => {
-      exponent.addAssign(N.uint(1));
-      scale.mulAssign(0.5);
-    },
-  );
   const steps = N.uvec2(magnitude.mul(scale).add(0.5).min(2047)).bitOr(
     N.floatBitsToUint(axis).shiftRight(N.uvec2(31)).shiftLeft(N.uvec2(11)),
   );
@@ -80,15 +70,11 @@ const encodeAxis = N.Fn(([axis]) => {
 });
 
 const decodeAxis = (word, exponent) => {
-  const codes = N.uvec2(word, word.shiftRight(12)).bitAnd(0xfff).toVar();
-  const scale = N.uintBitsToFloat(exponent.add(N.uint(93)).shiftLeft(23));
-  return N.vec2(codes.bitAnd(0x7ff))
-    .mul(scale)
-    .mul(
-      N.vec2(codes.shiftRight(N.uvec2(11)))
-        .mul(-2)
-        .add(1),
-    );
+  const codes = N.uvec2(word, word.shiftRight(12)).toVar();
+  const scaleBits = exponent.add(N.uint(93)).shiftLeft(23);
+  const signs = codes.bitAnd(0x800).shiftLeft(N.uvec2(20));
+  const scale = N.uintBitsToFloat(signs.bitOr(N.uvec2(scaleBits)));
+  return N.vec2(codes.bitAnd(0x7ff)).mul(scale);
 };
 
 const decodeAlpha = (code) => N.float(code).mul(1 / ALPHA_STEPS);

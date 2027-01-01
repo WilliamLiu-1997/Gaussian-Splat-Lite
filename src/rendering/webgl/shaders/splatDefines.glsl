@@ -35,8 +35,9 @@ uint encodeQuatSmallestThree32(vec4 q) {
 
 vec4 decodeQuatSmallestThree32(uint word) {
     uint omitted = word >> 30u;
-    ivec3 fields = ivec3(uvec3(word, word >> 10u, word >> 20u) & 0x3ffu);
-    vec3 kept = vec3((fields ^ 0x200) - 0x200) * 0.0013837706089756314;
+    // Align each 10-bit sign with bit 31, then sign-extend all three fields.
+    ivec3 fields = ivec3(uvec3(word) << uvec3(22u, 12u, 2u)) >> 22u;
+    vec3 kept = vec3(fields) * 0.0013837706089756314;
     float missing = sqrt(1.0 - dot(kept, kept));
     return omitted == 0u ? vec4(missing, kept) :
         omitted == 1u ? vec4(kept.x, missing, kept.yz) :
@@ -66,14 +67,10 @@ vec3 decodeSplatCenter(uvec4 splatData) {
 uvec4 encodeCenter(vec3 center) {
     vec3 magnitude = abs(center);
     float largest = max(magnitude.x, max(magnitude.y, magnitude.z));
-    // Not-a-number and out-of-range centers take the largest exponent.
-    uint exponent = uint(clamp(int(floatBitsToUint(largest) >> 23u) - 106, 0, 63));
+    // Add half a step before extracting the exponent to include rounding carry (19 significant bits).
+    uint rounded = floatBitsToUint(largest) + 0x10u;
+    uint exponent = uint(clamp(int(rounded >> 23u) - 106, 0, 63));
     float scale = uintBitsToFloat((166u - exponent) << 23u);
-    // Rounding can carry the largest axis into the next exponent.
-    if (largest * scale + 0.5 >= 524288.0 && exponent < 63u) {
-        exponent += 1u;
-        scale *= 0.5;
-    }
     uvec3 steps = uvec3(min(magnitude * scale + 0.5, 524287.0));
     uvec3 sign = (floatBitsToUint(center) >> 31u) << 19u;
     return uvec4(steps | sign, exponent);
@@ -133,9 +130,9 @@ void encodeMeshSplat(
 vec3 decodeAccumulatorCenter(uvec4 first) {
     uvec3 axes = uvec3(first.x, (first.x >> 20u) | (first.y << 12u), first.y >> 8u);
     uint exponent = (first.y >> 28u) | (((first.w >> 22u) & 3u) << 4u);
-    float scale = uintBitsToFloat((exponent + 88u) << 23u);
-    return vec3(axes & 0x7ffffu) * scale
-        * (1.0 - 2.0 * vec3((axes >> 19u) & 1u));
+    uint scaleBits = (exponent + 88u) << 23u;
+    uvec3 signs = (axes & 0x80000u) << 12u;
+    return vec3(axes & 0x7ffffu) * uintBitsToFloat(signs | scaleBits);
 }
 
 vec2 decodeAccumulatorAlphaShape(uvec4 first) {
@@ -179,11 +176,11 @@ vec4 decodeSplatRgba(uvec4 data, float alpha) {
 vec3 decodeSplatShRgb(uint encoded) {
     // Add the packed exponent to 2^-15 / 255 to scale all three bytes.
     const float base = 1.0 / (32768.0 * 255.0);
-    float scale = uintBitsToFloat(floatBitsToUint(base) + ((encoded >> 27u) << 23u));
+    uint scaleBits = floatBitsToUint(base) + ((encoded >> 27u) << 23u);
     uvec3 bytes = uvec3(encoded, encoded >> 8u, encoded >> 16u) & 0xffu;
-    vec3 rgb = vec3(bytes) * scale;
-    uvec3 signs = uvec3(encoded) & uvec3(0x1000000u, 0x2000000u, 0x4000000u);
-    return mix(rgb, -rgb, notEqual(signs, uvec3(0u)));
+    // Move the three channel signs from bits 24..26 into the FP32 scales.
+    uvec3 signs = (uvec3(encoded) << uvec3(7u, 6u, 5u)) & 0x80000000u;
+    return vec3(bytes) * uintBitsToFloat(signs | scaleBits);
 }
 
 // Rotate vector v by quaternion q

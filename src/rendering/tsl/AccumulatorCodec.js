@@ -38,27 +38,16 @@ export function unpackRgbCodes(low, high) {
 const encodeCenter = N.Fn(([center]) => {
   const magnitude = center.abs().toVar();
   const largest = magnitude.x.max(magnitude.y).max(magnitude.z);
-  // Not-a-number and out-of-range centers take the largest exponent.
+  // Add half a step before extracting the exponent to include rounding carry (19 significant bits).
+  const rounded = N.floatBitsToUint(largest).add(N.uint(0x10));
   const exponent = N.uint(
-    N.int(N.floatBitsToUint(largest).shiftRight(23)).sub(106).clamp(0, 63),
+    N.int(rounded.shiftRight(23)).sub(106).clamp(0, 63),
   ).toVar();
   const scale = N.uintBitsToFloat(
     N.uint(127 + CENTER_EXPONENT_BIAS)
       .sub(exponent)
       .shiftLeft(23),
   ).toVar();
-  // Rounding can carry the largest axis into the next exponent.
-  N.If(
-    largest
-      .mul(scale)
-      .add(0.5)
-      .greaterThanEqual(CENTER_LIMIT)
-      .and(exponent.lessThan(N.uint(63))),
-    () => {
-      exponent.addAssign(N.uint(1));
-      scale.mulAssign(0.5);
-    },
-  );
   const steps = N.uvec3(
     magnitude
       .mul(scale)
@@ -189,16 +178,12 @@ export const decodeAccumulatorCenter = N.Fn(([first]) => {
   const exponent = first.y
     .shiftRight(28)
     .bitOr(first.w.shiftRight(22).bitAnd(3).shiftLeft(4));
-  const scale = N.uintBitsToFloat(
-    exponent.add(N.uint(127 - CENTER_EXPONENT_BIAS)).shiftLeft(23),
-  );
-  return N.vec3(axes.bitAnd(0x7ffff))
-    .mul(scale)
-    .mul(
-      N.vec3(axes.shiftRight(N.uvec3(19)).bitAnd(1))
-        .mul(-2)
-        .add(1),
-    );
+  const scaleBits = exponent
+    .add(N.uint(127 - CENTER_EXPONENT_BIAS))
+    .shiftLeft(23);
+  const signs = axes.bitAnd(0x80000).shiftLeft(N.uvec3(12));
+  const scale = N.uintBitsToFloat(signs.bitOr(N.uvec3(scaleBits)));
+  return N.vec3(axes.bitAnd(0x7ffff)).mul(scale);
 }).setLayout({
   name: "gslDecodeAccumulatorCenter",
   type: "vec3",

@@ -41,12 +41,11 @@ export const encodeQuatSmallestThree32 = N.Fn(([value]) => {
 
 export const decodeQuatSmallestThree32 = N.Fn(([word]) => {
   const omitted = word.shiftRight(30);
+  // Align each 10-bit sign with bit 31, then sign-extend all three fields.
   const fields = N.ivec3(
-    N.uvec3(word, word.shiftRight(10), word.shiftRight(20)).bitAnd(
-      N.uvec3(0x3ff),
-    ),
-  );
-  const kept = N.vec3(fields.bitXor(N.ivec3(0x200)).sub(N.ivec3(0x200)))
+    N.uvec3(word).shiftLeft(N.uvec3(22, 12, 2)),
+  ).shiftRight(N.uvec3(22));
+  const kept = N.vec3(fields)
     .mul(1 / (511 * Math.SQRT2))
     .toVar();
   const missing = N.float(1).sub(kept.dot(kept)).sqrt().toVar();
