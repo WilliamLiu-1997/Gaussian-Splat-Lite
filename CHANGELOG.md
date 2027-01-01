@@ -22,6 +22,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - [GaussianSplatRenderer](docs/GaussianSplatRenderer.md#sorting-and-blending-options) now keeps `material.blending` across depth and rendering mode changes. [SplatCapture](docs/SplatCapture.md) uses the same blend mode as sorted rendering.
+- Fixed incorrect colors on transparent backgrounds in `SplatCapture` with `WebGLRenderer`.
 
 ## [2.0.0] - 2026-12-21
 

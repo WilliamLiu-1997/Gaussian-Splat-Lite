@@ -37,11 +37,10 @@ export class WebGLCapture {
       uniform bool encodeSRGB;
       varying vec2 vUv;
       void main() {
+        // Convert the blended canvas RGB directly. Additive light can have zero alpha.
         vec4 color = texture2D(colorBuffer, vUv);
-        color.rgb = color.a > 0.0 ? color.rgb / color.a : vec3(0.0);
         if (decodeSRGB) color = sRGBTransferEOTF(color);
         if (encodeSRGB) color = sRGBTransferOETF(color);
-        color.rgb *= color.a;
         gl_FragColor = color;
         gl_FragDepth = texture2D(depthBuffer, vUv).r;
       }
