@@ -9,20 +9,22 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Breaking changes
 
-- Removed `minSortIntervalMs` and `lastSortTime` from `GaussianSplatRenderer`. WebGL2 now sorts on demand without a configurable delay.
+- Removed the `minSortIntervalMs` option and the `lastSortTime` property from [GaussianSplatRenderer](docs/GaussianSplatRenderer.md#sorting-and-blending-options). Both WebGL2 backends now sort as needed without a minimum interval.
 
 ### Added
 
-- Set [`SplatMesh.additiveBlending`](docs/SplatMesh.md#additive-blending) to mix glowing effects with ordinary Splats in the same sorted pass.
+- Enable [`SplatMesh.additiveBlending`](docs/SplatMesh.md#additive-blending) for glowing particles that let the background show through. Splats in front still obscure the glow. This applies only to sorted rendering.
 
 ### Changed
 
-- Reduced memory usage when building RAD and SOG LODs in the browser converter and CLI.
+- The browser converter and command-line tools use less memory when building [RAD](docs/BuildRad.md) and [SOG](docs/BuildSog.md) levels of detail.
 
 ### Fixed
 
-- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md#sorting-and-blending-options) now keeps `material.blending` across depth and rendering mode changes. [SplatCapture](docs/SplatCapture.md) uses the same blend mode as sorted rendering.
-- Fixed incorrect colors on transparent backgrounds in `SplatCapture` with `WebGLRenderer`.
+- Changing `depthTest` or `depthWrite` no longer resets `material.blending`. Switching back from stochastic rendering restores the blend mode you set for sorted rendering.
+- With `transparent: false`, switching blend modes on `WebGPURenderer` now updates Splat opacity correctly on both WebGPU and WebGL2.
+- [SplatCapture](docs/SplatCapture.md) now uses the blend mode set for sorted rendering even when the display uses stochastic rendering.
+- With `WebGLRenderer`, captures now preserve blended colors on transparent backgrounds, including additive glow where alpha is zero.
 
 ## [2.0.0] - 2026-12-21
 
