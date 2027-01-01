@@ -100,12 +100,25 @@ const sdfDistance = N.Fn(([shape, position, sizes]) => {
 });
 const decodeShRgb = N.Fn(([encoded]) => {
   const scaleBits = encoded.shiftRight(27).add(112).shiftLeft(23);
-  // Move the three channel signs from bits 24..26 into the FP32 scales.
-  const signs = N.uvec3(encoded)
-    .shiftLeft(N.uvec3(7, 6, 5))
-    .bitAnd(N.uvec3(0x80000000));
-  const scale = N.uintBitsToFloat(signs.bitOr(N.uvec3(scaleBits)));
-  return N.unpackUnorm4x8(encoded).xyz.mul(scale);
+  const scale = N.uintBitsToFloat(scaleBits);
+  const rgb = N.unpackUnorm4x8(encoded).xyz.mul(scale).toVar();
+  return N.vec3(
+    N.select(
+      encoded.bitAnd(0x1000000).notEqual(N.uint(0)),
+      rgb.x.negate(),
+      rgb.x,
+    ),
+    N.select(
+      encoded.bitAnd(0x2000000).notEqual(N.uint(0)),
+      rgb.y.negate(),
+      rgb.y,
+    ),
+    N.select(
+      encoded.bitAnd(0x4000000).notEqual(N.uint(0)),
+      rgb.z.negate(),
+      rgb.z,
+    ),
+  );
 }).setLayout({
   name: "gslDecodeShRgb",
   type: "vec3",

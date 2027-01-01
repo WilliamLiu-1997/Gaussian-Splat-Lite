@@ -176,11 +176,11 @@ vec4 decodeSplatRgba(uvec4 data, float alpha) {
 vec3 decodeSplatShRgb(uint encoded) {
     // Add the packed exponent to 2^-15 / 255 to scale all three bytes.
     const float base = 1.0 / (32768.0 * 255.0);
-    uint scaleBits = floatBitsToUint(base) + ((encoded >> 27u) << 23u);
+    float scale = uintBitsToFloat(floatBitsToUint(base) + ((encoded >> 27u) << 23u));
     uvec3 bytes = uvec3(encoded, encoded >> 8u, encoded >> 16u) & 0xffu;
-    // Move the three channel signs from bits 24..26 into the FP32 scales.
-    uvec3 signs = (uvec3(encoded) << uvec3(7u, 6u, 5u)) & 0x80000000u;
-    return vec3(bytes) * uintBitsToFloat(signs | scaleBits);
+    vec3 rgb = vec3(bytes) * scale;
+    uvec3 signs = uvec3(encoded) & uvec3(0x1000000u, 0x2000000u, 0x4000000u);
+    return mix(rgb, -rgb, notEqual(signs, uvec3(0u)));
 }
 
 // Rotate vector v by quaternion q
