@@ -1,6 +1,6 @@
 {
   "name": "gaussian-splat-lite",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "High-performance 3D Gaussian Splatting (3DGS) renderer for Three.js with WebGPU and WebGL2 support. Includes a converter to build streamable RAD or SOG scenes with multiple lods.",
   "author": "William Liu <lyz15972107087@gmail.com>",
   "type": "module",

@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2027-01-01
+
 ### Breaking changes
 
 - Removed the `minSortIntervalMs` option and the `lastSortTime` property from [GaussianSplatRenderer](docs/GaussianSplatRenderer.md#sorting-and-blending-options). Both WebGL2 backends now sort as needed without a minimum interval.
@@ -984,7 +986,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Initial public release of the Three.js Gaussian Splatting renderer.
 
-[Unreleased]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.11.1...v2.0.0
 [1.11.1]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/compare/v1.10.3...v1.11.0
