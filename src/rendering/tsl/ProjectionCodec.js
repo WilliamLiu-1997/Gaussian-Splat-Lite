@@ -5,8 +5,10 @@ import { N } from "./shaderUtils.js";
 // Support radii are multiples of 1/1023 of the largest the projection gives.
 const RADIUS_STEPS = 1023;
 const ALPHA_STEPS = 2047;
-// Half 1.0: kernel powers are zero or at least one.
-const HALF_ONE = 0x3c00;
+// Code 0 is a Gaussian. Wide powers start at 1.0 (code 1) and keep
+// nine fraction bits. Restore the tenth half fraction bit as zero.
+const POWER_BIAS = (127 << 9) - 1;
+const HALF_POWER_BIAS = (15 << 10) - 2;
 
 // Range 0 uses 1/512. HDR ranges 2..7 use unsigned steps of 2^(2*range - 12).
 const rgbStepExponent = (range) => range.shiftLeft(1).max(N.uint(3)).add(115);
@@ -122,23 +124,25 @@ const packedProjection = N.struct(
  *   first.w   axis exponent (6), axis ratio as a half without its two
  *             high bits (14), alpha (11), edge fade bit 8
  *   second.x  low 32 packed RGB bits (remaining 4 in second.y bits 0-3)
- *   second.y  kernel power (14) from bit 4, support radius (10) in 1/1023
- *             of the largest for its kernel, edge fade bits 9-12
+ *   second.y  kernel power (13) from bit 4, bit 17 reserved, support radius
+ *             (10) from bit 18, edge fade bits 9-12
  * The support radius rounds up for a Gaussian, whose fade ends it before the
  * quad does, and down for a wide kernel, whose fade is recomputed for it and
- * rounds up. Neither grows the drawn kernel. Kernel power keeps its half bits.
+ * rounds up. Neither grows the drawn kernel.
  */
 const encodeProjection = N.Fn((projection) => {
   const { pixelScale, centerRange, minAlpha, maxStdDev } = projection;
-  const kernelPower = N.packHalf2x16(N.vec2(projection.kernelPower, 0))
-    .bitAnd(0xffff)
+  // Round FP32 directly, including carries into the exponent. The maximum
+  // power exp(24/e) encodes as 6487, well within 13 bits.
+  const roundedPower = N.floatBitsToUint(projection.kernelPower)
+    .add(N.uint(0x2000))
     .toVar();
-  const wide = kernelPower.notEqual(N.uint(0));
-  const kernelPowerCode = N.select(
-    wide,
-    kernelPower.max(N.uint(HALF_ONE)).sub(N.uint(HALF_ONE - 1)),
-    N.uint(0),
-  );
+  const kernelPowerCode = roundedPower
+    .shiftRight(14)
+    .max(N.uint(POWER_BIAS))
+    .sub(N.uint(POWER_BIAS))
+    .toVar();
+  const wide = kernelPowerCode.notEqual(N.uint(0));
   const radius = projection.supportRadius;
   const range = radiusRange(maxStdDev, wide).toVar();
   const radiusSteps = radius.div(range).mul(RADIUS_STEPS);
@@ -176,7 +180,7 @@ const encodeProjection = N.Fn((projection) => {
     // The fade the drawn kernel needs at the drawn radius.
     const fade = wideEdgeFade(
       decodeAlpha(alpha),
-      N.unpackHalf2x16(kernelPower).x,
+      N.uintBitsToFloat(roundedPower.bitAnd(N.uint(0xffffc000))),
       N.uintBitsToFloat(fragmentRadiusSquared(quantizedRadius, N.bool(true))),
       minAlpha,
     )
@@ -284,7 +288,7 @@ export function unpackProjection(
     .mul(N.positionGeometry.x)
     .add(axis2.mul(N.positionGeometry.y))
     .div(pixelScale);
-  const kernelPowerCode = second.y.shiftRight(4).bitAnd(0x3fff).toVar();
+  const kernelPowerCode = second.y.shiftRight(4).bitAnd(0x1fff).toVar();
   const wide = kernelPowerCode.notEqual(N.uint(0)).toVar();
   const radius = decodeRadius(
     second.y.shiftRight(18).bitAnd(0x3ff),
@@ -303,7 +307,7 @@ export function unpackProjection(
     N.packHalf2x16(N.vec2(rgb.z, 0)).bitOr(
       N.select(
         wide,
-        kernelPowerCode.add(N.uint(HALF_ONE - 1)),
+        kernelPowerCode.shiftLeft(1).add(N.uint(HALF_POWER_BIAS)),
         N.uint(0),
       ).shiftLeft(16),
     ),
