@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Watch a ten-minute [Hanabi Fireworks](https://gaussian-splat-lite.vercel.app/examples/#hanabi) show with up to two million procedural splats. Orbit the display and scrub the timeline. Spatial audio made from field recordings stays in sync with each burst at any distance.
+
 ### Changed
 
 - Reduced memory usage when building RAD and SOG LODs in the browser converter and CLI.
