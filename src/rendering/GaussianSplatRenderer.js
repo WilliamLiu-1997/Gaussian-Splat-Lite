@@ -102,7 +102,6 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.modifierScene = null;
     this.onShaderModifierChanged = () => this.setDirty();
     this.uniforms = uniforms;
-    this.sortedBlending = material.blending;
     this._depthTest = options.depthTest ?? true;
     this._depthWrite = options.depthWrite ?? false;
     this._premultipliedAlpha = premultipliedAlpha;
@@ -239,13 +238,15 @@ export class GaussianSplatRenderer extends THREE.Mesh {
     this.material = material;
     this.setDirty();
   }
+  /** @internal Captures always draw sorted, even during stochastic rendering. */
+  get sortedBlending() {
+    return this.backend.sortedMaterial.blending;
+  }
   applyMaterialState(stochasticActive, material = this.material) {
     this.materialState.sync(material, this.material);
     const wasOpaque = isOpaqueMaterial(material);
     material.transparent = stochasticActive ? false : this._transparent;
-    material.blending = stochasticActive
-      ? THREE.NoBlending
-      : this.sortedBlending;
+    if (stochasticActive) material.blending = THREE.NoBlending;
     material.depthTest = stochasticActive ? true : this._depthTest;
     material.depthWrite = stochasticActive ? true : this._depthWrite;
     if (

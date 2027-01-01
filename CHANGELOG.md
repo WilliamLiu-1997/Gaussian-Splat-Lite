@@ -19,6 +19,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Reduced memory usage when building RAD and SOG LODs in the browser converter and CLI.
 
+### Fixed
+
+- [GaussianSplatRenderer](docs/GaussianSplatRenderer.md#sorting-and-blending-options) now keeps `material.blending` across depth and rendering mode changes. [SplatCapture](docs/SplatCapture.md) uses the same blend mode as sorted rendering.
+
 ## [2.0.0] - 2026-12-21
 
 ### Breaking changes

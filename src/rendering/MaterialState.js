@@ -1,11 +1,4 @@
-// Common render state follows the active material. The renderer owns blending,
-// transparency, depth testing/writing and premultiplied alpha; each variant owns
-// its shaders, uniforms, defines and node graph.
-const commonProperties = [
-  "name",
-  "side",
-  "vertexColors",
-  "opacity",
+export const customBlendProperties = [
   "blendSrc",
   "blendDst",
   "blendEquation",
@@ -14,6 +7,16 @@ const commonProperties = [
   "blendEquationAlpha",
   "blendColor",
   "blendAlpha",
+];
+
+// Common render state follows the active material. Each variant keeps its
+// blending mode, shaders, uniforms, defines and node graph.
+const commonProperties = [
+  "name",
+  "side",
+  "vertexColors",
+  "opacity",
+  ...customBlendProperties,
   "depthFunc",
   "stencilWrite",
   "stencilWriteMask",

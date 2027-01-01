@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+export declare const customBlendProperties: readonly (keyof THREE.Material)[];
 /** Keeps public material state and explicit shader updates across variants. */
 export declare class MaterialState {
   private versions;

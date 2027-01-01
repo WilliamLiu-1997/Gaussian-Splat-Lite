@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CubeRenderTarget } from "three/webgpu";
 import { GaussianSplatRenderer } from "../rendering/GaussianSplatRenderer.js";
+import { customBlendProperties } from "../rendering/MaterialState.js";
 import {
   isWebGPURenderer,
   usesNativeWebGPU,
@@ -130,9 +131,14 @@ export class SplatCapture {
       encodeLinear: source.encodeLinear,
       sortRadial: radial || source.sortRadial,
     });
-    // Stencil masking is set on the Splat material, not on the renderer.
     const sourceMaterial = source.material;
     const captureMaterial = captureRenderer.material;
+    captureMaterial.blending = source.sortedBlending;
+    if (captureMaterial.blending === THREE.CustomBlending) {
+      for (const key of customBlendProperties)
+        captureMaterial[key] = sourceMaterial[key];
+    }
+
     captureMaterial.stencilWrite = sourceMaterial.stencilWrite;
     captureMaterial.stencilWriteMask = sourceMaterial.stencilWriteMask;
     captureMaterial.stencilFunc = sourceMaterial.stencilFunc;

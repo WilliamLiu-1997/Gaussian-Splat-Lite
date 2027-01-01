@@ -64,7 +64,9 @@ Measure `focusDistance` along the camera's forward axis. Increasing `apertureRad
 | `depthTest`    | `boolean` | `true`      | Let other geometry hide the Splats behind it                                                                               |
 | `depthWrite`   | `boolean` | `false`     | Write Splat depth. Normally leave off, because most of a Splat is transparent                                              |
 
-To blend glowing particles with ordinary Splats, keep the default material settings and enable [`additiveBlending`](SplatMesh.md#additive-blending) on individual meshes. Changing `material.blending` affects the whole draw.
+To blend glowing particles with ordinary Splats, keep the default material settings and enable [`additiveBlending`](SplatMesh.md#additive-blending) on individual meshes.
+
+To change blending for all Splats, set `splatRenderer.material.blending` while sorted rendering is active. The renderer keeps this setting when you change `depthTest` or `depthWrite` and restores it when you switch back to sorted rendering.
 
 With automatic updates on WebGL2, overlapping Splats may briefly appear in the wrong order when the camera or Splats move. Streamed scenes keep showing the current level of detail until the next one is ready.
 

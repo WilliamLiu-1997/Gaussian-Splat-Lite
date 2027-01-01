@@ -150,7 +150,7 @@ Each capture draws the scene six times, so update reflections less often than yo
 - **Capture order.** Renders and `readCubeTargets()` run in order. `readTarget()` reads the current target without waiting for pending renders.
 - **Splat settings follow your renderer.** Captures use the quality and blending options of the `splatRenderer` you passed in.
 - **Stencil follows your renderer.** 2D, cube, and environment captures enable their stencil buffers when the Three.js renderer does. No capture option is needed. Setting `depthBuffer: false` disables stencil on a 2D target. The Splat renderer's `material` controls stencil masking for Splats.
-- **Captures always use sorted rendering,** also when the display uses [stochastic rendering](StochasticRendering.md).
+- **Captures always use sorted rendering.** They use the [blend mode](GaussianSplatRenderer.md#sorting-and-blending-options) you set for sorted rendering even when the display uses [stochastic rendering](StochasticRendering.md).
 - **Colors match the screen.** Splats blend as they do when the same renderer draws to the canvas, and the image is stored in the target's color space. Environment maps are linear.
 - **Animation does not advance.** Captures do not call [`onFrame`](SplatMesh.md#scene-integration); only your display renders do.
 - **Visibility and layers apply.** Models appear according to their visibility and the capture camera's layers.

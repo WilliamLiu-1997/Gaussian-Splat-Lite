@@ -185,7 +185,6 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
   private _premultipliedAlpha;
   private _encodeLinear;
   private _transparent;
-  private readonly sortedBlending;
   private _depthTest;
   private _depthWrite;
   readonly timer: THREE.Timer;
@@ -240,6 +239,8 @@ export declare class GaussianSplatRenderer extends THREE.Mesh<
    * Native WebGPU switches at the update boundary, outside an active draw.
    */
   private syncDrawState;
+  /** @internal Captures always draw sorted, even during stochastic rendering. */
+  get sortedBlending(): THREE.Blending;
   private applyMaterialState;
   private reportedRenderError;
   private runAutomaticUpdate;
