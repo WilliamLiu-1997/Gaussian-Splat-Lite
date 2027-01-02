@@ -3,6 +3,7 @@ import { createRenderer } from "../../shared/exampleRenderer.js";
 import { requestedBackend } from "../../shared/rendererBackend.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { generate, startFrames } from "../shared/simulation.js";
 import { bindBoxDrag } from "./drag.js";
 import { createDuck } from "./duck.js";
 import { createEnvironment } from "./environment.js";
@@ -59,7 +60,7 @@ let fluid;
 let motion;
 let setup;
 let unbindDrag;
-let lastTime;
+let stopFrames;
 let disposed = false;
 
 function frameVessel() {
@@ -74,25 +75,18 @@ function frameVessel() {
   active.requestFrame();
 }
 
-function draw(time = performance.now()) {
-  if (disposed || lastTime === undefined || document.hidden) return;
-  const ready = active.canDraw(draw, true);
-  if (ready) {
-    const seconds = Math.max(0, Math.min(0.04, (time - lastTime) / 1000));
-    if (seconds > 0) {
-      // motion.update steps the fluid before the duck samples it and the water redraws.
-      const acceleration = motion.update(seconds);
-      duck.update(seconds, acceleration);
-      water.update();
-    }
-    lastTime = time;
-    water.setView(camera);
-    glass.setView(camera);
-    room.update(vessel.position, setup.size);
-    levelMirror();
-    active.draw(refraction);
+function update(seconds) {
+  if (seconds > 0) {
+    // motion.update steps the fluid before the duck samples it and the water redraws.
+    const acceleration = motion.update(seconds);
+    duck.update(seconds, acceleration);
+    water.update();
   }
-  shell.stats.update(time, ready);
+  water.setView(camera);
+  glass.setView(camera);
+  room.update(vessel.position, setup.size);
+  levelMirror();
+  active.draw(refraction);
 }
 
 // The surface mirrors the duck, at the height of the water under it.
@@ -108,8 +102,8 @@ function levelMirror() {
 }
 
 function clearWater() {
-  lastTime = undefined;
-  active?.renderer.setAnimationLoop(null);
+  stopFrames?.();
+  stopFrames = undefined;
   unbindDrag?.();
   unbindDrag = undefined;
   water?.dispose(active?.splats);
@@ -157,13 +151,6 @@ async function startWater() {
   // The camera controls pick the water too.
   active.controls.raycastLayers.enable(refraction.waterLayer);
   active.controls.raycastLayers.enable(refraction.solidLayer);
-  // The walls of the tank stand around the water and are drawn with it. Its
-  // base lies under the water, and shows through it.
-  glass = createGlass(environment.backdrop);
-  glass.walls.layers.set(refraction.waterLayer);
-  duckMesh = duck.draw();
-  refraction.addSolid(duckMesh);
-  vessel.add(glass.walls, glass.base);
   unbindDrag = bindBoxDrag(
     active,
     camera,
@@ -175,18 +162,33 @@ async function startWater() {
 }
 
 async function buildWater() {
-  lastTime = undefined;
-  active.renderer.setAnimationLoop(null);
+  stopFrames?.();
+  stopFrames = undefined;
   shell.showLoading({ name: "Water Simulation", size: 0 });
   shell.setLoadingDetail("Generating water splats…");
 
+  const { grid, distance, walls, rim } = fluid;
+  const data = await generate(
+    new Worker(new URL("./generate.worker.js", import.meta.url), {
+      type: "module",
+    }),
+    {
+      surface: { grid, distance, walls, rim },
+      count: countSlider.valueAsNumber,
+      initial: !glass,
+    },
+  );
+  if (disposed) return;
+  if (!glass) {
+    // The walls stand around the water and the base shows through it.
+    glass = createGlass(environment.backdrop, data.glass);
+    glass.walls.layers.set(refraction.waterLayer);
+    duckMesh = duck.draw(data.duck);
+    refraction.addSolid(duckMesh);
+    vessel.add(glass.walls, glass.base);
+  }
   water?.dispose(active.splats);
-  water = createWater({
-    fluid,
-    refraction,
-    environment,
-    count: countSlider.valueAsNumber,
-  });
+  water = createWater({ fluid, refraction, environment, layout: data.layout });
   vessel.add(water.object);
   const meshes = [water.object, glass.walls, glass.base, duckMesh];
   await Promise.all(meshes.map((mesh) => mesh.initialized));
@@ -213,11 +215,11 @@ async function buildWater() {
   );
   document.querySelector("#file-stats").textContent =
     `Splats · Water ${waterCount.toLocaleString()} · Tank ${tankCount.toLocaleString()} · Duck ${duckCount.toLocaleString()}`;
-  lastTime = performance.now();
   countSlider.disabled = false;
-  active.renderer.setAnimationLoop((time) => {
-    active.controls.update(time);
-    draw(time);
+  stopFrames = startFrames(active, {
+    update,
+    stats: shell.stats,
+    maxDelta: 0.04,
   });
 }
 

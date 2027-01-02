@@ -5,11 +5,12 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { generate, startFrames } from "../shared/simulation.js";
 import { createAir } from "./air.js";
 import { createDustModifier } from "./dust.js";
 import { createHand } from "./hand.js";
 import { createLight } from "./light.js";
-import { bakeNoise, createNoiseMap } from "./noiseMap.js";
+import { createNoiseMap } from "./noiseMap.js";
 import { preset } from "./preset.js";
 import { createSky } from "./sky.js";
 import { sampler } from "./terrain.js";
@@ -37,12 +38,12 @@ const camera = new PerspectiveCamera(preset.fov, 1, 0.5, 600);
 const reach = 2 * (preset.shore + preset.far);
 const gale = document.querySelector("#gale");
 const sent = new Vector4(-99, -99, -99, -99);
-let active, worker, meadow, dust, view, hand;
+let active, meadow, dust, view, hand;
 let noise, clouds, waves, slopes, light, wake, sky, air;
 let grass, motes;
 let disposed = false;
 let clock = 13;
-let lastTime;
+let stopFrames;
 
 function setWeather(name, value) {
   meadow.setParameter(name, value);
@@ -61,37 +62,30 @@ function updateGale() {
 }
 
 function sendGust() {
-  if (lastTime === undefined) return;
+  if (!stopFrames) return;
   sent.set(clock, sent.x, sent.y, sent.z);
   setWeather("sent", sent);
 }
 
-function draw(time = performance.now()) {
-  if (disposed || lastTime === undefined || document.hidden) return;
-  const ready = active.canDraw(draw, true);
-  if (ready) {
-    const dt = MathUtils.clamp((time - lastTime) / 1000, 0, 0.05);
-    clock += dt;
-    lastTime = time;
-    view.update(dt);
-    hand.update(dt, time);
-    wake.update(dt);
-    air.update(clock);
-    setWeather("clock", clock);
-    setWeather("eye", camera.position);
-    meadow.setParameter(
-      "pixel",
-      MathUtils.degToRad(camera.fov) / active.renderer.domElement.height,
-    );
-    sky.time.value = clock;
-    active.draw();
-  }
-  shell.stats.update(time, ready);
+function update(dt, time) {
+  clock += dt;
+  view.update(dt);
+  hand.update(dt, time);
+  wake.update(dt);
+  air.update(clock);
+  setWeather("clock", clock);
+  setWeather("eye", camera.position);
+  meadow.setParameter(
+    "pixel",
+    MathUtils.degToRad(camera.fov) / active.renderer.domElement.height,
+  );
+  sky.time.value = clock;
+  active.draw();
 }
 
 function stop() {
-  lastTime = undefined;
-  active.renderer.setAnimationLoop(null);
+  stopFrames?.();
+  stopFrames = undefined;
   scene.backgroundNode = null;
   meadow.setShaderModifiers([]);
   dust.setShaderModifiers([]);
@@ -135,22 +129,18 @@ async function setBackend(backend) {
   await active.splats.update({ scene, camera });
   if (disposed) return;
   shell.showReady(file, meadow.numSplats + dust.numSplats);
-  lastTime = performance.now();
-  active.renderer.setAnimationLoop(draw);
+  stopFrames = startFrames(active, { update, stats: shell.stats });
   return active.backend;
 }
 
 async function load() {
   shell.showLoading(file);
-  const data = await new Promise((resolve, reject) => {
-    worker = new Worker(new URL("./generate.worker.js", import.meta.url), {
+  const data = await generate(
+    new Worker(new URL("./generate.worker.js", import.meta.url), {
       type: "module",
-    });
-    worker.onmessage = ({ data }) =>
-      data instanceof Error ? reject(data) : resolve(data);
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage(preset);
-  }).finally(() => worker.terminate());
+    }),
+    preset,
+  );
   if (disposed) return;
   shell.setLoadingDetail("Preparing splats…");
   meadow = new SplatMesh({ splats: new ProceduralSplats(data.meadow) });
@@ -160,7 +150,7 @@ async function load() {
   scene.add(meadow, dust);
 
   const at = sampler(data.terrain);
-  noise = createNoiseMap(bakeNoise(256, 32));
+  noise = createNoiseMap(data.noise);
   clouds = createNoiseMap(data.clouds);
   waves = createNoiseMap(data.waves);
   slopes = createNoiseMap(data.slopes);
@@ -201,7 +191,6 @@ shell.controlsReset.addEventListener("click", () => {
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
-  worker?.terminate();
   view?.dispose();
   hand?.dispose();
   if (active) stop();

@@ -1,21 +1,7 @@
 import { DataTexture, LinearFilter, RGFormat, RepeatWrapping } from "three";
 import { view } from "../../show/metres.js";
 
-// Adjacent depth slices share one texture fetch. The second channel stores
-// the next slice, translated by the same (37,17) lattice step as the shader.
-export function noiseTexture() {
-  let state = 3138;
-  const data = new Uint8Array(256 * 256 * 2);
-  for (let i = 0; i < data.length; i += 2) {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    data[i] = state >>> 24;
-  }
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const next = ((y + 17) & 255) * 256 + ((x + 37) & 255);
-      data[(256 * y + x) * 2 + 1] = data[next * 2];
-    }
-  }
+export function noiseTexture(data) {
   const tex = new DataTexture(data, 256, 256, RGFormat);
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.magFilter = tex.minFilter = LinearFilter;

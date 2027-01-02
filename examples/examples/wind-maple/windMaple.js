@@ -5,6 +5,7 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { generate, startFrames } from "../shared/simulation.js";
 import { createMapleOrbit } from "./orbit.js";
 import { createPanorama } from "./panorama.js";
 import { createSunlight } from "./sunlight.js";
@@ -24,10 +25,10 @@ const orbit = createMapleOrbit(camera, shell.viewport);
 const direction = new Vector3();
 const azimuth = document.querySelector("#azimuth");
 const elevation = document.querySelector("#elevation");
-let active, worker, model, shadow, forest, light, panorama;
+let active, model, shadow, forest, light, panorama;
 let disposed = false;
 let clock = 1.2;
-let lastTime;
+let stopFrames;
 
 function updateSun() {
   for (const input of [azimuth, elevation]) {
@@ -57,22 +58,15 @@ function beforeDraw() {
   light.update(camera, clock, direction);
 }
 
-function draw(time = performance.now()) {
-  if (disposed || lastTime === undefined || document.hidden) return;
-  const ready = active.canDraw(draw, true);
-  if (ready) {
-    const dt = MathUtils.clamp((time - lastTime) / 1000, 0, 0.05);
-    clock += dt;
-    lastTime = time;
-    orbit.update(dt);
-    active.draw();
-  }
-  shell.stats.update(time, ready);
+function update(dt) {
+  clock += dt;
+  orbit.update(dt);
+  active.draw();
 }
 
 function clearLighting() {
-  lastTime = undefined;
-  active.renderer.setAnimationLoop(null);
+  stopFrames?.();
+  stopFrames = undefined;
   scene.backgroundNode = null;
   model.setShaderModifiers([]);
   light?.dispose();
@@ -116,8 +110,7 @@ async function setBackend(backend) {
   await active.splats.update({ scene, camera });
   if (disposed) return;
   shell.showReady(file, model.numSplats);
-  lastTime = performance.now();
-  active.renderer.setAnimationLoop(draw);
+  stopFrames = startFrames(active, { update, stats: shell.stats });
   return active.backend;
 }
 
@@ -126,15 +119,12 @@ async function load() {
   shell.setLoadingDetail("Growing the maple and meadow…");
   // Keep a small shadow proxy and the panorama. ProceduralSplats takes
   // ownership of the five large attribute buffers and can serve either backend.
-  const data = await new Promise((resolve, reject) => {
-    worker = new Worker(new URL("./generate.worker.js", import.meta.url), {
+  const data = await generate(
+    new Worker(new URL("./generate.worker.js", import.meta.url), {
       type: "module",
-    });
-    worker.onmessage = ({ data }) =>
-      data instanceof Error ? reject(data) : resolve(data);
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage(null);
-  }).finally(() => worker.terminate());
+    }),
+    null,
+  );
   if (disposed) return;
   shadow = data.shadow;
   forest = data.forest;
@@ -158,7 +148,6 @@ shell.controlsReset.addEventListener("click", () => {
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   disposed = true;
-  worker?.terminate();
   orbit.dispose();
   if (active) clearLighting();
   model?.removeFromParent();

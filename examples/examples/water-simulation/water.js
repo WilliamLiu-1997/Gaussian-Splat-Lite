@@ -24,7 +24,7 @@ import {
   vec3,
 } from "three/tsl";
 import { display } from "./display.js";
-import { layoutSplats, wallNet } from "./layout.js";
+import { wallNet } from "./layout.js";
 import { createNetTable } from "./net.js";
 import { lying, normalOf } from "./orient.js";
 import { throughWater } from "./refraction.js";
@@ -291,10 +291,9 @@ export function createWater({
   environment,
   backdrop = environment?.backdrop ?? (() => vec3(0)),
   light = environment?.light ?? (() => vec3(1)),
-  count = 500_000,
+  layout,
 }) {
   const { heights, churned, whitened, drifted } = fluid;
-  const layout = layoutSplats(fluid, count);
   const splatCount = layout.centers.length / 3;
   const raySpacing = Math.sqrt((2 * Math.PI * (1 - lowestRay)) / splatCount);
   const walls = wallNet(fluid);

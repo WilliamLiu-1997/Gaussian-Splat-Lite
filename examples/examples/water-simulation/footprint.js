@@ -29,3 +29,6 @@ export function inside(x, z) {
   }
   return hit;
 }
+
+export const thick = 1.0125;
+export const bed = (x, z) => (inside(x, z) ? floorY : Number.POSITIVE_INFINITY);

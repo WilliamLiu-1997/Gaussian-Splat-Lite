@@ -1,11 +1,5 @@
 import { Box2, Vector2 } from "three";
-import {
-  floorY,
-  inside,
-  perimeter,
-  restDepth,
-  wallHeight,
-} from "./footprint.js";
+import { bed, floorY, perimeter, restDepth, wallHeight } from "./footprint.js";
 import { createVessel } from "./vessel.js";
 
 // A setup pairs what is drawn with the ground the water runs over. size tells
@@ -18,7 +12,7 @@ export function createSetup() {
       bounds: new Box2().setFromPoints(
         perimeter.map((p) => new Vector2(p.x, -p.y)),
       ),
-      bed: (x, z) => (inside(x, z) ? floorY : Number.POSITIVE_INFINITY),
+      bed,
       level: floorY + restDepth,
       // The water stays below the top of the glass.
       rim: wallHeight - 0.05,

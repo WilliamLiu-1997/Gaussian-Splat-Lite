@@ -40,7 +40,7 @@ function pass(fragment) {
 }
 // Every sample stays in the original linear, high dynamic range colour space
 // until the final exposure curve. A six-level pyramid models wide lens scatter.
-export function createLens(renderer) {
+export function createLens(renderer, noiseData) {
   const plumes = createSmoke();
   const frames = Array.from(
     { length: 7 },
@@ -57,7 +57,7 @@ export function createLens(renderer) {
     clock = uniform(0),
     right = uniform(new Vector3()),
     up = uniform(new Vector3()),
-    noise = texture(noiseTexture());
+    noise = texture(noiseTexture(noiseData));
   const tap = (i, p) => levels[i].sample(p).rgb;
   const down = frames.slice(1).map((_, i) =>
     pass(() => {

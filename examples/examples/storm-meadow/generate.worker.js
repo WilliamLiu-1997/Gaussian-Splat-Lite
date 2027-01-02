@@ -18,10 +18,12 @@ self.onmessage = ({ data: preset }) => {
     };
     const meadow = growMeadow(view, preset),
       dust = seedDust(view, preset);
+    const noise = bakeNoise(256, 32);
     const clouds = bakeNoise(512, 8, 6);
     const { waves, slopes } = bakeWaves();
-    self.postMessage({ terrain, clouds, waves, slopes, meadow, dust }, [
+    self.postMessage({ terrain, noise, clouds, waves, slopes, meadow, dust }, [
       terrain.data.buffer,
+      noise.buffer,
       clouds.buffer,
       waves.buffer,
       slopes.buffer,

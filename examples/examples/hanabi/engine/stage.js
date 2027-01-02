@@ -1,5 +1,6 @@
 import { ProceduralSplats, SplatMesh } from "gaussian-splat-lite";
 import { Vector2 } from "three";
+import { generate } from "../../shared/simulation.js";
 import { cueAt, score } from "../show/score.js";
 import { allocateBanks } from "./afterglow.js";
 import { createLaunchers } from "./launchers.js";
@@ -13,7 +14,7 @@ export function createStage({ renderer, splats }, scene, camera) {
   splats.minAlpha = 0.0019;
   splats.maxStdDev = 2.74;
 
-  const lens = createLens(renderer);
+  let lens;
   const size = new Vector2();
   const launchers = createLaunchers(scene);
   const aerial = makeModifier(false);
@@ -23,6 +24,7 @@ export function createStage({ renderer, splats }, scene, camera) {
   let time = 0;
 
   function resize() {
+    if (!lens) return;
     renderer.getDrawingBufferSize(size);
     // Keep fine trails on landscape phones, but cap the seven HDR targets.
     const density = Math.max(2, 980 / renderer.domElement.clientHeight);
@@ -45,16 +47,25 @@ export function createStage({ renderer, splats }, scene, camera) {
   }
 
   async function setCount(count) {
+    const parts = allocateBanks(score, count / 100000);
+    const sizes = [...new Set(parts.map((part) => part.count))];
+    const { centers, noise } = await generate(
+      new Worker(new URL("../generate.worker.js", import.meta.url), {
+        type: "module",
+      }),
+      { sizes, initial: !lens },
+    );
+    if (disposed) return;
+    if (!lens) {
+      lens = createLens(renderer, noise);
+      resize();
+    }
     clearBanks();
-    // Share seed buffers between banks of the same size. Each mesh keeps its own uniforms.
-    const buffers = new Map();
-    meshes = allocateBanks(score, count / 100000).map((part) => {
+    const buffers = new Map(
+      sizes.map((n, i) => [n, new ProceduralSplats({ centers: centers[i] })]),
+    );
+    meshes = parts.map((part) => {
       const { count: n, lane } = part;
-      if (!buffers.has(n))
-        buffers.set(
-          n,
-          new ProceduralSplats({ centers: new Float32Array(n * 3) }),
-        );
       const mesh = new SplatMesh({
         splats: buffers.get(n),
         additiveBlending: true,
@@ -103,7 +114,7 @@ export function createStage({ renderer, splats }, scene, camera) {
     dispose() {
       disposed = true;
       clearBanks();
-      lens.dispose();
+      lens?.dispose();
       launchers.dispose();
     },
   };

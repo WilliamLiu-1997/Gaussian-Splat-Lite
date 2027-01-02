@@ -9,6 +9,7 @@ import { requestedBackend } from "../../shared/rendererBackend.js";
 import { replaceRenderer } from "../../shared/replaceRenderer.js";
 import { bindBackendSelect } from "../shared/backendSelect.js";
 import { mountExampleShell } from "../shared/exampleShell.js";
+import { startFrames } from "../shared/simulation.js";
 import { createOrbit } from "./engine/orbit.js";
 import { createStage } from "./engine/stage.js";
 import { createPlayback } from "./playback.js";
@@ -36,22 +37,20 @@ const camera = new PerspectiveCamera(
 camera.position.set(0, view.eye, view.distance);
 let active, stage;
 let disposed = false;
-let running = false;
+let stopFrames;
 const invalidate = () => active?.requestFrame();
 const orbit = createOrbit(camera, shell.viewport, invalidate);
 const playback = createPlayback(params, invalidate);
 
-function draw(time = performance.now()) {
-  if (!running || document.hidden) return;
-  const ready = active.canDraw(draw, playback.playing);
-  if (ready) active.draw(stage);
-  shell.stats.update(time, ready);
+function update(_dt, time) {
+  playback.tick(time, camera);
+  active.draw(stage);
 }
 
 function stop() {
-  running = false;
+  stopFrames?.();
+  stopFrames = undefined;
   playback.suspend();
-  active.renderer.setAnimationLoop(null);
 }
 
 async function prepare(initial) {
@@ -67,8 +66,11 @@ async function prepare(initial) {
   if (disposed) return;
   shell.showReady(file, count.valueAsNumber);
   active.requestFrame();
-  running = true;
-  active.renderer.setAnimationLoop(draw);
+  stopFrames = startFrames(active, {
+    update,
+    stats: shell.stats,
+    continuous: () => playback.playing,
+  });
 }
 
 async function setBackend(backend) {
@@ -80,7 +82,6 @@ async function setBackend(backend) {
       onResize: () => stage.resize(),
       beforeDraw() {
         orbit.update();
-        playback.tick(performance.now(), camera);
         stage.update(playback.time, playback.firstLap);
       },
     });
