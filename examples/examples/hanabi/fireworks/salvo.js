@@ -1,3 +1,19 @@
+import {
+  If,
+  abs,
+  float,
+  floor,
+  fract,
+  int,
+  min,
+  mix,
+  round,
+  sign,
+  smoothstep,
+  step,
+  uint,
+  vec3,
+} from "three/tsl";
 // Seconds, before the individual 0–57 ms fuse variation.
 export const sweep = { step: 0.11, turn: 0.89, rank: 0.073 };
 
@@ -11,52 +27,131 @@ export default {
   life: 2.03,
   trail: 1.58,
   variants: ["错扇追风", "双翼回扫", "合掌穿花", "阶梯流星"],
-  shape: `
-    var station: f32 = round(base.x/(span*0.978)+2.5);
-    var axis: f32 = station-2.5;
-    var wing: f32 = sign(axis);
-    var odd: f32 = f32(u32(station)%2u);
-    var jet: f32 = floor(star/12.);
-    var volley: f32 = floor(jet*0.25);
-    var rank: f32 = jet-4.*volley;
-    var sweep: f32 = rank/3.;
-    var flip: f32 = 1.-2.*volley;
-    var fuse: f32 = fract(0.75488*jet+0.029*noiseKey);
-    var run: f32 = (1.-2.*odd)*flip*(0.16+0.88*sweep);
-    var rise: f32 = 52.-10.*sweep-4.*volley;
-    delay = 0.15*rank+0.39*odd+volley*(0.96-0.38*odd);
-    if (variant==1) {
+  shape({
+    base,
+    span,
+    star,
+    noiseKey,
+    delay,
+    variant,
+    s,
+    dir,
+    radius,
+    speed,
+    gravity,
+    life,
+    paint,
+    primary,
+    secondary,
+    ash,
+    copper,
+    tip,
+    filament,
+    scatter,
+    glitter,
+  }) {
+    const station = round(base.x.div(span.mul(0.978)).add(2.5));
+    const axis = station.sub(2.5);
+    const wing = sign(axis);
+    const odd = float(uint(station).mod(uint(2))).toVar();
+    const jet = floor(star.div(12));
+    const volley = floor(jet.mul(0.25));
+    const rank = jet.sub(volley.mul(4));
+    const progress = rank.div(3);
+    const flip = volley.mul(2).oneMinus();
+    const fuse = fract(jet.mul(0.75488).add(noiseKey.mul(0.029)));
+    const run = odd
+      .mul(2)
+      .oneMinus()
+      .mul(flip)
+      .mul(progress.mul(0.88).add(0.16))
+      .toVar();
+    const rise = float(52).sub(progress.mul(10)).sub(volley.mul(4)).toVar();
+    delay.assign(
+      rank
+        .mul(0.15)
+        .add(odd.mul(0.39))
+        .add(volley.mul(float(0.96).sub(odd.mul(0.38)))),
+    );
+    If(variant.equal(int(1)), () => {
       // The second pass retraces the first at a steeper angle.
-      run = wing*flip*(1.74*sweep-0.87)*(1.-0.4*volley);
-      rise = 43.+10.*volley-3.*abs(run);
-      delay = 0.16*(abs(axis)-0.5)+0.72*volley+0.138*rank;
-    } else if (variant==2) {
-      run = -wing*flip*(1.32-0.24*rank);
-      rise = 39.+4.1*rank;
-      delay = 0.22*(2.5-abs(axis))+0.68*volley+0.13*rank;
-    } else if (variant==3) {
-      run = flip*(0.84-0.18*rank);
-      rise = 38.+5.4*rank;
-      // Let all four rightward comets clear station 5 before it replies.
-      delay = ${sweep.step}*mix(station,5.-station,volley)+${sweep.turn}*volley+${sweep.rank}*rank;
-    }
+      run.assign(
+        wing
+          .mul(flip)
+          .mul(progress.mul(1.74).sub(0.87))
+          .mul(volley.mul(0.4).oneMinus()),
+      );
+      rise.assign(volley.mul(10).add(43).sub(abs(run).mul(3)));
+      delay.assign(
+        abs(axis).sub(0.5).mul(0.16).add(volley.mul(0.72)).add(rank.mul(0.138)),
+      );
+    })
+      .ElseIf(variant.equal(int(2)), () => {
+        run.assign(
+          wing
+            .negate()
+            .mul(flip)
+            .mul(float(1.32).sub(rank.mul(0.24))),
+        );
+        rise.assign(rank.mul(4.1).add(39));
+        delay.assign(
+          float(2.5)
+            .sub(abs(axis))
+            .mul(0.22)
+            .add(volley.mul(0.68))
+            .add(rank.mul(0.13)),
+        );
+      })
+      .ElseIf(variant.equal(int(3)), () => {
+        run.assign(flip.mul(float(0.84).sub(rank.mul(0.18))));
+        rise.assign(rank.mul(5.4).add(38));
+        // Let all four rightward comets clear station 5 before it replies.
+        delay.assign(
+          mix(station, float(5).sub(station), volley)
+            .mul(sweep.step)
+            .add(volley.mul(sweep.turn))
+            .add(rank.mul(sweep.rank)),
+        );
+      });
     // Keep the full reach on both passes of the step salute.
-    if (variant!=3) { run *= 1.-0.55*step(2.,abs(axis))*step(0.,run*wing); }
-    delay += 0.044*fuse+0.013*s.x;
-    var reach: f32 = min(span,33.);
-    dir = vec3f(run*reach,rise+2.2*(fuse-0.5),reach*(0.28*(fuse-0.5)+0.14*flip));
-    dir = (dir+(s-0.5)*vec3f(0.32,0.88,0.38))/radius;
-    speed = 0.963+0.076*fuse;
-    gravity *= 1.32;
-    life *= 0.86+0.24*fuse;
-    paint = mix(primary,secondary,volley);
-    ash = mix(copper,paint,0.51);
-    tip = 0.95; filament = 1.14; scatter = 0.68; glitter = 1.37;
-  `,
-  burn: `
-    power *= 0.89*smoothstep(0.045,0.22,q);
-    if (lane>1.5) {
-      power *= mix(1.,0.17+2.45*step(0.72,u.x),smoothstep(0.18,0.74,history));
-    }
-  `,
+    If(variant.notEqual(int(3)), () => {
+      run.mulAssign(
+        step(2, abs(axis))
+          .mul(0.55)
+          .mul(step(0, run.mul(wing)))
+          .oneMinus(),
+      );
+    });
+    delay.addAssign(fuse.mul(0.044).add(s.x.mul(0.013)));
+    const reach = min(span, 33);
+    dir.assign(
+      vec3(
+        run.mul(reach),
+        rise.add(fuse.sub(0.5).mul(2.2)),
+        reach.mul(fuse.sub(0.5).mul(0.28).add(flip.mul(0.14))),
+      ),
+    );
+    dir.assign(dir.add(s.sub(0.5).mul(vec3(0.32, 0.88, 0.38))).div(radius));
+    speed.assign(fuse.mul(0.076).add(0.963));
+    gravity.mulAssign(1.32);
+    life.mulAssign(fuse.mul(0.24).add(0.86));
+    paint.assign(mix(primary, secondary, volley));
+    ash.assign(mix(copper, paint, 0.51));
+    tip.assign(0.95);
+    filament.assign(1.14);
+    scatter.assign(0.68);
+    glitter.assign(1.37);
+  },
+  burn({ power, q, lane, u, history }) {
+    power.mulAssign(smoothstep(0.045, 0.22, q).mul(0.89));
+    If(lane.greaterThan(1.5), () => {
+      power.mulAssign(
+        mix(
+          1,
+          step(0.72, u.x).mul(2.45).add(0.17),
+          smoothstep(0.18, 0.74, history),
+        ),
+      );
+    });
+  },
 };

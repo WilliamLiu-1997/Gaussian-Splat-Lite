@@ -6,17 +6,15 @@ import { liftSignature } from "./ascent.js";
 import { mounts } from "./launch-sites.js";
 import { burstProfile } from "./shaders/burst.js";
 import { reserved } from "./shaders/lift.js";
-import { buildBody, glslBody } from "./shaders/particles.js";
+import { particles } from "./shaders/particles.js";
 
 export { flightSlots, reserved } from "./shaders/lift.js";
 
 export function makeModifier(groundOnly = false) {
-  const body = buildBody(groundOnly);
   const v4 = () => ({ type: "vec4", value: new Vector4() });
   const v3 = () => ({ type: "vec3", value: new Vector3() });
   return new SplatModifier({
-    wgsl: body,
-    glsl: glslBody(body),
+    tsl: (splat, uniforms) => particles(splat, uniforms, groundOnly),
     uniforms: {
       model: v4(),
       residueInfo: v4(),

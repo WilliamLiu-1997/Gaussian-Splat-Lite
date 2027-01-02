@@ -171,6 +171,7 @@ if (Math.min(screen.width, screen.height) <= 700)
   count.defaultValue = count.min;
 showCount();
 shell.showLoading(file);
-selectBackend(requestedBackend({ useExamplePreference: true })).catch(
+const backend = requestedBackend({ useExamplePreference: true });
+selectBackend(backend === "webgl" ? "webgl-fallback" : backend).catch(
   shell.showError,
 );

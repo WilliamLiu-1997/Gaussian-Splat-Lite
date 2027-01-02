@@ -1,3 +1,21 @@
+import {
+  If,
+  abs,
+  atan,
+  cos,
+  float,
+  int,
+  length,
+  mix,
+  sign,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 
 // A round guard of long charcoal rays surrounds three changing inner fires.
@@ -9,53 +27,156 @@ export default {
   gravity: 0.87,
   life: 3.52,
   trail: 1.31,
-  shape: `
-    var rim: f32 = step(0.56,id);
-    var rankS: f32 = step(0.071,id)+step(0.24,id);
-    speed = mix(0.218+0.241*rankS,0.976,rim);
-    paint = mix(mix(heart,secondary,step(0.5,rankS)),primary,step(1.5,rankS));
-    paint = mix(paint,honey,rim);
-    if (variant==1 && id<0.56 && id>=0.071) {
-      var tilt: f32 = sign(id-0.315);
-      dir = vec3f(0.838*cos(angle)-0.24*tilt*sin(angle),
-        0.545*tilt*cos(angle)+0.369*sin(angle),0.898*sin(angle));
-      dir += (s-0.5)*0.086;
-      speed = 0.708;
-      paint = mix(primary,secondary,step(0.,tilt));
-    }
-    if (variant==2 && id<0.56) {
-      var bud: f32 = f32(u32(star)%8u)*0.785398+0.13;
-      dir = vec3f(cos(bud),sin(bud),0.34*sin(3.*bud))*0.51+dir*0.197;
-      speed = 1.;
-      paint = mix(heart,primary,step(0.,cos(4.*bud)));
-    }
-    if (variant==3 && id>=0.071 && id<0.56) {
-      var braid: f32 = f32(u32(star)%9u)*0.698132+0.83*abs(h);
-      dir = vec3f(sqrt(1.-h*h)*vec2f(cos(braid),sin(braid)),h)+(s-0.5)*0.073;
-      speed = 0.694;
-      paint = mix(primary,secondary,step(0.5,s.y));
-    }
-    speed *= 0.987+0.026*s.x;
-    life = model.w*(0.935+0.022*s.z+0.058*rim);
-    fadeStart = 0.85;
-    coolingTail = (0.24+0.46*rim)*(0.72+0.46*s.y);
-    strand *= mix(0.23,1.31,rim);
-    filament *= mix(0.18,1.04,rim);
-    scatter *= 0.48;
-    tip *= 1.18-0.34*rim;
-    ash = mix(paint,copper,0.82*rim);
-  `,
-  burn: `
-    ${sparkle("q*(1.6+1.2*s.z)+id", 0.5)}
-    var sweep: f32 = 0.53+1.16*length(dir)*speed;
-    if (variant==1) { sweep = 1.18+0.58*dir.x*sign(id-0.315); }
-    if (variant==2) { sweep = 1.12+0.71*dir.y; }
-    if (variant==3) { sweep = 0.95+0.44*cos(atan2(dir.y,dir.x)-0.83*abs(h))+0.56*abs(h); }
-    var lit: f32 = smoothstep(sweep-0.17,sweep+0.14,q);
-    var late: vec3f = mix(secondary,heart,step(0.56,id));
-    tint = mix(tint,late,smoothstep(sweep-0.29,sweep+0.26,q)*(0.59+0.37*hot));
-    tint = mix(tint,vec3f(0.96,0.98,1.),0.55*lit*glow*hot);
-    power *= mix(0.76,0.12+2.14*glow,lit);
-    if (lane<1.5) { size *= 1.+0.32*lit*glow; }
-  `,
+  shape({
+    id,
+    speed,
+    paint,
+    heart,
+    secondary,
+    primary,
+    honey,
+    variant,
+    dir,
+    angle,
+    s,
+    star,
+    h,
+    life,
+    model,
+    fadeStart,
+    coolingTail,
+    strand,
+    filament,
+    scatter,
+    tip,
+    ash,
+    copper,
+  }) {
+    const rim = step(0.56, id);
+    const rankS = step(0.071, id).add(step(0.24, id));
+    speed.assign(mix(rankS.mul(0.241).add(0.218), 0.976, rim));
+    paint.assign(
+      mix(mix(heart, secondary, step(0.5, rankS)), primary, step(1.5, rankS)),
+    );
+    paint.assign(mix(paint, honey, rim));
+    If(
+      variant
+        .equal(int(1))
+        .and(id.lessThan(0.56))
+        .and(id.greaterThanEqual(0.071)),
+      () => {
+        const tilt = sign(id.sub(0.315));
+        dir.assign(
+          vec3(
+            cos(angle)
+              .mul(0.838)
+              .sub(tilt.mul(0.24).mul(sin(angle))),
+            tilt.mul(0.545).mul(cos(angle)).add(sin(angle).mul(0.369)),
+            sin(angle).mul(0.898),
+          ),
+        );
+        dir.addAssign(s.sub(0.5).mul(0.086));
+        speed.assign(0.708);
+        paint.assign(mix(primary, secondary, step(0, tilt)));
+      },
+    );
+    If(variant.equal(int(2)).and(id.lessThan(0.56)), () => {
+      const bud = float(uint(star).mod(uint(8)))
+        .mul(0.785398)
+        .add(0.13)
+        .toVar();
+      dir.assign(
+        vec3(cos(bud), sin(bud), sin(bud.mul(3)).mul(0.34))
+          .mul(0.51)
+          .add(dir.mul(0.197)),
+      );
+      speed.assign(1);
+      paint.assign(mix(heart, primary, step(0, cos(bud.mul(4)))));
+    });
+    If(
+      variant
+        .equal(int(3))
+        .and(id.greaterThanEqual(0.071))
+        .and(id.lessThan(0.56)),
+      () => {
+        const braid = float(uint(star).mod(uint(9)))
+          .mul(0.698132)
+          .add(abs(h).mul(0.83));
+        dir.assign(
+          vec3(
+            sqrt(h.mul(h).oneMinus()).mul(vec2(cos(braid), sin(braid))),
+            h,
+          ).add(s.sub(0.5).mul(0.073)),
+        );
+        speed.assign(0.694);
+        paint.assign(mix(primary, secondary, step(0.5, s.y)));
+      },
+    );
+    speed.mulAssign(s.x.mul(0.026).add(0.987));
+    life.assign(model.w.mul(s.z.mul(0.022).add(0.935).add(rim.mul(0.058))));
+    fadeStart.assign(0.85);
+    coolingTail.assign(rim.mul(0.46).add(0.24).mul(s.y.mul(0.46).add(0.72)));
+    strand.mulAssign(mix(0.23, 1.31, rim));
+    filament.mulAssign(mix(0.18, 1.04, rim));
+    scatter.mulAssign(0.48);
+    tip.mulAssign(float(1.18).sub(rim.mul(0.34)));
+    ash.assign(mix(paint, copper, rim.mul(0.82)));
+  },
+  burn(particle) {
+    const {
+      q,
+      s,
+      id,
+      dir,
+      speed,
+      variant,
+      h,
+      secondary,
+      heart,
+      tint,
+      hot,
+      power,
+      lane,
+      size,
+    } = particle;
+    const glow = sparkle(particle, q.mul(s.z.mul(1.2).add(1.6)).add(id), 0.5);
+    const sweep = length(dir).mul(1.16).mul(speed).add(0.53).toVar();
+    If(variant.equal(int(1)), () => {
+      sweep.assign(
+        dir.x
+          .mul(0.58)
+          .mul(sign(id.sub(0.315)))
+          .add(1.18),
+      );
+    });
+    If(variant.equal(int(2)), () => {
+      sweep.assign(dir.y.mul(0.71).add(1.12));
+    });
+    If(variant.equal(int(3)), () => {
+      sweep.assign(
+        cos(atan(dir.y, dir.x).sub(abs(h).mul(0.83)))
+          .mul(0.44)
+          .add(0.95)
+          .add(abs(h).mul(0.56)),
+      );
+    });
+    const lit = smoothstep(sweep.sub(0.17), sweep.add(0.14), q);
+    const late = mix(secondary, heart, step(0.56, id));
+    tint.assign(
+      mix(
+        tint,
+        late,
+        smoothstep(sweep.sub(0.29), sweep.add(0.26), q).mul(
+          hot.mul(0.37).add(0.59),
+        ),
+      ),
+    );
+    tint.assign(
+      mix(tint, vec3(0.96, 0.98, 1), lit.mul(0.55).mul(glow).mul(hot)),
+    );
+    power.mulAssign(mix(0.76, glow.mul(2.14).add(0.12), lit));
+    If(lane.lessThan(1.5), () => {
+      size.mulAssign(lit.mul(0.32).mul(glow).add(1));
+    });
+  },
 };

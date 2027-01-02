@@ -1,3 +1,6 @@
+import { If, float, mix, smoothstep, uint, vec3 } from "three/tsl";
+import { scramble, unpack } from "./seed.js";
+
 // One sample per physical carrier, shared by its head, grains and any
 // daughters. Zero means a directional field only, for multi-stage recipes
 // that use more than one grouping within the same shell.
@@ -88,75 +91,100 @@ export function burstProfile({ name, variant, pattern, key }) {
 
 // The integer seed is local to this shell, independent of bank allocation,
 // camera and time. The three components control impulse, dispersion and heat.
-const carrierSeed = /* wgsl */ `
-    var lump: u32 = u32(floor(star/max(1.,residueInfo.w)))+u32(noiseKey)*179u+523u;
-    lump = (lump ^ (lump>>16u))*0x7feb352du;
-    lump = (lump ^ (lump>>15u))*0x846ca68bu;
-    lump = lump ^ (lump>>16u);
-    var pick: vec3f = vec3f(vec3u(lump) & vec3u(1023u,1047552u,1072693248u))/vec3f(1024.,1048576.,1073741824.)-0.5;
-`;
+function carrierSeed({ star, residueInfo, noiseKey }) {
+  const lump = uint(star.div(residueInfo.w.max(1)).floor())
+    .add(uint(noiseKey).mul(uint(179)))
+    .add(uint(523));
+  return unpack(scramble(lump, uint)).sub(0.5);
+}
 
-const shell = /* wgsl */ `
-    // Neighbouring stars see the same pressure pockets. Bend a patch
-    // together before adding the smaller offsets between individual stars.
-    var disorder: f32 = residueInfo.z;
-    var pocket: vec3f = sin(dir.yzx*4.73+dir.zxy*2.14-dir.xyz*1.82+
-                          fract(noiseKey*vec3f(0.3761,0.5817,0.2173))*6.283185);
-    var scatterSeed: vec3f = vec3f(0.);
-    if (residueInfo.w>0.) {
-      ${carrierSeed}
-      scatterSeed = pick;
-    }
-    var turnAxis: vec3f = disorder*(0.096*pocket+0.33*scatterSeed);
-    var bent: vec3f = cross(turnAxis,dir);
-    dir += bent+0.5*cross(turnAxis,bent);
-    // Give coarse stars more reach and preserve the recipe's 'speed'
-    // field, which some shells also use to identify a colour layer.
-    var impulse: f32 = disorder*(0.055*pocket.x-0.038*pocket.z+0.19*scatterSeed.x);
-    reachScale += impulse-0.016*disorder;
-    drag *= 1.+disorder*(0.19*scatterSeed.y-0.062*pocket.y);
-    var density: f32 = 0.18*pocket.y+0.13*pocket.z+scatterSeed.z;
-    // Formal shells can have a true circular rim and still have
-    // intermittent gaps in the light along it.
-    burnGain = mix(1.,0.16+1.50*smoothstep(-0.41,0.49,density),min(1.,1.75*disorder));
-    // Early losses leave gaps in the rim. Keep authored colour changes
-    // and split times on their own clocks, including the last glowing tips.
-    attrition = disorder*smoothstep(0.13,0.64,-density);
-`;
+function shell(p) {
+  const { residueInfo, dir, noiseKey, reachScale, drag, burnGain, attrition } =
+    p;
+  // Neighbouring stars see the same pressure pockets. Bend a patch
+  // together before adding the smaller offsets between individual stars.
+  const disorder = residueInfo.z;
+  const phase = noiseKey
+    .mul(vec3(0.3761, 0.5817, 0.2173))
+    .fract()
+    .mul(6.283185);
+  const pocket = dir.yzx
+    .mul(4.73)
+    .add(dir.zxy.mul(2.14))
+    .sub(dir.mul(1.82))
+    .add(phase)
+    .sin()
+    .toVar();
+  const scatterSeed = vec3(0).toVar();
+  If(residueInfo.w.greaterThan(0), () => {
+    scatterSeed.assign(carrierSeed(p));
+  });
+  const turnAxis = pocket
+    .mul(0.096)
+    .add(scatterSeed.mul(0.33))
+    .mul(disorder)
+    .toVar();
+  const bent = turnAxis.cross(dir).toVar();
+  dir.addAssign(bent.add(turnAxis.cross(bent).mul(0.5)));
 
-const battery = /* wgsl */ `
-    if (residueInfo.w>0.) {
-      ${carrierSeed}
-      // Adjacent ports differ slightly in elevation, depth and burn.
-      // Keep the commanded side of the sweep and the programmed fuse.
-      dir.x *= 1.+0.048*pick.x;
-      dir.z += 0.055*pick.y;
-      dir.y *= 0.98+0.049*pick.y;
-      burnGain = 0.73+0.54*pick.z;
-      attrition = 0.23-0.36*pick.z;
-      scatter *= 1.04+0.32*pick.x;
-      // Fines shed by a jet spread below its leading comet. A different
-      // fraction flakes off from each tube, without moving its socket.
-      var finesG: f32 = smoothstep(0.24,0.92,s.x+0.21*pick.y);
-      reachScale -= 0.123*finesG;
-      dir.x *= 1.+0.082*(s.y-0.5)*finesG;
-      burnGain *= 1.-0.75*finesG;
-      tip *= 0.93-0.12*finesG;
-      life *= 1.-0.14*finesG;
-    }
-`;
+  // Give coarse stars more reach and preserve the recipe's 'speed'
+  // field, which some shells also use to identify a colour layer.
+  const impulse = disorder.mul(
+    pocket.x.mul(0.055).sub(pocket.z.mul(0.038)).add(scatterSeed.x.mul(0.19)),
+  );
+  reachScale.addAssign(impulse.sub(disorder.mul(0.016)));
+  drag.mulAssign(
+    disorder.mul(scatterSeed.y.mul(0.19).sub(pocket.y.mul(0.062))).add(1),
+  );
+  const density = pocket.y.mul(0.18).add(pocket.z.mul(0.13)).add(scatterSeed.z);
+  // Formal shells can have a true circular rim and still have
+  // intermittent gaps in the light along it.
+  const gain = smoothstep(-0.41, 0.49, density).mul(1.5).add(0.16);
+  burnGain.assign(mix(1, gain, disorder.mul(1.75).min(1)));
+  // Early losses leave gaps in the rim. Keep authored colour changes
+  // and split times on their own clocks, including the last glowing tips.
+  attrition.assign(disorder.mul(smoothstep(0.13, 0.64, density.negate())));
+}
 
-export function breakShape(groundOnly) {
-  const body =
-    groundOnly === undefined
-      ? `if (ground==0) { ${shell} } else { ${battery} }`
-      : groundOnly
-        ? battery
-        : shell;
-  return /* wgsl */ `
-    var reachScale: f32 = 1.;
-    var burnGain: f32 = 1.;
-    var attrition: f32 = 0.;
-    ${body}
-  `;
+function battery(p) {
+  const {
+    residueInfo,
+    dir,
+    s,
+    burnGain,
+    attrition,
+    scatter,
+    reachScale,
+    tip,
+    life,
+  } = p;
+  If(residueInfo.w.greaterThan(0), () => {
+    const pick = carrierSeed(p).toVar();
+    // Adjacent ports differ slightly in elevation, depth and burn.
+    // Keep the commanded side of the sweep and the programmed fuse.
+    dir.x.mulAssign(pick.x.mul(0.048).add(1));
+    dir.z.addAssign(pick.y.mul(0.055));
+    dir.y.mulAssign(pick.y.mul(0.049).add(0.98));
+    burnGain.assign(pick.z.mul(0.54).add(0.73));
+    attrition.assign(float(0.23).sub(pick.z.mul(0.36)));
+    scatter.mulAssign(pick.x.mul(0.32).add(1.04));
+    // Fines shed by a jet spread below its leading comet. A different
+    // fraction flakes off from each tube, without moving its socket.
+    const finesG = smoothstep(0.24, 0.92, s.x.add(pick.y.mul(0.21))).toVar();
+    reachScale.subAssign(finesG.mul(0.123));
+    dir.x.mulAssign(s.y.sub(0.5).mul(0.082).mul(finesG).add(1));
+    burnGain.mulAssign(finesG.mul(0.75).oneMinus());
+    tip.mulAssign(float(0.93).sub(finesG.mul(0.12)));
+    life.mulAssign(finesG.mul(0.14).oneMinus());
+  });
+}
+
+export function breakShape(p, groundOnly) {
+  Object.assign(p, {
+    reachScale: float(1).toVar(),
+    burnGain: float(1).toVar(),
+    attrition: float(0).toVar(),
+  });
+  if (groundOnly) battery(p);
+  else shell(p);
 }

@@ -1,3 +1,20 @@
+import {
+  If,
+  abs,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  min,
+  mix,
+  round,
+  sin,
+  smoothstep,
+  step,
+  vec3,
+} from "three/tsl";
 export const curtainDuration = 1.25;
 
 // A straight golden curtain and three clustered waterfalls.
@@ -12,94 +29,168 @@ export default {
     0: { stars: 732, drag: 0.8, life: 1.83, trail: 1.4 },
   },
   variants: ["金线瀑布", "弧顶流瀑", "分幕珠帘", "连瓣垂瀑"],
-  shape: `
-    var axis: f32 = round(base.x/(span*0.978)+2.5)-2.5;
-    if (variant==0) {
+  shape({
+    base,
+    span,
+    variant,
+    spiral,
+    star,
+    noiseKey,
+    id,
+    s,
+    handoff,
+    flight,
+    liftGain,
+    delay,
+    arrival,
+    speed,
+    radius,
+    drag,
+    dir,
+    tip,
+    scatter,
+    glitter,
+    paint,
+    primary,
+    secondary,
+    ash,
+    copper,
+  }) {
+    const axis = round(base.x.div(span.mul(0.978)).add(2.5))
+      .sub(2.5)
+      .toVar();
+    If(variant.equal(int(0)), () => {
       // Preserve the original even spacing and fall. The carrier travels
       // from ground level unlit, including any grains shed on the way up.
-      var across: f32 = axis+spiral-0.5;
-      var top: f32 = 22.5;
-      var nozzleW: f32 = floor(spiral*4.);
-      base.x = span*(axis+(nozzleW+0.5)*0.25-0.5);
+      const across = axis.add(spiral).sub(0.5);
+      const top = float(22.5).toVar();
+      const nozzleW = floor(spiral.mul(4));
+      base.x.assign(span.mul(axis.add(nozzleW.add(0.5).mul(0.25)).sub(0.5)));
       // Four fixed sources per bank. Neighbouring strands share a
       // small depth bias, then fan out gently as they turn over.
-      base.z += 0.52*(fract((axis*4.+nozzleW)*0.754878+0.41)-0.5);
-      var bundleW: f32 = floor(star/12.);
-      var tiltW: f32 = fract(0.56984*bundleW+0.0137*noiseKey)-0.5;
-      var depthW: f32 = 0.82*tiltW+1.28*(id-0.5)+0.38*(s.y-0.5);
-      handoff = vec3f(span*across-base.x,top+0.44*(s.y-0.5),depthW);
-      flight = 0.47+0.015*top;
-      liftGain = 0.;
-      delay = s.x*${curtainDuration};
+      base.z.addAssign(
+        fract(axis.mul(4).add(nozzleW).mul(0.754878).add(0.41))
+          .sub(0.5)
+          .mul(0.52),
+      );
+      const bundleW = floor(star.div(12));
+      const tiltW = fract(bundleW.mul(0.56984).add(noiseKey.mul(0.0137))).sub(
+        0.5,
+      );
+      const depthW = tiltW
+        .mul(0.82)
+        .add(id.sub(0.5).mul(1.28))
+        .add(s.y.sub(0.5).mul(0.38));
+      handoff.assign(
+        vec3(
+          span.mul(across).sub(base.x),
+          top.add(s.y.sub(0.5).mul(0.44)),
+          depthW,
+        ),
+      );
+      flight.assign(top.mul(0.015).add(0.47));
+      liftGain.assign(0);
+      delay.assign(s.x.mul(curtainDuration));
       // A slight sideways spread at turnover, damped by the existing drag.
-      arrival.x = 0.38*(s.y-0.5)+0.22*tiltW;
-      arrival.z = 0.56*depthW+0.26*(s.z-0.5);
-      speed = 1./(radius*drag);
-      dir = arrival;
-      tip = 0.57; scatter = 0.61; glitter = 1.73;
-      paint = mix(primary,secondary,step(0.78,s.z));
-      ash = mix(paint,copper,0.42);
-    } else {
-      var packets: f32 = 3.+floor(3.*fract(noiseKey*0.61803));
-      var packet: f32 = floor(spiral*packets);
-      var code: f32 = packet+noiseKey*0.015625;
-      var groupW: vec3f = fract(sin(vec3f(14.13,6.31,10.71)*code)*527.43);
-      var sourceX: f32 = axis+(packet+0.24+0.52*groupW.x)/packets-0.5;
-      var spreadX: f32 = (s.x-0.5)*0.34+(id-0.5)*0.17;
-      var across: f32 = sourceX+spreadX;
-      var edge: f32 = min(1.,abs(across)/3.);
-      var top: f32 = 0.;
-      if (variant==1) {
-        top = 12.+14.*(1.-edge*edge);
-        delay = 0.58*edge+0.19*groupW.z;
-      } else if (variant==2) {
-        var upper: f32 = smoothstep(-0.22,0.25,cos(6.283185*sourceX));
-        top = 15.+10.*upper;
-        delay = 0.42*upper+0.22*groupW.z;
-      } else {
-        top = 21.+4.6*cos(6.283185*sourceX);
-        delay = 0.23*(1.+sin(6.283185*sourceX))+0.29*groupW.z;
-      }
-      top += 5.9*(groupW.y-0.5)+6.8*(s.y-0.5);
-      delay += 0.12*fract(noiseKey*0.33)+0.63*s.z;
-      base.x = span*sourceX;
-      handoff = vec3f(span*spreadX,top,(id-0.5)*4.8+(groupW.x-0.5)*3.3);
-      flight = 0.38+0.016*top+0.1*s.x;
+      arrival.x.assign(s.y.sub(0.5).mul(0.38).add(tiltW.mul(0.22)));
+      arrival.z.assign(depthW.mul(0.56).add(s.z.sub(0.5).mul(0.26)));
+      speed.assign(float(1).div(radius.mul(drag)));
+      dir.assign(arrival);
+      tip.assign(0.57);
+      scatter.assign(0.61);
+      glitter.assign(1.73);
+      paint.assign(mix(primary, secondary, step(0.78, s.z)));
+      ash.assign(mix(paint, copper, 0.42));
+    }).Else(() => {
+      const packets = floor(fract(noiseKey.mul(0.61803)).mul(3)).add(3);
+      const packet = floor(spiral.mul(packets));
+      const code = packet.add(noiseKey.mul(0.015625));
+      const groupW = fract(sin(vec3(14.13, 6.31, 10.71).mul(code)).mul(527.43));
+      const sourceX = axis
+        .add(packet.add(0.24).add(groupW.x.mul(0.52)).div(packets))
+        .sub(0.5);
+      const spreadX = s.x.sub(0.5).mul(0.34).add(id.sub(0.5).mul(0.17));
+      const across = sourceX.add(spreadX);
+      const edge = min(1, abs(across).div(3));
+      const top = float(0).toVar();
+      If(variant.equal(int(1)), () => {
+        top.assign(edge.mul(edge).oneMinus().mul(14).add(12));
+        delay.assign(edge.mul(0.58).add(groupW.z.mul(0.19)));
+      })
+        .ElseIf(variant.equal(int(2)), () => {
+          const upper = smoothstep(-0.22, 0.25, cos(sourceX.mul(6.283185)));
+          top.assign(upper.mul(10).add(15));
+          delay.assign(upper.mul(0.42).add(groupW.z.mul(0.22)));
+        })
+        .Else(() => {
+          top.assign(cos(sourceX.mul(6.283185)).mul(4.6).add(21));
+          delay.assign(
+            sin(sourceX.mul(6.283185)).add(1).mul(0.23).add(groupW.z.mul(0.29)),
+          );
+        });
+      top.addAssign(groupW.y.sub(0.5).mul(5.9).add(s.y.sub(0.5).mul(6.8)));
+      delay.addAssign(fract(noiseKey.mul(0.33)).mul(0.12).add(s.z.mul(0.63)));
+      base.x.assign(span.mul(sourceX));
+      handoff.assign(
+        vec3(
+          span.mul(spreadX),
+          top,
+          id.sub(0.5).mul(4.8).add(groupW.x.sub(0.5).mul(3.3)),
+        ),
+      );
+      flight.assign(top.mul(0.016).add(0.38).add(s.x.mul(0.1)));
       // Carry the spread through the turnover before the downward spray.
-      arrival = vec3f(handoff.x*0.79,1.7+4.9*id,handoff.z*0.77);
-      speed = 1./(radius*drag);
-      dir = vec3f(arrival.x,0.,arrival.z);
-      tip = 0.52; scatter = 0.78; glitter = 2.23;
-      paint = mix(primary,secondary,step(0.88,s.x));
-      ash = mix(paint,copper,0.55);
-    }
-  `,
-  motion: `
+      arrival.assign(
+        vec3(handoff.x.mul(0.79), id.mul(4.9).add(1.7), handoff.z.mul(0.77)),
+      );
+      speed.assign(float(1).div(radius.mul(drag)));
+      dir.assign(vec3(arrival.x, 0, arrival.z));
+      tip.assign(0.52);
+      scatter.assign(0.78);
+      glitter.assign(2.23);
+      paint.assign(mix(primary, secondary, step(0.88, s.x)));
+      ash.assign(mix(paint, copper, 0.55));
+    });
+  },
+  motion({ s, variant, pos, q, handoff, k, g, fallTime, dustTime }) {
     // The descending shower is ejected at turnover. Choose its initial
     // downward speed from its height and travel time. The main integrator
     // already accounts for gravity and the braking of detached sparks.
-    var fallW: f32 = 1.92+0.32*s.x+0.17*s.z;
-    if (variant==0) {
-      fallW = 1.74-0.125*s.x+0.10*(s.z-0.5);
-      pos.x += (s.x-0.56)*q*0.69;
-    } else {
-      fallW += 0.014*(handoff.y-19.);
-      pos.x += (s.y-0.48)*q*0.82;
-    }
-    var slideW: f32 = (1.-exp(-k*fallW))/k;
-    var jetW: f32 = (handoff.y-g*(fallW-slideW)/k)/slideW;
-    pos.y -= jetW*(fallTime+exp(-k*q)*dustTime);
-  `,
-  burn: `
-    if (variant==0) {
-      power *= 0.79*smoothstep(0.35,3.2,pos.y)*(0.14+0.86*smoothstep(0.,0.085,t));
-    } else {
+    const fallW = s.x.mul(0.32).add(1.92).add(s.z.mul(0.17)).toVar();
+    If(variant.equal(int(0)), () => {
+      fallW.assign(float(1.74).sub(s.x.mul(0.125)).add(s.z.sub(0.5).mul(0.1)));
+      pos.x.addAssign(s.x.sub(0.56).mul(q).mul(0.69));
+    }).Else(() => {
+      fallW.addAssign(handoff.y.sub(19).mul(0.014));
+      pos.x.addAssign(s.y.sub(0.48).mul(q).mul(0.82));
+    });
+    const slideW = exp(k.negate().mul(fallW)).oneMinus().div(k);
+    const jetW = handoff.y.sub(g.mul(fallW.sub(slideW)).div(k)).div(slideW);
+    pos.y.subAssign(
+      jetW.mul(fallTime.add(exp(k.negate().mul(q)).mul(dustTime))),
+    );
+  },
+  burn({ variant, power, pos, t, s, q, tint, copper }) {
+    If(variant.equal(int(0)), () => {
+      power.mulAssign(
+        smoothstep(0.35, 3.2, pos.y)
+          .mul(0.79)
+          .mul(smoothstep(0, 0.085, t).mul(0.86).add(0.14)),
+      );
+    }).Else(() => {
       // An ember keeps the brightness it had at release. Old sparks at the
       // apex never light up in unison when their parent brightens below.
-      var ignite: f32 = 0.11+0.26*s.x;
-      power *= (0.022+0.98*smoothstep(ignite,ignite+0.36,q));
-      power *= (0.29+0.57*s.y)*smoothstep(0.3,3.7,pos.y);
-      tint = mix(tint,copper,0.47*smoothstep(0.78,1.94,q));
-    }
-  `,
+      const ignite = s.x.mul(0.26).add(0.11);
+      power.mulAssign(
+        smoothstep(ignite, ignite.add(0.36), q).mul(0.98).add(0.022),
+      );
+      power.mulAssign(
+        s.y
+          .mul(0.57)
+          .add(0.29)
+          .mul(smoothstep(0.3, 3.7, pos.y)),
+      );
+      tint.assign(mix(tint, copper, smoothstep(0.78, 1.94, q).mul(0.47)));
+    });
+  },
 };

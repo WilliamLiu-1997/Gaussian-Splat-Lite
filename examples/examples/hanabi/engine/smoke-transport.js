@@ -1,4 +1,5 @@
 import { Vector4 } from "three";
+import { If, dot } from "three/tsl";
 
 // The cumulative line integral through a unit (1-r²)² billow. A star
 // inside a cloud only sees the portion between itself and the observer.
@@ -13,13 +14,29 @@ export const extinction = 0.21;
 // A second-order fit in shell space, sampled before projection so the
 // attenuation follows individual stars as the eye moves through a cloud.
 // Coordinates remain in metres until the polynomial is evaluated.
-export const smokeAttenuation = `
-  if (ground==0 && index<pool+3. && power>0.) {
-    var smokeP: vec3f = clamp((pos*metres-origin.xyz)*smokeCurve.w,vec3f(-1.25),vec3f(1.25));
-    var obscured: f32 = smokeLinear.w + dot(smokeP,smokeLinear.xyz+smokeP*smokeCurve.xyz);
-    power *= 1.-clamp(obscured,0.,0.48);
-  }
-`;
+export function smokeAttenuation({
+  index,
+  pool,
+  power,
+  pos,
+  metres,
+  origin,
+  smokeCurve,
+  smokeLinear,
+}) {
+  If(index.lessThan(pool.add(3)).and(power.greaterThan(0)), () => {
+    const point = pos
+      .mul(metres)
+      .sub(origin.xyz)
+      .mul(smokeCurve.w)
+      .clamp(-1.25, 1.25);
+    const obscured = dot(
+      point,
+      smokeLinear.xyz.add(point.mul(smokeCurve.xyz)),
+    ).add(smokeLinear.w);
+    power.mulAssign(obscured.clamp(0, 0.48).oneMinus());
+  });
+}
 
 export function createTransport() {
   const puffs = [];

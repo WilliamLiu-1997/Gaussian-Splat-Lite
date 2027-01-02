@@ -1,3 +1,17 @@
+import {
+  If,
+  cos,
+  float,
+  floor,
+  fract,
+  int,
+  mix,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  vec3,
+} from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 
 // Fast, light stars hang above the opening curtain. Heavier breaks shed
@@ -9,79 +23,138 @@ export default {
   gravity: 1.86,
   life: 3.12,
   trail: 1.61,
-  shape: `
-    var sheen: vec3f = vec3f(0.85,0.93,1.);
-    life = model.w*(0.85+0.15*s.z);
-    if (variant<2) { coolingTail = 0.34+0.33*s.x; }
-    speed *= 0.78+0.26*s.x;
-    if (variant==0) {
-      var fine: f32 = step(0.23,id);
-      dir.y = 0.29+0.61*dir.y;
-      gravity *= 0.42;
-      speed *= 1.03-0.35*fine*s.z;
-      tip *= 0.89+0.28*fine;
-      paint = mix(sheen,primary,0.73*fine*step(0.54,s.x));
-      ash = mix(heart,sheen,0.53);
-      strand *= 0.94-0.68*fine;
-      filament *= 0.97-0.83*fine;
-      scatter *= 0.66;
-    } else if (variant==1) {
-      dir.y = 0.11+0.81*dir.y;
-      dir.x *= 1.09;
-      gravity *= 1.25+0.42*s.z;
-      paint = mix(primary,secondary,s.x*s.x);
-      ash = mix(copper,honey,0.45+0.35*s.y);
-      glitter *= 1.97; strand *= 1.61; scatter *= 0.67;
-      filament *= 1.25; tip *= 0.92;
-    } else if (variant==2) {
-      var tuft: f32 = floor(star/12.);
-      var bearing: f32 = noiseKey+tuft*2.399963;
-      var pitch: f32 = 0.92-1.39*fract(0.37813*tuft+0.18);
-      var breadth: f32 = sqrt(1.-pitch*pitch);
-      dir = vec3f(breadth*cos(bearing),pitch,breadth*sin(bearing))+(s-0.5)*0.119;
-      dir.y += 0.25*dir.x;
-      speed = 0.79+0.16*fract(0.75488*tuft)+0.12*s.z;
-      strand *= 1.18; scatter *= 0.65;
-      paint = mix(primary,secondary,smoothstep(-0.54,0.41,dir.z));
-      ash = mix(sheen,paint,0.39);
-    } else {
-      var slow: f32 = step(0.62,id);
-      dir.y = 0.32+0.64*dir.y;
-      dir.y += slow*0.41;
-      speed *= 1.08-0.54*slow;
-      gravity *= 1.52-1.07*slow;
-      delay += slow*(0.18+0.21*s.y);
-      paint = mix(secondary,primary,slow);
-      ash = mix(copper,primary,slow);
-      strand *= 1.39-0.87*slow;
-      filament *= 1.19-0.74*slow;
-      tip *= 0.88+0.49*slow;
-    }
-  `,
-  motion: `
-    if (variant==1) {
-      paint = mix(paint,secondary,smoothstep(0.48,0.85,phase));
-    } else if (variant==2) {
-      pos.x += (2.36+0.73*dir.y)*advect;
-      pos.z -= (1.34+0.65*s.z)*advect;
-      paint = mix(paint,heart,smoothstep(0.39,0.84,phase));
-    } else if (variant==3 && id<0.62) {
-      paint = mix(paint,heart,smoothstep(0.38,0.64,phase));
-    }
-  `,
-  burn: `
-    ${sparkle("q*(1.27+1.23*s.y)+0.68*id+0.45*s.z", 0.54)}
-    if (variant==0) {
-      var catchSilk: f32 = smoothstep(0.22,0.56,phase+0.14*s.z);
-      power *= mix(0.78,0.11+1.72*glow,catchSilk);
-    } else if (variant==1) {
-      power *= mix(0.83,0.18+1.74*glow,smoothstep(0.29,0.67,phase));
-    } else if (variant==2) {
-      power *= 0.66+0.49*glow;
-    } else if (id>=0.62) {
-      power *= smoothstep(0.37,0.73,q)*(0.86+0.43*glow);
-    } else {
-      power *= mix(0.72,0.14+1.64*glow,smoothstep(0.45,0.78,phase));
-    }
-  `,
+  shape({
+    life,
+    model,
+    s,
+    variant,
+    coolingTail,
+    speed,
+    id,
+    dir,
+    gravity,
+    tip,
+    paint,
+    primary,
+    ash,
+    heart,
+    strand,
+    filament,
+    scatter,
+    secondary,
+    copper,
+    honey,
+    glitter,
+    star,
+    noiseKey,
+    delay,
+  }) {
+    const sheen = vec3(0.85, 0.93, 1);
+    life.assign(model.w.mul(s.z.mul(0.15).add(0.85)));
+    If(variant.lessThan(int(2)), () => {
+      coolingTail.assign(s.x.mul(0.33).add(0.34));
+    });
+    speed.mulAssign(s.x.mul(0.26).add(0.78));
+    If(variant.equal(int(0)), () => {
+      const fine = step(0.23, id);
+      dir.y.assign(dir.y.mul(0.61).add(0.29));
+      gravity.mulAssign(0.42);
+      speed.mulAssign(float(1.03).sub(fine.mul(0.35).mul(s.z)));
+      tip.mulAssign(fine.mul(0.28).add(0.89));
+      paint.assign(mix(sheen, primary, fine.mul(0.73).mul(step(0.54, s.x))));
+      ash.assign(mix(heart, sheen, 0.53));
+      strand.mulAssign(float(0.94).sub(fine.mul(0.68)));
+      filament.mulAssign(float(0.97).sub(fine.mul(0.83)));
+      scatter.mulAssign(0.66);
+    })
+      .ElseIf(variant.equal(int(1)), () => {
+        dir.y.assign(dir.y.mul(0.81).add(0.11));
+        dir.x.mulAssign(1.09);
+        gravity.mulAssign(s.z.mul(0.42).add(1.25));
+        paint.assign(mix(primary, secondary, s.x.mul(s.x)));
+        ash.assign(mix(copper, honey, s.y.mul(0.35).add(0.45)));
+        glitter.mulAssign(1.97);
+        strand.mulAssign(1.61);
+        scatter.mulAssign(0.67);
+        filament.mulAssign(1.25);
+        tip.mulAssign(0.92);
+      })
+      .ElseIf(variant.equal(int(2)), () => {
+        const tuft = floor(star.div(12));
+        const bearing = noiseKey.add(tuft.mul(2.399963));
+        const pitch = float(0.92).sub(
+          fract(tuft.mul(0.37813).add(0.18)).mul(1.39),
+        );
+        const breadth = sqrt(pitch.mul(pitch).oneMinus());
+        dir.assign(
+          vec3(breadth.mul(cos(bearing)), pitch, breadth.mul(sin(bearing))).add(
+            s.sub(0.5).mul(0.119),
+          ),
+        );
+        dir.y.addAssign(dir.x.mul(0.25));
+        speed.assign(
+          fract(tuft.mul(0.75488)).mul(0.16).add(0.79).add(s.z.mul(0.12)),
+        );
+        strand.mulAssign(1.18);
+        scatter.mulAssign(0.65);
+        paint.assign(mix(primary, secondary, smoothstep(-0.54, 0.41, dir.z)));
+        ash.assign(mix(sheen, paint, 0.39));
+      })
+      .Else(() => {
+        const slow = step(0.62, id);
+        dir.y.assign(dir.y.mul(0.64).add(0.32));
+        dir.y.addAssign(slow.mul(0.41));
+        speed.mulAssign(float(1.08).sub(slow.mul(0.54)));
+        gravity.mulAssign(float(1.52).sub(slow.mul(1.07)));
+        delay.addAssign(slow.mul(s.y.mul(0.21).add(0.18)));
+        paint.assign(mix(secondary, primary, slow));
+        ash.assign(mix(copper, primary, slow));
+        strand.mulAssign(float(1.39).sub(slow.mul(0.87)));
+        filament.mulAssign(float(1.19).sub(slow.mul(0.74)));
+        tip.mulAssign(slow.mul(0.49).add(0.88));
+      });
+  },
+  motion({ variant, paint, secondary, phase, pos, dir, advect, s, heart, id }) {
+    If(variant.equal(int(1)), () => {
+      paint.assign(mix(paint, secondary, smoothstep(0.48, 0.85, phase)));
+    })
+      .ElseIf(variant.equal(int(2)), () => {
+        pos.x.addAssign(dir.y.mul(0.73).add(2.36).mul(advect));
+        pos.z.subAssign(s.z.mul(0.65).add(1.34).mul(advect));
+        paint.assign(mix(paint, heart, smoothstep(0.39, 0.84, phase)));
+      })
+      .ElseIf(variant.equal(int(3)).and(id.lessThan(0.62)), () => {
+        paint.assign(mix(paint, heart, smoothstep(0.38, 0.64, phase)));
+      });
+  },
+  burn(particle) {
+    const { q, s, id, variant, phase, power } = particle;
+    const glow = sparkle(
+      particle,
+      q.mul(s.y.mul(1.23).add(1.27)).add(id.mul(0.68)).add(s.z.mul(0.45)),
+      0.54,
+    );
+    If(variant.equal(int(0)), () => {
+      const catchSilk = smoothstep(0.22, 0.56, phase.add(s.z.mul(0.14)));
+      power.mulAssign(mix(0.78, glow.mul(1.72).add(0.11), catchSilk));
+    })
+      .ElseIf(variant.equal(int(1)), () => {
+        power.mulAssign(
+          mix(0.83, glow.mul(1.74).add(0.18), smoothstep(0.29, 0.67, phase)),
+        );
+      })
+      .ElseIf(variant.equal(int(2)), () => {
+        power.mulAssign(glow.mul(0.49).add(0.66));
+      })
+      .ElseIf(id.greaterThanEqual(0.62), () => {
+        power.mulAssign(
+          smoothstep(0.37, 0.73, q).mul(glow.mul(0.43).add(0.86)),
+        );
+      })
+      .Else(() => {
+        power.mulAssign(
+          mix(0.72, glow.mul(1.64).add(0.14), smoothstep(0.45, 0.78, phase)),
+        );
+      });
+  },
 };

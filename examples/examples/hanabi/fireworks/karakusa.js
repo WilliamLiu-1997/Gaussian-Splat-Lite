@@ -1,3 +1,23 @@
+import {
+  If,
+  abs,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  max,
+  min,
+  mix,
+  round,
+  sign,
+  sin,
+  smoothstep,
+  step,
+  uint,
+  vec3,
+} from "three/tsl";
 // Paired, self-turning gerbs. The lateral impulse builds after take-off,
 // loses thrust, then coasts. Detached grains retain their release tangent.
 export default {
@@ -8,47 +28,113 @@ export default {
   life: 2.37,
   trail: 1.25,
   variants: ["唐草双卷", "盘龙上升", "垂蔓对叶", "卷云接力"],
-  shape: `
-    var branch: f32 = floor(star/12.);
-    var rank: f32 = floor(branch*0.5);
-    var side: f32 = 1.-2.*f32(u32(branch)%2u);
-    var axis: f32 = round(base.x/(span*0.978)+2.5)-2.5;
-    var breadth: f32 = 6.+1.4*rank;
-    var liftY: f32 = 42.-2.2*rank;
-    delay = 0.144*rank+0.22*(abs(axis)-0.5);
-    if (variant==1) {
-      breadth = 1.7; liftY = 46.-rank;
-      delay = 0.18*rank+0.07*abs(axis);
-    } else if (variant==2) {
-      breadth = 12.-1.2*rank; liftY = 33.+2.1*rank;
-      delay = 0.18*rank;
-    } else if (variant==3) {
-      breadth = 6.5; liftY = 32.+1.9*rank;
-      delay = 0.11*rank+0.127*(axis+2.5);
-      side = -sign(axis)*(0.87+0.67*side);
-    }
-    dir = vec3f(side*breadth*min(1.,span/24.),liftY+0.83*(s.x-0.5),rank-2.5)/32.;
-    var fuseK: f32 = fract(0.031*noiseKey+0.754878*branch);
-    delay += 0.05*fuseK;
-    speed = (30.6+2.8*fuseK)/radius;
-    life *= 0.84+0.27*fuseK;
-    gravity *= 1.21;
-    paint = mix(primary,secondary,step(0.,side)); ash = mix(paint,copper,0.41);
-    tip = 0.86; filament = 1.04; scatter = 0.62;
-  `,
-  motion: `
-    var spin: f32 = sign(dir.x);
+  shape({
+    star,
+    base,
+    span,
+    delay,
+    variant,
+    dir,
+    s,
+    noiseKey,
+    speed,
+    radius,
+    life,
+    gravity,
+    paint,
+    primary,
+    secondary,
+    ash,
+    copper,
+    tip,
+    filament,
+    scatter,
+  }) {
+    const branch = floor(star.div(12));
+    const rank = floor(branch.mul(0.5));
+    const side = float(uint(branch).mod(uint(2)))
+      .mul(2)
+      .oneMinus()
+      .toVar();
+    const axis = round(base.x.div(span.mul(0.978)).add(2.5)).sub(2.5);
+    const breadth = rank.mul(1.4).add(6).toVar();
+    const liftY = float(42).sub(rank.mul(2.2)).toVar();
+    delay.assign(rank.mul(0.144).add(abs(axis).sub(0.5).mul(0.22)));
+    If(variant.equal(int(1)), () => {
+      breadth.assign(1.7);
+      liftY.assign(float(46).sub(rank));
+      delay.assign(rank.mul(0.18).add(abs(axis).mul(0.07)));
+    })
+      .ElseIf(variant.equal(int(2)), () => {
+        breadth.assign(float(12).sub(rank.mul(1.2)));
+        liftY.assign(rank.mul(2.1).add(33));
+        delay.assign(rank.mul(0.18));
+      })
+      .ElseIf(variant.equal(int(3)), () => {
+        breadth.assign(6.5);
+        liftY.assign(rank.mul(1.9).add(32));
+        delay.assign(rank.mul(0.11).add(axis.add(2.5).mul(0.127)));
+        side.assign(sign(axis).negate().mul(side.mul(0.67).add(0.87)));
+      });
+    dir.assign(
+      vec3(
+        side.mul(breadth).mul(min(1, span.div(24))),
+        liftY.add(s.x.sub(0.5).mul(0.83)),
+        rank.sub(2.5),
+      ).div(32),
+    );
+    const fuseK = fract(noiseKey.mul(0.031).add(branch.mul(0.754878)));
+    delay.addAssign(fuseK.mul(0.05));
+    speed.assign(fuseK.mul(2.8).add(30.6).div(radius));
+    life.mulAssign(fuseK.mul(0.27).add(0.84));
+    gravity.mulAssign(1.21);
+    paint.assign(mix(primary, secondary, step(0, side)));
+    ash.assign(mix(paint, copper, 0.41));
+    tip.assign(0.86);
+    filament.assign(1.04);
+    scatter.assign(0.62);
+  },
+  motion({ dir, q, coast, s, variant, pos, span }) {
+    const spin = sign(dir.x);
     // Ease into the curl without a lateral kick at ignition.
-    var arc: f32 = (max(0.,q-0.32)+coast)*smoothstep(0.32,0.58,q);
-    var turn: f32 = 1.-exp(-0.96*arc);
-    var phi: f32 = turn*(9.2+dir.z*13.+0.47*(s.x-0.5));
-    var curl: vec3f = vec3f(spin*sin(phi),1.-cos(phi),dir.z*7.*sin(phi));
-    if (variant==1) { curl = vec3f(spin*cos(1.73*phi),0.,spin*sin(1.73*phi)); }
-    if (variant==2) { curl = vec3f(-spin*sin(phi),cos(phi)-1.,spin*0.68*sin(phi)); }
-    if (variant==3) { curl = vec3f(spin*(1.-cos(phi)),sin(phi),dir.z*8.*cos(phi)); }
-    pos += curl*vec3f(min(1.,span/23.),1.,1.)*(5.1*turn);
-  `,
-  burn: `
-    power *= 0.77*smoothstep(0.07,0.36,q);
-  `,
+    const arc = max(0, q.sub(0.32))
+      .add(coast)
+      .mul(smoothstep(0.32, 0.58, q));
+    const turn = exp(arc.mul(-0.96)).oneMinus();
+    const phi = turn.mul(dir.z.mul(13).add(9.2).add(s.x.sub(0.5).mul(0.47)));
+    const curl = vec3(
+      spin.mul(sin(phi)),
+      cos(phi).oneMinus(),
+      dir.z.mul(7).mul(sin(phi)),
+    ).toVar();
+    If(variant.equal(int(1)), () => {
+      curl.assign(
+        vec3(spin.mul(cos(phi.mul(1.73))), 0, spin.mul(sin(phi.mul(1.73)))),
+      );
+    });
+    If(variant.equal(int(2)), () => {
+      curl.assign(
+        vec3(
+          spin.negate().mul(sin(phi)),
+          cos(phi).sub(1),
+          spin.mul(0.68).mul(sin(phi)),
+        ),
+      );
+    });
+    If(variant.equal(int(3)), () => {
+      curl.assign(
+        vec3(
+          spin.mul(cos(phi).oneMinus()),
+          sin(phi),
+          dir.z.mul(8).mul(cos(phi)),
+        ),
+      );
+    });
+    pos.addAssign(
+      curl.mul(vec3(min(1, span.div(23)), 1, 1)).mul(turn.mul(5.1)),
+    );
+  },
+  burn({ power, q }) {
+    power.mulAssign(smoothstep(0.07, 0.36, q).mul(0.77));
+  },
 };

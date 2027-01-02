@@ -1,3 +1,15 @@
+import {
+  If,
+  cos,
+  float,
+  int,
+  mix,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  vec3,
+} from "three/tsl";
 // An airborne half-shell. Low silver spray traces its open equator.
 export default {
   variants: ["潮冠半球", "浪中双穹", "横渡浪峰", "错时涌金"],
@@ -6,43 +18,70 @@ export default {
   gravity: 1.12,
   life: 2.62,
   trail: 0.72,
-  shape: `
-    var elevation: f32 = 0.02+0.98*spiral;
-    var rim: f32 = sqrt(1.-elevation*elevation);
-    dir = vec3f(rim*cos(angle),0.87*elevation,rim*sin(angle));
-    speed = 0.91+0.102*s.y;
-    gravity *= 1.08-0.36*elevation;
-    if (variant==1 && id<0.36) {
-      speed *= 0.59;
-      delay += 0.24+0.12*s.x;
-      paint = heart;
-    }
-    if (variant==2) {
-      dir.y *= 0.58+0.29*dir.x;
-      delay += 0.39*(1.+dir.x);
-      dir.z *= 0.88;
-      strand *= 1.58;
-    }
-    if (variant==3) {
-      var overtone: f32 = step(0.64,id);
-      dir.y = 0.77*elevation+0.061*s.z;
-      delay += 0.39*overtone+0.13*s.y;
-      speed *= 1.03-0.46*overtone;
-      strand *= 1.2-0.83*overtone;
-      paint = mix(honey,heart,overtone);
-    }
-    if (elevation<0.16) {
-      speed *= 0.99+0.13*s.x;
-      paint = secondary;
-      strand *= 1.92;
-      life *= 0.61+0.27*s.z;
-    }
-    ash = mix(paint,vec3f(0.85,0.91,1.),0.28);
-    scatter = 0.74;
-    filament = 0.63;
-  `,
-  burn: `
-    power *= 0.12+0.76*smoothstep(0.,0.15,q-0.11*s.x);
-    if (variant>=2) { power *= 0.78; }
-  `,
+  shape({
+    spiral,
+    dir,
+    angle,
+    speed,
+    s,
+    gravity,
+    variant,
+    id,
+    delay,
+    paint,
+    heart,
+    strand,
+    honey,
+    secondary,
+    life,
+    ash,
+    scatter,
+    filament,
+  }) {
+    const elevation = spiral.mul(0.98).add(0.02);
+    const rim = sqrt(elevation.mul(elevation).oneMinus());
+    dir.assign(
+      vec3(rim.mul(cos(angle)), elevation.mul(0.87), rim.mul(sin(angle))),
+    );
+    speed.assign(s.y.mul(0.102).add(0.91));
+    gravity.mulAssign(float(1.08).sub(elevation.mul(0.36)));
+    If(variant.equal(int(1)).and(id.lessThan(0.36)), () => {
+      speed.mulAssign(0.59);
+      delay.addAssign(s.x.mul(0.12).add(0.24));
+      paint.assign(heart);
+    });
+    If(variant.equal(int(2)), () => {
+      dir.y.mulAssign(dir.x.mul(0.29).add(0.58));
+      delay.addAssign(dir.x.add(1).mul(0.39));
+      dir.z.mulAssign(0.88);
+      strand.mulAssign(1.58);
+    });
+    If(variant.equal(int(3)), () => {
+      const overtone = step(0.64, id);
+      dir.y.assign(elevation.mul(0.77).add(s.z.mul(0.061)));
+      delay.addAssign(overtone.mul(0.39).add(s.y.mul(0.13)));
+      speed.mulAssign(float(1.03).sub(overtone.mul(0.46)));
+      strand.mulAssign(float(1.2).sub(overtone.mul(0.83)));
+      paint.assign(mix(honey, heart, overtone));
+    });
+    If(elevation.lessThan(0.16), () => {
+      speed.mulAssign(s.x.mul(0.13).add(0.99));
+      paint.assign(secondary);
+      strand.mulAssign(1.92);
+      life.mulAssign(s.z.mul(0.27).add(0.61));
+    });
+    ash.assign(mix(paint, vec3(0.85, 0.91, 1), 0.28));
+    scatter.assign(0.74);
+    filament.assign(0.63);
+  },
+  burn({ power, q, s, variant }) {
+    power.mulAssign(
+      smoothstep(0, 0.15, q.sub(s.x.mul(0.11)))
+        .mul(0.76)
+        .add(0.12),
+    );
+    If(variant.greaterThanEqual(int(2)), () => {
+      power.mulAssign(0.78);
+    });
+  },
 };

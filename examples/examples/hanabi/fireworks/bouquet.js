@@ -1,3 +1,21 @@
+import {
+  If,
+  abs,
+  cos,
+  float,
+  floor,
+  fract,
+  int,
+  min,
+  mix,
+  round,
+  sign,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  vec3,
+} from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 // Each of three quiet carriers opens into eighty short-lived stars.
 // Hold the fuse and handoff constant within each group, including in depth.
@@ -9,64 +27,138 @@ export default {
   life: 1.49,
   trail: 0.79,
   variants: ["三枝花束", "垂穗流金", "双向分束", "碎星迎春"],
-  shape: `
-    var pod: f32 = floor(star/80.);
-    var branch: f32 = pod-1.;
-    var centre: f32 = 1.-abs(branch);
-    var axis: f32 = round(base.x/(span*0.978)+2.5)-2.5;
-    var seed: f32 = fract(noiseKey*0.0137+0.75488*pod);
-    var width: f32 = min(1.,span/25.);
-    var top: f32 = 16.+6.*centre;
-    var lean: f32 = 7.7*branch;
-    var az: f32 = 2.39996*star+noiseKey;
-    var rim: f32 = sqrt(s.x);
-    var petal: vec3f = vec3f(cos(az)*rim,1.55-0.86*s.x,sin(az)*rim)*8.6;
-    delay = 0.18*(abs(axis)-0.5)+0.31*centre;
-    paint = mix(primary,secondary,centre);
-    if (variant==1) {
+  shape({
+    star,
+    base,
+    span,
+    noiseKey,
+    s,
+    delay,
+    paint,
+    primary,
+    secondary,
+    variant,
+    strand,
+    glitter,
+    honey,
+    heart,
+    life,
+    flight,
+    handoff,
+    arrival,
+    liftGain,
+    dir,
+    drag,
+    id,
+    gravity,
+    speed,
+    radius,
+    ash,
+    copper,
+    filament,
+    tip,
+    scatter,
+  }) {
+    const pod = floor(star.div(80));
+    const branch = pod.sub(1);
+    const centre = abs(branch).oneMinus();
+    const axis = round(base.x.div(span.mul(0.978)).add(2.5)).sub(2.5);
+    const seed = fract(noiseKey.mul(0.0137).add(pod.mul(0.75488)));
+    const width = min(1, span.div(25));
+    const top = centre.mul(6).add(16).toVar();
+    const lean = branch.mul(7.7).toVar();
+    const az = star.mul(2.39996).add(noiseKey);
+    const rim = sqrt(s.x);
+    const petal = vec3(
+      cos(az).mul(rim),
+      float(1.55).sub(s.x.mul(0.86)),
+      sin(az).mul(rim),
+    )
+      .mul(8.6)
+      .toVar();
+    delay.assign(abs(axis).sub(0.5).mul(0.18).add(centre.mul(0.31)));
+    paint.assign(mix(primary, secondary, centre));
+    If(variant.equal(int(1)), () => {
       // A descending fringe unfurls from a trio of higher, rising tips.
-      top = 27.+2.5*branch;
-      lean = 6.3*branch;
-      petal = vec3f(6.3*cos(az),3.5-7.3*s.x,5.8*sin(az));
-      delay = 0.14*(axis+2.5)+0.175*pod;
-      strand *= 1.48; glitter = 1.85;
-      paint = mix(primary,honey,0.52);
-    } else if (variant==2) {
-      var fork: f32 = 2.*step(0.5,s.y)-1.;
-      top = 19.+4.6*centre;
-      lean = 7.9*branch;
-      petal = vec3f(fork*(4.6+2.9*s.z)+1.8*cos(az),9.8-6.7*s.z,3.8*sin(az));
-      paint = mix(primary,secondary,step(0.,fork));
-      delay = (2.5-abs(axis))*0.23+0.38*(1.-centre);
-    } else if (variant==3) {
-      // The scattered outer stars twinkle after the centre burns out.
-      top = 13.5+6.1*pod;
-      lean = 5.2*branch*sign(axis);
-      petal = vec3f(8.5*cos(az)*rim,7.7-12.8*s.x,7.3*sin(az)*rim);
-      delay = 0.37*pod+0.18*(abs(axis)-0.5);
-      paint = mix(primary,heart,step(0.5,s.y));
-      strand *= 0.54; glitter = 2.1;
-    }
-    top += 2.6*(seed-0.5);
-    lean += 1.4*(seed-0.5);
-    life *= 0.81+0.25*s.x;
-    delay += 0.09*seed;
-    flight = 0.46+0.016*top;
-    handoff = vec3f(lean*width,top,3.6*(seed-0.5)-3.7*centre);
-    arrival = vec3f(0.54*handoff.x,4.6,0.62*handoff.z);
-    liftGain = 0.056;
+      top.assign(branch.mul(2.5).add(27));
+      lean.assign(branch.mul(6.3));
+      petal.assign(
+        vec3(cos(az).mul(6.3), float(3.5).sub(s.x.mul(7.3)), sin(az).mul(5.8)),
+      );
+      delay.assign(axis.add(2.5).mul(0.14).add(pod.mul(0.175)));
+      strand.mulAssign(1.48);
+      glitter.assign(1.85);
+      paint.assign(mix(primary, honey, 0.52));
+    })
+      .ElseIf(variant.equal(int(2)), () => {
+        const fork = step(0.5, s.y).mul(2).sub(1);
+        top.assign(centre.mul(4.6).add(19));
+        lean.assign(branch.mul(7.9));
+        petal.assign(
+          vec3(
+            fork.mul(s.z.mul(2.9).add(4.6)).add(cos(az).mul(1.8)),
+            float(9.8).sub(s.z.mul(6.7)),
+            sin(az).mul(3.8),
+          ),
+        );
+        paint.assign(mix(primary, secondary, step(0, fork)));
+        delay.assign(
+          float(2.5).sub(abs(axis)).mul(0.23).add(centre.oneMinus().mul(0.38)),
+        );
+      })
+      .ElseIf(variant.equal(int(3)), () => {
+        // The scattered outer stars twinkle after the centre burns out.
+        top.assign(pod.mul(6.1).add(13.5));
+        lean.assign(branch.mul(5.2).mul(sign(axis)));
+        petal.assign(
+          vec3(
+            cos(az).mul(8.5).mul(rim),
+            float(7.7).sub(s.x.mul(12.8)),
+            sin(az).mul(7.3).mul(rim),
+          ),
+        );
+        delay.assign(pod.mul(0.37).add(abs(axis).sub(0.5).mul(0.18)));
+        paint.assign(mix(primary, heart, step(0.5, s.y)));
+        strand.mulAssign(0.54);
+        glitter.assign(2.1);
+      });
+    top.addAssign(seed.sub(0.5).mul(2.6));
+    lean.addAssign(seed.sub(0.5).mul(1.4));
+    life.mulAssign(s.x.mul(0.25).add(0.81));
+    delay.addAssign(seed.mul(0.09));
+    flight.assign(top.mul(0.016).add(0.46));
+    handoff.assign(
+      vec3(lean.mul(width), top, seed.sub(0.5).mul(3.6).sub(centre.mul(3.7))),
+    );
+    arrival.assign(vec3(handoff.x.mul(0.54), 4.6, handoff.z.mul(0.62)));
+    liftGain.assign(0.056);
     // All children inherit what remains of the parent's upward momentum.
-    dir = arrival/drag + petal*vec3f(width,1.,0.94)*(0.63+0.53*id);
-    gravity *= 1.22;
-    speed = 1./radius;
-    ash = mix(copper,paint,0.54);
-    filament = 0.63; tip = 0.86; scatter = 0.78;
-  `,
-  burn: `
-    power *= (0.09+0.62*smoothstep(0.,0.09,q))*(0.82+0.29*s.x);
-    if (variant==3) {
-      ${sparkle("q*(2.15+0.93*s.x)+s.y", 0.63)}
-      power *= mix(1.,0.09+1.84*glow,smoothstep(0.22,0.61,q));
-    }
-  `,
+    dir.assign(
+      arrival
+        .div(drag)
+        .add(petal.mul(vec3(width, 1, 0.94)).mul(id.mul(0.53).add(0.63))),
+    );
+    gravity.mulAssign(1.22);
+    speed.assign(float(1).div(radius));
+    ash.assign(mix(copper, paint, 0.54));
+    filament.assign(0.63);
+    tip.assign(0.86);
+    scatter.assign(0.78);
+  },
+  burn(particle) {
+    const { power, q, s, variant } = particle;
+    power.mulAssign(
+      smoothstep(0, 0.09, q).mul(0.62).add(0.09).mul(s.x.mul(0.29).add(0.82)),
+    );
+    If(variant.equal(int(3)), () => {
+      const glow = sparkle(
+        particle,
+        q.mul(s.x.mul(0.93).add(2.15)).add(s.y),
+        0.63,
+      );
+      power.mulAssign(
+        mix(1, glow.mul(1.84).add(0.09), smoothstep(0.22, 0.61, q)),
+      );
+    });
+  },
 };

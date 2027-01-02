@@ -1,3 +1,4 @@
+import { If, cos, float, int, mix, sin, step, vec3 } from "three/tsl";
 import { colourChange, ringFinish } from "../engine/shaders/sparkle.js";
 
 const pearl = colourChange(1.25, 1.81, 0.28);
@@ -16,38 +17,76 @@ export default {
     if (variant === 0) return pearl.light(outer, core, age);
     if (variant === 3) return pearl.light(outer, core, age - 0.46);
   },
-  shape: `
+  shape(particle) {
+    const {
+      variant,
+      model,
+      speed,
+      s,
+      id,
+      paint,
+      secondary,
+      primary,
+      dir,
+      heart,
+      angle,
+      h,
+      delay,
+      life,
+      fadeStart,
+      gravity,
+      ash,
+      tip,
+      filament,
+    } = particle;
     // The pearl curtain keeps its top-to-bottom sequence.
-    if (variant!=3) { ${ringFinish("model.w", 0.76)} }
-    speed = 0.984+0.032*s.x;
-    if (id < 0.18) { speed *= 0.46; paint = secondary; }
-    if (variant==1 && id>=0.18) {
-      paint = mix(primary,secondary,step(0.,dir.x+0.36*dir.y));
-    }
-    if (variant==2) {
-      var shell: f32 = step(0.09,id)+step(0.36,id);
-      speed = 0.316+0.336*shell+0.024*s.y;
-      paint = mix(mix(heart,secondary,step(1.,shell)),primary,step(2.,shell));
-    }
-    if (variant==3) {
-      dir = vec3f(cos(angle),h*0.68,sin(angle));
-      delay = 0.46*(1.-h); life = model.w; fadeStart = 0.86; gravity *= 1.45; speed = 0.77;
-    }
-    ash = paint;
-    tip *= 1.37;
-    filament = 0.;
-  `,
-  burn: `
-    if (variant==2) {
+    If(variant.notEqual(int(3)), () => {
+      ringFinish(particle, model.w, 0.76);
+    });
+    speed.assign(s.x.mul(0.032).add(0.984));
+    If(id.lessThan(0.18), () => {
+      speed.mulAssign(0.46);
+      paint.assign(secondary);
+    });
+    If(variant.equal(int(1)).and(id.greaterThanEqual(0.18)), () => {
+      paint.assign(
+        mix(primary, secondary, step(0, dir.x.add(dir.y.mul(0.36)))),
+      );
+    });
+    If(variant.equal(int(2)), () => {
+      const shell = step(0.09, id).add(step(0.36, id));
+      speed.assign(shell.mul(0.336).add(0.316).add(s.y.mul(0.024)));
+      paint.assign(
+        mix(mix(heart, secondary, step(1, shell)), primary, step(2, shell)),
+      );
+    });
+    If(variant.equal(int(3)), () => {
+      dir.assign(vec3(cos(angle), h.mul(0.68), sin(angle)));
+      delay.assign(h.oneMinus().mul(0.46));
+      life.assign(model.w);
+      fadeStart.assign(0.86);
+      gravity.mulAssign(1.45);
+      speed.assign(0.77);
+    });
+    ash.assign(paint);
+    tip.mulAssign(1.37);
+    filament.assign(0);
+  },
+  burn({ variant, id, secondary, primary, heart, q, delay, tint, s }) {
+    If(variant.equal(int(2)), () => {
       // The three layers change in succession, keeping their contrast.
-      var ringP: f32 = step(0.09,id)+step(0.36,id);
-      var colourP: vec3f = mix(mix(secondary,primary,step(1.,ringP)),heart,step(2.,ringP));
-      var chaseP: f32 = q+delay+0.17*(2.-ringP);
-      tint = mix(tint,colourP,${triple.shader("chaseP")});
-    } else if (variant!=1) {
+      const ringP = step(0.09, id).add(step(0.36, id));
+      const colourP = mix(
+        mix(secondary, primary, step(1, ringP)),
+        heart,
+        step(2, ringP),
+      );
+      const chaseP = q.add(delay).add(float(2).sub(ringP).mul(0.17));
+      tint.assign(mix(tint, colourP, triple.shader(chaseP, s)));
+    }).ElseIf(variant.notEqual(int(1)), () => {
       // Keep the curtain's local delay. The smaller pistil warms first.
-      var turnP: f32 = q+0.09*(1.-step(0.18,id));
-      tint = mix(tint,heart,${pearl.shader("turnP")});
-    }
-  `,
+      const turnP = q.add(step(0.18, id).oneMinus().mul(0.09));
+      tint.assign(mix(tint, heart, pearl.shader(turnP, s)));
+    });
+  },
 };

@@ -1,161 +1,361 @@
+import { If, float, mix, select, smoothstep, vec3, vec4 } from "three/tsl";
 import { kinds, stages } from "../../fireworks/index.js";
 
 // Evaluate the fuel at release and let each detached grain cool independently.
-export const burn = (groundOnly) => /* wgsl */ `
-// Fast incandescent head, darkening carbon tail, and fine intermittent sparks.
-var cooling: f32 = 8.9;
-if (!classic) { cooling = mix(14.6,5.84,chip); }
-var hot: f32 = exp(-dt*cooling);
-tint = mix(ash,paint,hot);
-var fade: f32 = 1.-smoothstep(fadeStart*life,visibleLife,t);
-var scaleFactor: f32 = clamp(pow(radius/27.,0.56),0.41,1.12);
-if (ground==0) {
-  scaleFactor = clamp(pow(radius/26.,0.46),0.56,1.62);
+export function burn(p, groundOnly) {
+  const {
+    classic,
+    chip,
+    dt,
+    tint,
+    ash,
+    paint,
+    fadeStart,
+    life,
+    visibleLife,
+    t,
+    radius,
+    ground,
+    s,
+    lane,
+    size,
+    tip,
+    power,
+    u,
+    kind,
+    glitter,
+    samples,
+    history,
+    sustain,
+    filament,
+    q,
+    splitFlash,
+    strand,
+    residueInfo,
+    burnGain,
+    attrition,
+    phase,
+    forkSide,
+    pos,
+    flight,
+    emission,
+    base,
+    handoff,
+    arrival,
+    coast,
+    liftGain,
+    copper,
+    honey,
+    noiseKey,
+    dir,
+    opacityHeadroom,
+    star,
+    strandHeat,
+    radialSpeed,
+    braking,
+    drag,
+    fallSpeed,
+    dustDrag,
+    k,
+    dustTime,
+    rotation,
+    stepTime,
+    extentZ,
+  } = p;
+
+  // Fast incandescent head, darkening carbon tail, and fine intermittent sparks.
+  const cooling = select(classic, 8.9, mix(14.6, 5.84, chip));
+  const hot = dt.negate().mul(cooling).exp().toVar();
+  tint.assign(mix(ash, paint, hot));
+  const fade = smoothstep(fadeStart.mul(life), visibleLife, t).oneMinus();
+  const scaleFactor = select(
+    ground.equal(0),
+    radius.div(26).pow(0.46).clamp(0.56, 1.62),
+    radius.div(27).pow(0.56).clamp(0.41, 1.12),
+  ).toVar();
+  const variation = s.y.mul(0.66).add(0.63);
+  If(lane.lessThan(1.5), () => {
+    size.assign(
+      mix(0.078, 0.21, lane).mul(tip).mul(scaleFactor).mul(variation),
+    );
+    power.assign(mix(2.29, 0.118, lane).mul(variation).mul(fade));
+    tint.assign(paint);
+  }).Else(() => {
+    // Detached grains cool at different rates. Keep the classic curtain unchanged.
+    const scint = u.z
+      .mul(8.1)
+      .add(8.4)
+      .mul(t)
+      .add(u.x.mul(32))
+      .add(u.y.mul(12))
+      .sin()
+      .mul(0.33)
+      .add(1.04)
+      .toVar();
+    If(kind.equal(kinds.indexOf("waterfall")), () => {
+      const curtain = t.mul(28).add(u.x.mul(32)).add(u.y.mul(12)).sin();
+      scint.assign(curtain.mul(1.33).mul(curtain).add(0.45));
+    });
+    const grain = u.y.pow(5).mul(scint);
+    const embers = grain.mul(2.61).mul(glitter).add(0.174);
+    const energy = mix(embers, u.y.mul(0.69).add(0.71), hot);
+    const spacing = float(179).div(samples).clamp(0.095, 1.65);
+    size.assign(u.x.mul(0.027).add(0.02).add(hot.mul(0.016)).mul(scaleFactor));
+
+    // Flecks are born on a fixed clock. Carbon grains continue burning
+    // behind the head and die at different times, before slot recycling.
+    const initial = history.oneMinus().mul(dt.mul(-0.84).exp());
+    const lasting = sustain.mul(smoothstep(0.13, 0.85, chip));
+    const spent = smoothstep(
+      chip.mul(0.18).add(0.19),
+      chip.mul(0.28).add(0.72),
+      history,
+    );
+    const coal = spent.oneMinus().mul(chip.mul(0.53).sub(0.76).mul(dt).exp());
+    const fuel = mix(initial, coal, lasting);
+    power.assign(
+      filament
+        .mul(spacing)
+        .mul(energy)
+        .mul(dt.mul(-8).exp().mul(0.18).add(0.62))
+        .mul(fuel),
+    );
+
+    // Taper only the last emission. Cooling along the trail is applied
+    // after the recipe, including any white-hot streamer it adds.
+    power.mulAssign(
+      smoothstep(fadeStart.mul(life).max(life.sub(0.24)), life, q).oneMinus(),
+    );
+    // Old particles wink separately as the glowing surface flakes off.
+    const coalAge = smoothstep(0.15, 0.62, dt).mul(lasting);
+    const pulseT = dt.mul(12.4).add(u.z.mul(41)).add(chip.mul(7)).sin();
+    power.mulAssign(coalAge.mul(pulseT.mul(0.31).add(0.12)).add(1));
+    size.mulAssign(coalAge.mul(0.14).add(1));
+    // Spend less energy at the crowded origin of a long tail.
+    power.mulAssign(
+      sustain
+        .mul(0.19)
+        .mul(smoothstep(0.15, 1.06, dt).oneMinus())
+        .oneMinus(),
+    );
+    If(u.y.greaterThan(0.95), () => {
+      size.mulAssign(1.33);
+    });
+    If(classic.not(), () => {
+      // Thermal inertia and drag follow the same diameter. Keep the
+      // short blue and green tips separate from the carbon afterglow.
+      const cold = smoothstep(0, chip.mul(1.12).add(0.47), dt);
+      const carbon = smoothstep(0.16, 0.69, ash.r.sub(ash.b));
+      const fine = cold.mul(chip.oneMinus());
+      size.mulAssign(chip.sub(0.5).mul(0.16).add(1.01).sub(fine.mul(0.22)));
+      power.mulAssign(
+        float(1.06).sub(fine.mul(0.69)).mul(chip.mul(0.18).add(0.93)),
+      );
+      tint.mulAssign(
+        vec3(
+          1,
+          cold.mul(0.19).mul(carbon).oneMinus(),
+          cold.mul(0.32).mul(carbon).oneMinus(),
+        ),
+      );
+    });
+  });
+
+  Object.assign(p, { hot, fade, scaleFactor });
+  stages("burn", groundOnly, p);
+
+  // The oldest end of the trail burns out first. dt is the age of this
+  // grain, not distance from the launch site (a path can turn back).
+  If(lane.greaterThan(1.5).and(splitFlash.not()), () => {
+    const linger = strand.min(
+      sustain
+        .mul(0.58)
+        .add(0.46)
+        .add(chip.mul(0.24))
+        .add(residueInfo.y.mul(0.46)),
+    );
+    power.mulAssign(
+      smoothstep(
+        life.sub(linger.mul(0.32)),
+        life.add(linger),
+        t.add(dt.mul(0.42)),
+      ).oneMinus(),
+    );
+  });
+  power.mulAssign(
+    burnGain.mul(
+      attrition
+        .mul(0.92)
+        .mul(smoothstep(0.38, 0.91, phase))
+        .oneMinus(),
+    ),
+  );
+  If(forkSide.notEqual(0), () => {
+    // Two smaller grains share the parent's energy, recoil in opposite
+    // directions, briefly flare, then lose heat at different rates.
+    const splitAge = dt.sub(chip.mul(0.19).add(0.065)).max(0);
+    const recoil = splitAge.mul(-4.6).exp().oneMinus().div(4.6);
+    const axisChip = u.zxy.sub(vec3(0.49, 0.51, 0.5));
+    pos.addAssign(
+      forkSide.mul(recoil).mul(chip.mul(2.2).add(2.4)).mul(axisChip),
+    );
+    const cracked = smoothstep(0, 0.043, splitAge);
+    const flareChip = cracked.mul(splitAge.mul(-12).exp());
+    const coolChip = forkSide
+      .mul(0.74)
+      .add(1.7)
+      .negate()
+      .mul(splitAge)
+      .exp()
+      .oneMinus();
+    power.mulAssign(
+      flareChip
+        .mul(1.97)
+        .add(1)
+        .sub(coolChip.mul(0.38))
+        .mul(cracked.mul(0.33).oneMinus()),
+    );
+    size.mulAssign(cracked.mul(0.2).oneMinus());
+    tint.assign(mix(tint, vec3(1, 0.88, 0.59), flareChip.mul(0.68)));
+    tint.mulAssign(
+      vec3(1, coolChip.mul(0.32).oneMinus(), coolChip.mul(0.61).oneMinus()),
+    );
+  });
+
+  // Wheel and waterfall stars leave the same ground plane as the fans.
+  // The time and position of each grain stay continuous across the apex.
+  If(flight.greaterThan(0).and(emission.lessThan(flight)), () => {
+    const f = emission.div(flight).saturate();
+    const rise = f.mul(float(2).sub(f));
+    pos.assign(
+      base.add(handoff.mul(rise)).add(arrival.mul(flight.mul(f).mul(f.sub(1)))),
+    );
+    pos.addAssign(
+      handoff
+        .mul(f.oneMinus().mul(2).div(flight))
+        .add(arrival.mul(f.mul(2).sub(1)))
+        .mul(coast),
+    );
+    pos.addAssign(u.sub(0.5).mul(dt).mul(0.45));
+    size.assign(u.z.mul(0.014).add(0.032));
+    power.assign(
+      dt
+        .mul(-8.5)
+        .exp()
+        .mul(0.036)
+        .mul(float(110).div(samples).clamp(0.2, 1.5)),
+    );
+    If(lane.lessThan(1.5), () => {
+      size.assign(mix(0.063, 0.13, lane).mul(scaleFactor));
+      power.assign(mix(0.71, 0.044, lane).mul(s.y.mul(0.5).add(0.68)));
+    });
+    // Only a few individual carriers are visible on the way up.
+    power.mulAssign(
+      liftGain
+        .mul(s.z.pow(8).mul(0.28).add(0.009))
+        .mul(smoothstep(0.13, 0.97, f).mul(0.91).oneMinus()),
+    );
+    tint.assign(mix(copper, honey, s.x.mul(0.42)));
+  });
+  If(ground.notEqual(0).and(flight.equal(0)), () => {
+    // In a fan or mine, the incandescent spray itself is the effect.
+    // Keep the first metres of its path much fainter than the open spray.
+    power.mulAssign(
+      smoothstep(0, s.z.mul(0.21).add(0.24), q)
+        .mul(0.935)
+        .add(0.065)
+        .mul(s.x.mul(0.36).add(0.55)),
+    );
+    // Hot comets shed small clusters rather than a uniform ribbon.
+    // Modulation follows release time, so the breaks travel with them.
+    If(lane.greaterThan(1.5).and(sustain.greaterThan(0)), () => {
+      const flickG = q
+        .mul(19)
+        .add(noiseKey.mul(0.15))
+        .add(dir.x.mul(4))
+        .sin()
+        .add(q.mul(37).add(dir.z.mul(5)).sin().mul(0.48));
+      power.mulAssign(sustain.mul(flickG.mul(0.48).sub(0.11)).add(1));
+    });
+  });
+
+  If(
+    classic
+      .not()
+      .and(power.greaterThan(0))
+      .and(emission.greaterThanEqual(flight)),
+    () => {
+      If(lane.lessThan(1.5), () => {
+        // Concentrate the bright tip. Reduce the coloured halo without
+        // changing the silhouette, flight or fuse of the star.
+        size.mulAssign(mix(0.69, 0.76, lane));
+        // Pearls and strobes have little burning material behind them.
+        // Restore more of their light in the core, preserving the dark gaps.
+        const pearlWeight = smoothstep(0.16, 0.64, filament).oneMinus();
+        If(lane.lessThan(0.5), () => {
+          power.mulAssign(pearlWeight.mul(0.34).add(1.52));
+          opacityHeadroom.assign(pearlWeight.mul(0.24).add(0.64));
+        }).Else(() => {
+          power.mulAssign(pearlWeight.mul(0.19).add(0.6));
+        });
+      }).Else(() => {
+        // Correlated patches of fuel move with the release, never with the
+        // camera or frame number. The lit strand frays into dimmer dust.
+        const rough = q
+          .mul(s.x.mul(8.1).add(17.4))
+          .add(s.z.mul(31))
+          .sin()
+          .add(q.mul(42.1).add(star).sin().mul(0.59));
+        const heatBand = smoothstep(-1.13, 0.93, rough);
+        const mass = smoothstep(0.26, 0.89, chip);
+        const fleck = mass.mul(0.66).add(0.34).add(heatBand.mul(0.31));
+        const spine = heatBand.mul(0.77).add(0.55);
+        // A dense continuous filament already adds hundreds of overlapping
+        // samples. Give the separated sparks more headroom than the thread.
+        power.mulAssign(
+          mix(fleck, spine, strandHeat).mul(mix(1.25, 1.04, strandHeat)),
+        );
+        opacityHeadroom.assign(strandHeat.mul(0.64).oneMinus().mul(0.22));
+        size.mulAssign(mix(mass.mul(0.09).add(0.81), 0.63, strandHeat));
+        tint.assign(
+          mix(
+            tint,
+            vec3(1, 0.9, 0.73),
+            strandHeat.mul(heatBand.mul(0.12).add(0.09)),
+          ),
+        );
+        If(strandHeat.greaterThan(0.01), () => {
+          // Differentiate the ballistic path by release time at a fixed
+          // instant. The resulting tangent describes one piece of burning
+          // fuel, independent of frame rate and camera motion.
+          const tangent = dir
+            .mul(radialSpeed.mul(braking.sub(drag)).mul(coast))
+            .toVar();
+          tangent.y.subAssign(fallSpeed.mul(dustDrag.sub(k)).mul(dustTime));
+          const norm2 = tangent.dot(tangent).toVar();
+          If(norm2.greaterThan(0.0001), () => {
+            const tangentLength = norm2.sqrt();
+            const axisT = tangent.div(tangentLength).toVar();
+            If(axisT.z.lessThan(0), () => {
+              axisT.assign(axisT.negate());
+            });
+            rotation.assign(
+              vec4(axisT.y.negate(), axisT.x, 0, axisT.z.add(1)).normalize(),
+            );
+            const gap = stepTime
+              .mul(1.36)
+              .mul(tangentLength)
+              .min(0.51)
+              .mul(strandHeat);
+            extentZ.assign(
+              gap.mul(gap).div(size.mul(12).mul(size)).add(1).sqrt(),
+            );
+            power.mulAssign(
+              strandHeat.mul(0.27).add(1).div(extentZ.sub(1).mul(0.55).add(1)),
+            );
+          });
+        });
+      });
+    },
+  );
 }
-var variation: f32 = 0.63+0.66*s.y;
-if (lane < 1.5) {
-  size = mix(0.078,0.21,lane)*tip*scaleFactor*variation;
-  power = mix(2.29,0.118,lane)*variation*fade;
-  tint = paint;
-} else {
-  // Detached grains cool at different rates. Keep the classic curtain unchanged.
-  var scint: f32 = 1.04+0.33*sin((8.4+8.1*u.z)*t+32.*u.x+12.*u.y);
-  if(kind==${kinds.indexOf("waterfall")}) {
-    var curtain: f32 = sin(28.*t+32.*u.x+12.*u.y);
-    scint = 0.45+1.33*curtain*curtain;
-  }
-  var grain: f32 = pow(u.y,5.) * scint;
-  var embers: f32 = 0.174 + 2.61*grain*glitter;
-  var energy: f32 = mix(embers,0.71+0.69*u.y,hot);
-  var spacing: f32 = clamp(179./samples,0.095,1.65);
-  size = (0.02 + 0.027*u.x + 0.016*hot)*scaleFactor;
-  // Flecks are born on a fixed clock. Carbon grains continue burning
-  // behind the head and die at different times, before slot recycling.
-  var fuel: f32 = (1.-history)*exp(-0.84*dt);
-  var lasting: f32 = sustain*smoothstep(0.13,0.85,chip);
-  var spent: f32 = smoothstep(0.19+0.18*chip,0.72+0.28*chip,history);
-  var coal: f32 = (1.-spent)*exp(-(0.76-0.53*chip)*dt);
-  fuel = mix(fuel,coal,lasting);
-  power = filament*spacing*energy*(0.62+0.18*exp(-8.*dt))*fuel;
-  // Taper only the last emission. Cooling along the trail is applied
-  // after the recipe, including any white-hot streamer it adds.
-  power *= 1.-smoothstep(max(fadeStart*life,life-0.24),life,q);
-  // Old particles wink separately as the glowing surface flakes off.
-  var coalAge: f32 = smoothstep(0.15,0.62,dt)*lasting;
-  var pulseT: f32 = sin(12.4*dt+41.*u.z+7.*chip);
-  power *= 1.+coalAge*(0.12+0.31*pulseT);
-  size *= 1.+0.14*coalAge;
-  // Spend less energy at the crowded origin of a long tail.
-  power *= 1.-0.19*sustain*(1.-smoothstep(0.15,1.06,dt));
-  if (u.y>0.95) { size *= 1.33; }
-  if (!classic) {
-    // Thermal inertia and drag follow the same diameter. Keep the
-    // short blue and green tips separate from the carbon afterglow.
-    var cold: f32 = smoothstep(0.,0.47+1.12*chip,dt);
-    var carbon: f32 = smoothstep(0.16,0.69,ash.r-ash.b);
-    var fine: f32 = cold*(1.-chip);
-    size *= 1.01+0.16*(chip-0.5)-0.22*fine;
-    power *= (1.06-0.69*fine)*(0.93+0.18*chip);
-    tint *= vec3f(1.,1.-0.19*cold*carbon,1.-0.32*cold*carbon);
-  }
-}
-${stages("burn", groundOnly)}
-// The oldest end of the trail burns out first. dt is the age of this
-// grain, not distance from the launch site (a path can turn back).
-if (lane>1.5 && !splitFlash) {
-  var linger: f32 = min(strand,0.46+0.58*sustain+0.24*chip+0.46*residueInfo.y);
-  power *= 1.-smoothstep(life-0.32*linger,life+linger,t+0.42*dt);
-}
-power *= burnGain*(1.-0.92*attrition*smoothstep(0.38,0.91,phase));
-if (forkSide!=0.) {
-  // Two smaller grains share the parent's energy, recoil in opposite
-  // directions, briefly flare, then lose heat at different rates.
-  var splitAge: f32 = max(0.,dt-(0.065+0.19*chip));
-  var recoil: f32 = (1.-exp(-4.6*splitAge))/4.6;
-  var axisChip: vec3f = vec3f(u.z-0.49,u.x-0.51,u.y-0.5);
-  pos += forkSide*recoil*(2.4+2.2*chip)*axisChip;
-  var cracked: f32 = smoothstep(0.,0.043,splitAge);
-  var flareChip: f32 = cracked*exp(-12.*splitAge);
-  var coolChip: f32 = 1.-exp(-(1.7+0.74*forkSide)*splitAge);
-  power *= (1.+1.97*flareChip-0.38*coolChip)*(1.-0.33*cracked);
-  size *= 1.-0.2*cracked;
-  tint = mix(tint,vec3f(1.,0.88,0.59),0.68*flareChip);
-  tint *= vec3f(1.,1.-0.32*coolChip,1.-0.61*coolChip);
-}
-// Wheel and waterfall stars leave the same ground plane as the fans.
-// The time and position of each grain stay continuous across the apex.
-if (flight>0. && emission<flight) {
-  var f: f32 = clamp(emission/flight,0.,1.);
-  var rise: f32 = f*(2.-f);
-  pos = base+handoff*rise+arrival*(flight*f*(f-1.));
-  pos += (handoff*(2.*(1.-f)/flight)+arrival*(2.*f-1.))*coast;
-  pos += (u-0.5)*dt*0.45;
-  size = 0.032+0.014*u.z;
-  power = 0.036*exp(-8.5*dt)*clamp(110./samples,0.2,1.5);
-  if (lane<1.5) {
-    size = mix(0.063,0.13,lane)*scaleFactor;
-    power = mix(0.71,0.044,lane)*(0.68+0.5*s.y);
-  }
-  // Only a few individual carriers are visible on the way up.
-  power *= liftGain*(0.009+0.28*pow(s.z,8.))*(1.-0.91*smoothstep(0.13,0.97,f));
-  tint = mix(copper,honey,0.42*s.x);
-}
-if (ground!=0 && flight==0.) {
-  // In a fan or mine, the incandescent spray itself is the effect.
-  // Keep the first metres of its path much fainter than the open spray.
-  power *= (0.065+0.935*smoothstep(0.,0.24+0.21*s.z,q))*(0.55+0.36*s.x);
-  // Hot comets shed small clusters rather than a uniform ribbon.
-  // Modulation follows release time, so the breaks travel with them.
-  if (lane>1.5 && sustain>0.) {
-    var flickG: f32 = sin(19.*q+0.15*noiseKey+4.*dir.x)+0.48*sin(37.*q+5.*dir.z);
-    power *= 1.+sustain*(0.48*flickG-0.11);
-  }
-}
-if (!classic && power>0. && emission>=flight) {
-  if (lane<1.5) {
-    // Concentrate the bright tip. Reduce the coloured halo without
-    // changing the silhouette, flight or fuse of the star.
-    size *= mix(0.69,0.76,lane);
-    // Pearls and strobes have little burning material behind them.
-    // Restore more of their light in the core, preserving the dark gaps.
-    var pearlWeight: f32 = 1.-smoothstep(0.16,0.64,filament);
-    if (lane<0.5) {
-      power *= 1.52+0.34*pearlWeight;
-      opacityHeadroom = 0.64+0.24*pearlWeight;
-    } else {
-      power *= 0.60+0.19*pearlWeight;
-    }
-  } else {
-    // Correlated patches of fuel move with the release, never with the
-    // camera or frame number. The lit strand frays into dimmer dust.
-    var rough: f32 = sin(q*(17.4+8.1*s.x)+31.*s.z)+0.59*sin(42.1*q+star);
-    var heatBand: f32 = smoothstep(-1.13,0.93,rough);
-    var mass: f32 = smoothstep(0.26,0.89,chip);
-    var fleck: f32 = 0.34+0.66*mass+0.31*heatBand;
-    var spine: f32 = 0.55+0.77*heatBand;
-    // A dense continuous filament already adds hundreds of overlapping
-    // samples. Give the separated sparks more headroom than the thread.
-    power *= mix(fleck,spine,strandHeat)*mix(1.25,1.04,strandHeat);
-    opacityHeadroom = 0.22*(1.-0.64*strandHeat);
-    size *= mix(0.81+0.09*mass,0.63,strandHeat);
-    tint = mix(tint,vec3f(1.,0.90,0.73),strandHeat*(0.09+0.12*heatBand));
-    if (strandHeat>0.01) {
-      // Differentiate the ballistic path by release time at a fixed
-      // instant. The resulting tangent describes one piece of burning
-      // fuel, independent of frame rate and camera motion.
-      var tangent: vec3f = dir*(radialSpeed*(braking-drag)*coast);
-      tangent.y -= fallSpeed*(dustDrag-k)*dustTime;
-      var norm2: f32 = dot(tangent,tangent);
-      if (norm2>0.0001) {
-        var tangentLength: f32 = sqrt(norm2);
-        var axisT: vec3f = tangent/tangentLength;
-        if (axisT.z<0.) { axisT = -axisT; }
-        rotation = normalize(vec4f(-axisT.y,axisT.x,0.,1.+axisT.z));
-        var gap: f32 = min(0.51,1.36*stepTime*tangentLength)*strandHeat;
-        extentZ = sqrt(1.+gap*gap/(12.*size*size));
-        power *= (1.+0.27*strandHeat)/(1.+0.55*(extentZ-1.));
-      }
-    }
-  }
-}
-`;

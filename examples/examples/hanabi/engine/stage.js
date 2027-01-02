@@ -3,8 +3,7 @@ import { Vector2 } from "three";
 import { cueAt, score } from "../show/score.js";
 import { allocateBanks } from "./afterglow.js";
 import { createLaunchers } from "./launchers.js";
-import { createLens as createNodeLens } from "./lens/gpu-lens.js";
-import { createLens as createWebGLLens } from "./lens/lens.js";
+import { createLens } from "./lens/lens.js";
 import { animate, makeModifier } from "./stars.js";
 
 export function createStage({ renderer, splats }, scene, camera) {
@@ -14,9 +13,7 @@ export function createStage({ renderer, splats }, scene, camera) {
   splats.minAlpha = 0.0019;
   splats.maxStdDev = 2.74;
 
-  const lens = renderer.isWebGPURenderer
-    ? createNodeLens(renderer)
-    : createWebGLLens(renderer);
+  const lens = createLens(renderer);
   const size = new Vector2();
   const launchers = createLaunchers(scene);
   const aerial = makeModifier(false);

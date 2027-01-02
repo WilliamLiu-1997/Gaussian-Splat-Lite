@@ -1,3 +1,23 @@
+import {
+  If,
+  cos,
+  cross,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  mix,
+  normalize,
+  sign,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
 // Opposing silver jets on each moving star. The nozzles turn, while each
 // detached spark continues in the direction the nozzle faced at release.
 export default {
@@ -7,44 +27,100 @@ export default {
   gravity: 1.51,
   life: 2.86,
   trail: 0.49,
-  shape: `
-    var pair: f32 = floor(star*0.5);
-    var az: f32 = 2.399963*pair+noiseKey;
-    var z: f32 = (pair+0.5)/32.-1.;
-    s.x = fract(0.75488*pair+0.016*noiseKey);
-    s.z = fract(0.56984*pair+0.091*noiseKey);
-    dir = vec3f(sqrt(1.-z*z)*vec2f(cos(az),sin(az)),z);
-    speed = 0.54+0.36*s.x;
-    delay = 0.16*s.z;
-    if (variant==1) {
+  shape({
+    star,
+    noiseKey,
+    s,
+    dir,
+    speed,
+    delay,
+    variant,
+    gravity,
+    life,
+    model,
+    paint,
+    primary,
+    heart,
+    ash,
+    secondary,
+    scatter,
+    glitter,
+    filament,
+  }) {
+    const pair = floor(star.mul(0.5));
+    const az = pair.mul(2.399963).add(noiseKey);
+    const z = pair.add(0.5).div(32).sub(1);
+    s.x.assign(fract(pair.mul(0.75488).add(noiseKey.mul(0.016))));
+    s.z.assign(fract(pair.mul(0.56984).add(noiseKey.mul(0.091))));
+    dir.assign(vec3(sqrt(z.mul(z).oneMinus()).mul(vec2(cos(az), sin(az))), z));
+    speed.assign(s.x.mul(0.36).add(0.54));
+    delay.assign(s.z.mul(0.16));
+    If(variant.equal(int(1)), () => {
       // Both jets stay attached to their star on the slightly uneven ring.
-      dir = vec3f(cos(az),0.48*sin(az)+0.34*cos(az),0.77*sin(az)+0.062*(s.z-0.5));
-      speed = 0.72+0.19*s.z;
-    }
-    if (variant==2) {
-      dir = vec3f((0.51+0.24*s.z)*cos(az),0.23+0.72*z,0.60*sin(az));
-      gravity *= 1.71;
-      delay += 0.37*(1.-z);
-    }
-    if (variant==3) {
-      dir.y += 0.31*sign(z);
-      speed = 0.62+0.36*s.z;
-      delay += 0.46*step(0.,z);
-    }
-    life = model.w*(0.81+0.27*s.x);
-    paint = mix(primary,heart,s.x);
-    ash = mix(secondary,vec3f(0.86,0.94,1.),0.81);
-    scatter = 0.49; glitter = 1.32; filament = 1.48;
-  `,
-  motion: `
-    var spin: f32 = 6.28*s.x+(17.+21.*s.z)*(1.-exp(-0.91*q));
-    var pole: vec3f = normalize(vec3f(-dir.y,dir.x,0.));
-    var jet: vec3f = pole*cos(spin)+cross(normalize(dir),pole)*sin(spin);
-    var side: f32 = 2.*f32(u32(star)%2u)-1.;
-    pos += side*jet*radius*coast*(1.16+0.37*u.y)*smoothstep(0.05,0.39,q-0.29*s.x);
-  `,
-  burn: `
-    if (lane<1.5) { power *= 0.51; }
-    else { power *= 0.08+0.98*smoothstep(0.05,0.39,q-0.29*s.x); }
-  `,
+      dir.assign(
+        vec3(
+          cos(az),
+          sin(az).mul(0.48).add(cos(az).mul(0.34)),
+          sin(az).mul(0.77).add(s.z.sub(0.5).mul(0.062)),
+        ),
+      );
+      speed.assign(s.z.mul(0.19).add(0.72));
+    });
+    If(variant.equal(int(2)), () => {
+      dir.assign(
+        vec3(
+          s.z.mul(0.24).add(0.51).mul(cos(az)),
+          z.mul(0.72).add(0.23),
+          sin(az).mul(0.6),
+        ),
+      );
+      gravity.mulAssign(1.71);
+      delay.addAssign(z.oneMinus().mul(0.37));
+    });
+    If(variant.equal(int(3)), () => {
+      dir.y.addAssign(sign(z).mul(0.31));
+      speed.assign(s.z.mul(0.36).add(0.62));
+      delay.addAssign(step(0, z).mul(0.46));
+    });
+    life.assign(model.w.mul(s.x.mul(0.27).add(0.81)));
+    paint.assign(mix(primary, heart, s.x));
+    ash.assign(mix(secondary, vec3(0.86, 0.94, 1), 0.81));
+    scatter.assign(0.49);
+    glitter.assign(1.32);
+    filament.assign(1.48);
+  },
+  motion({ s, q, dir, star, pos, radius, coast, u }) {
+    const spin = s.x.mul(6.28).add(
+      s.z
+        .mul(21)
+        .add(17)
+        .mul(exp(q.mul(-0.91)).oneMinus()),
+    );
+    const pole = normalize(vec3(dir.y.negate(), dir.x, 0)).toVar();
+    const jet = pole
+      .mul(cos(spin))
+      .add(cross(normalize(dir), pole).mul(sin(spin)));
+    const side = float(uint(star).mod(uint(2)))
+      .mul(2)
+      .sub(1);
+    pos.addAssign(
+      side
+        .mul(jet)
+        .mul(radius)
+        .mul(coast)
+        .mul(u.y.mul(0.37).add(1.16))
+        .mul(smoothstep(0.05, 0.39, q.sub(s.x.mul(0.29)))),
+    );
+  },
+  burn({ lane, power, q, s }) {
+    If(lane.lessThan(1.5), () => {
+      power.mulAssign(0.51);
+    }).Else(() => {
+      power.mulAssign(
+        smoothstep(0.05, 0.39, q.sub(s.x.mul(0.29)))
+          .mul(0.98)
+          .add(0.08),
+      );
+    });
+  },
 };

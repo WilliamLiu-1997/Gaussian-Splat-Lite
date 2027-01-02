@@ -1,3 +1,4 @@
+import { If, int } from "three/tsl";
 import afterglow from "./afterglow.js";
 import arch from "./arch.js";
 import banrai from "./banrai.js";
@@ -150,15 +151,13 @@ export const patterns = {
 };
 export const kinds = Object.keys(patterns);
 
-// Keep the shape, motion and burn hooks in score order. Each bank only
-// includes its own recipes. The selector is uniform across the entire draw.
-export function stages(hook, ground) {
-  let source = "";
+// Build only the hooks for this bank. The kind is uniform across the draw.
+export function stages(hook, ground, particle) {
   for (const [id, name] of kinds.entries()) {
     const recipe = patterns[name];
-    if (Boolean(recipe.ground) === ground && recipe[hook]) {
-      source += `if (kind == ${id}) {\n${recipe[hook]}\n}\n`;
+    const apply = recipe[hook];
+    if (Boolean(recipe.ground) === ground && apply) {
+      If(particle.kind.equal(int(id)), () => apply(particle));
     }
   }
-  return source;
 }

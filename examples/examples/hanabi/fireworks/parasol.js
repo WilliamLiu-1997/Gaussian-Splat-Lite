@@ -1,3 +1,17 @@
+import {
+  If,
+  cos,
+  float,
+  floor,
+  fract,
+  int,
+  mix,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  vec3,
+} from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 
 export default {
@@ -7,36 +21,87 @@ export default {
   gravity: 1.77,
   life: 3.84,
   trail: 1.37,
-  shape: `
-    if (id>0.31) {
-      var rib: f32 = floor(star/32.)*2.39996+noiseKey;
-      var pitch: f32 = 0.95*s.x+0.05*s.z;
-      var rim: f32 = 0.34+0.69*sqrt(pitch);
-      var vault: f32 = 0.68-0.73*pitch*pitch;
-      if(variant==1) { rib = floor(star/87.)*2.39996+noiseKey; vault += 0.21; }
-      if(variant==2) { vault += 0.36*step(0.57,s.y)-0.15; rim *= 1.-0.29*step(0.57,s.y); }
-      if(variant==3) { rib = 0.46+2.24*fract(star*0.016); vault = sin(rib)*rim; }
-      dir = vec3f(cos(rib)*rim,vault,sin(rib)*rim)+(s-0.5)*0.037;
-      if(variant==3) { dir.z *= 0.25; }
-      paint = primary; ash = mix(primary,honey,0.12);
-      gravity *= 0.72+1.15*pitch; strand *= 1.49; scatter *= 0.58;
-    } else {
-      speed *= 0.34;
-      dir.y += 0.33;
-      strand *= 0.22;
-      paint = heart; ash = secondary;
-      filament *= 0.19;
-      life *= 0.74;
-    }
-  `,
-  burn: `
-    if(id<=0.31) {
-      ${sparkle("q*(2.42+1.27*s.x)+s.y", 0.38)}
-      power *= (0.024+2.51*glow)*smoothstep(0.61,1.12,q)*(1.-smoothstep(1.61,2.31,q));
-    } else if(variant!=0) {
-      var late: f32 = hot*smoothstep(0.97,1.43,q)*smoothstep(0.47,0.76,s.x);
-      tint = mix(tint,secondary,late);
-      power *= 1.+0.53*late;
-    }
-  `,
+  shape({
+    id,
+    star,
+    noiseKey,
+    s,
+    variant,
+    dir,
+    paint,
+    primary,
+    ash,
+    honey,
+    gravity,
+    strand,
+    scatter,
+    speed,
+    heart,
+    secondary,
+    filament,
+    life,
+  }) {
+    If(id.greaterThan(0.31), () => {
+      const rib = floor(star.div(32)).mul(2.39996).add(noiseKey).toVar();
+      const pitch = s.x.mul(0.95).add(s.z.mul(0.05));
+      const rim = sqrt(pitch).mul(0.69).add(0.34).toVar();
+      const vault = float(0.68).sub(pitch.mul(0.73).mul(pitch)).toVar();
+      If(variant.equal(int(1)), () => {
+        rib.assign(floor(star.div(87)).mul(2.39996).add(noiseKey));
+        vault.addAssign(0.21);
+      });
+      If(variant.equal(int(2)), () => {
+        vault.addAssign(step(0.57, s.y).mul(0.36).sub(0.15));
+        rim.mulAssign(step(0.57, s.y).mul(0.29).oneMinus());
+      });
+      If(variant.equal(int(3)), () => {
+        rib.assign(fract(star.mul(0.016)).mul(2.24).add(0.46));
+        vault.assign(sin(rib).mul(rim));
+      });
+      dir.assign(
+        vec3(cos(rib).mul(rim), vault, sin(rib).mul(rim)).add(
+          s.sub(0.5).mul(0.037),
+        ),
+      );
+      If(variant.equal(int(3)), () => {
+        dir.z.mulAssign(0.25);
+      });
+      paint.assign(primary);
+      ash.assign(mix(primary, honey, 0.12));
+      gravity.mulAssign(pitch.mul(1.15).add(0.72));
+      strand.mulAssign(1.49);
+      scatter.mulAssign(0.58);
+    }).Else(() => {
+      speed.mulAssign(0.34);
+      dir.y.addAssign(0.33);
+      strand.mulAssign(0.22);
+      paint.assign(heart);
+      ash.assign(secondary);
+      filament.mulAssign(0.19);
+      life.mulAssign(0.74);
+    });
+  },
+  burn(particle) {
+    const { id, q, s, power, variant, hot, tint, secondary } = particle;
+    If(id.lessThanEqual(0.31), () => {
+      const glow = sparkle(
+        particle,
+        q.mul(s.x.mul(1.27).add(2.42)).add(s.y),
+        0.38,
+      );
+      power.mulAssign(
+        glow
+          .mul(2.51)
+          .add(0.024)
+          .mul(smoothstep(0.61, 1.12, q))
+          .mul(smoothstep(1.61, 2.31, q).oneMinus()),
+      );
+    }).ElseIf(variant.notEqual(int(0)), () => {
+      const late = hot
+        .mul(smoothstep(0.97, 1.43, q))
+        .mul(smoothstep(0.47, 0.76, s.x));
+      tint.assign(mix(tint, secondary, late));
+      power.mulAssign(late.mul(0.53).add(1));
+    });
+  },
 };

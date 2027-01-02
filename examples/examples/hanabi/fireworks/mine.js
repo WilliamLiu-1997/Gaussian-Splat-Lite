@@ -1,3 +1,20 @@
+import {
+  If,
+  abs,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  max,
+  mix,
+  sign,
+  sin,
+  smoothstep,
+  step,
+  vec3,
+} from "three/tsl";
 // Dense low fountains open underneath the larger aerial shells.
 export default {
   variants: ["花束", "双喷泉", "银柱", "星瀑"],
@@ -7,37 +24,82 @@ export default {
   gravity: 3.06,
   life: 1.72,
   trail: 0.97,
-  shape: `
-    var a: f32 = (s.x+s.y-1.0)*0.88;
-    delay = floor(id*3.)*0.74 + s.x*0.12;
-    paint = mix(primary,secondary,step(0.42,s.x));
-    speed = 0.4 + s.z*0.99;
-    if (variant==1) {
-      a = 0.36*sign(id-0.5)+a*0.39;
-      delay = floor(s.z*2.)*0.89+s.y*0.35+0.3*step(0.5,id);
-    }
-    if (variant==2) {
-      a *= 0.18; speed *= 1.29; delay = id*1.52; strand *= 1.45;
-    }
-    if (variant==3) {
-      a *= 0.62; delay = 0.25*s.x+0.85*step(0.63,id);
-      speed = 1.12+0.13*s.z; gravity *= 1.4;
-    }
-    var depthM: f32 = fract(star*0.754878+0.033*noiseKey)-0.5;
-    dir = vec3f(sin(a),cos(a),0.65*depthM);
+  shape({
+    s,
+    delay,
+    id,
+    paint,
+    primary,
+    secondary,
+    speed,
+    variant,
+    strand,
+    gravity,
+    star,
+    noiseKey,
+    dir,
+    drag,
+    life,
+    ash,
+    copper,
+    glitter,
+    tip,
+  }) {
+    const a = s.x.add(s.y).sub(1.0).mul(0.88).toVar();
+    delay.assign(floor(id.mul(3)).mul(0.74).add(s.x.mul(0.12)));
+    paint.assign(mix(primary, secondary, step(0.42, s.x)));
+    speed.assign(s.z.mul(0.99).add(0.4));
+    If(variant.equal(int(1)), () => {
+      a.assign(sign(id.sub(0.5)).mul(0.36).add(a.mul(0.39)));
+      delay.assign(
+        floor(s.z.mul(2))
+          .mul(0.89)
+          .add(s.y.mul(0.35))
+          .add(step(0.5, id).mul(0.3)),
+      );
+    });
+    If(variant.equal(int(2)), () => {
+      a.mulAssign(0.18);
+      speed.mulAssign(1.29);
+      delay.assign(id.mul(1.52));
+      strand.mulAssign(1.45);
+    });
+    If(variant.equal(int(3)), () => {
+      a.mulAssign(0.62);
+      delay.assign(s.x.mul(0.25).add(step(0.63, id).mul(0.85)));
+      speed.assign(s.z.mul(0.13).add(1.12));
+      gravity.mulAssign(1.4);
+    });
+    const depthM = fract(star.mul(0.754878).add(noiseKey.mul(0.033))).sub(0.5);
+    dir.assign(vec3(sin(a), cos(a), depthM.mul(0.65)));
     // The hot centre outruns the wider, softer spray at the edges.
-    speed *= 1.09-0.23*abs(depthM)-0.12*abs(a);
-    gravity *= 1.31;
-    drag *= 0.87+0.26*s.y;
-    life *= 0.76+0.36*s.z;
-    ash = mix(copper,paint,0.19); glitter = 1.71;
-    tip *= 0.92;
-  `,
-  motion: `
-    if (variant==3) {
-      var carryM: f32 = max(0.,q-0.5);
-      var brakeM: f32 = exp(-2.83*carryM);
-      pos.x += radius*(s.z-0.5)*0.77*(1.-brakeM+2.83*brakeM*coast*smoothstep(0.,0.06,carryM));
-    }
-  `,
+    speed.mulAssign(
+      float(1.09).sub(abs(depthM).mul(0.23)).sub(abs(a).mul(0.12)),
+    );
+    gravity.mulAssign(1.31);
+    drag.mulAssign(s.y.mul(0.26).add(0.87));
+    life.mulAssign(s.z.mul(0.36).add(0.76));
+    ash.assign(mix(copper, paint, 0.19));
+    glitter.assign(1.71);
+    tip.mulAssign(0.92);
+  },
+  motion({ variant, q, pos, radius, s, coast }) {
+    If(variant.equal(int(3)), () => {
+      const carryM = max(0, q.sub(0.5));
+      const brakeM = exp(carryM.mul(-2.83));
+      pos.x.addAssign(
+        radius
+          .mul(s.z.sub(0.5))
+          .mul(0.77)
+          .mul(
+            brakeM.oneMinus().add(
+              brakeM
+                .mul(2.83)
+                .mul(coast)
+                .mul(smoothstep(0, 0.06, carryM)),
+            ),
+          ),
+      );
+    });
+  },
 };

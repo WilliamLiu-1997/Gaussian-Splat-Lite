@@ -1,8 +1,30 @@
+import {
+  If,
+  cos,
+  cross,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  max,
+  mix,
+  normalize,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 
 // Sydney 2022: crackling gold willow, sky-blue umbrella and silver waterfall.
 // Sydney 2021: white strobe with little independently spinning silver comets.
-const burst = "q-(1.03+0.68*s.z+0.19*dir.y)";
+function burst(q, s, dir) {
+  return q.sub(s.z.mul(0.68).add(1.03).add(dir.y.mul(0.19)));
+}
 export default {
   variants: ["黄绿闪金柳", "天蓝垂伞", "空中银瀑", "白闪银旋风"],
   stars: 1080,
@@ -10,114 +32,241 @@ export default {
   gravity: 2.07,
   life: 3.13,
   trail: 1.37,
-  shape: `
-    var silverH: vec3f = vec3f(0.79,0.89,1.);
-    life = model.w*(0.84+0.16*s.y);
-    if (variant==0) {
+  shape({
+    life,
+    model,
+    s,
+    variant,
+    star,
+    noiseKey,
+    dir,
+    delay,
+    speed,
+    strand,
+    gravity,
+    filament,
+    paint,
+    ash,
+    copper,
+    honey,
+    angle,
+    tip,
+    drag,
+    scatter,
+    id,
+    glitter,
+  }) {
+    const silverH = vec3(0.79, 0.89, 1);
+    life.assign(model.w.mul(s.y.mul(0.16).add(0.84)));
+    If(variant.equal(int(0)), () => {
       // One carrier for six crackle grains, all sharing the same fuse.
-      var stemH: f32 = floor(star/6.);
-      var phiH: f32 = stemH*2.399963+noiseKey;
-      var riseH: f32 = (stemH+0.5)/90.-1.;
-      var rimH: f32 = sqrt(1.-riseH*riseH);
-      s.x = fract(0.754878*stemH+0.017*noiseKey);
-      s.z = fract(0.56984*stemH+0.081*noiseKey);
-      dir = vec3f(rimH*cos(phiH),0.31+0.68*riseH,rimH*sin(phiH));
-      delay = 0.04*s.z; speed = 0.88+0.18*s.x;
-      strand *= 1.63; gravity *= 1.24;
-      filament *= 1.34;
-      paint = vec3f(1.,0.69,0.17); ash = mix(copper,honey,0.62);
-    } else if (variant==1) {
-      // A filled parachute-like cap. Outer stars leave fastest, burn
-      // longest and descend sooner than the feather-light central stars.
-      var edgeH: f32 = sqrt(s.x);
-      var highH: f32 = 0.82*sqrt(1.-s.x)-0.11*s.x;
-      dir = vec3f(edgeH*cos(angle),highH,edgeH*sin(angle))+(s-0.5)*0.061;
-      speed = 0.91+0.18*edgeH;
-      gravity *= 0.41+1.22*s.x;
-      life *= 0.74+0.27*edgeH;
-      strand *= 0.31+0.93*s.x;
-      tip *= 1.18;
-      filament *= 0.64;
-      paint = mix(vec3f(0.046,0.37,1.),vec3f(0.31,0.82,1.),s.z);
-      ash = vec3f(0.046,0.28,1.);
-    } else if (variant==2) {
-      // A dark outward throw loses horizontal speed before the silver
-      // composition lights. Its wide suspended cloud rains straight down.
-      drag = 2.88;
-      var fallH: f32 = sqrt(s.x);
-      dir = vec3f(cos(angle)*fallH,0.22+0.18*s.y-0.31*s.x,sin(angle)*fallH);
-      speed = 1.03+0.13*s.z;
-      gravity *= 1.76;
-      strand *= 1.7;
-      life = 2.42+0.98*s.z;
-      scatter *= 0.34; tip *= 0.72;
-      paint = mix(silverH,vec3f(1.),id);
-      ash = silverH; glitter *= 1.47;
-    } else {
-      paint = silverH; ash = silverH;
-      if (star<660.) {
-        speed = 0.24+0.63*sqrt(id);
-        tip *= 1.27;
-        strand *= 0.26; filament *= 0.13;
-        paint = vec3f(0.99,0.98,0.93);
-        life = 1.41+0.69*s.y;
-      } else {
-        var spindleH: f32 = floor((star-660.)/12.);
-        var depthH: f32 = (spindleH+0.5)/17.5-1.;
-        var azH: f32 = noiseKey+2.399963*spindleH;
-        dir = vec3f(vec2f(cos(azH),sin(azH))*sqrt(1.-depthH*depthH),depthH);
-        s.x = fract(0.754878*spindleH+0.017*noiseKey);
-        s.z = fract(0.56984*spindleH+0.081*noiseKey);
-        speed = 0.73+0.31*s.x; delay = 0.07*s.z;
-        gravity *= 0.55; strand *= 0.47;
-        scatter *= 0.48;
-        life = 1.68+0.58*s.z;
-      }
-    }
-  `,
-  motion: `
-    if (variant==0) {
-      var ageH: f32 = max(0.,${burst});
-      var outH: f32 = exp(-3.7*ageH);
-      var jetH: vec3f = radius*vec3f(cos(angle),sin(angle),2.*id-1.)*(0.043+0.081*s.y);
-      pos += jetH*(1.-outH+3.7*outH*coast*smoothstep(0.,0.03,ageH));
-      var glitterH: vec3f = mix(vec3f(0.14,1.,0.23),vec3f(1.,0.88,0.14),step(0.5,id));
-      paint = mix(paint,glitterH,smoothstep(0.09,0.31,ageH));
-      ash = mix(ash,glitterH,smoothstep(0.21,0.42,ageH)*0.79);
-    } else if (variant==3 && star>=660.) {
+      const stemH = floor(star.div(6));
+      const phiH = stemH.mul(2.399963).add(noiseKey);
+      const riseH = stemH.add(0.5).div(90).sub(1);
+      const rimH = sqrt(riseH.mul(riseH).oneMinus());
+      s.x.assign(fract(stemH.mul(0.754878).add(noiseKey.mul(0.017))));
+      s.z.assign(fract(stemH.mul(0.56984).add(noiseKey.mul(0.081))));
+      dir.assign(
+        vec3(
+          rimH.mul(cos(phiH)),
+          riseH.mul(0.68).add(0.31),
+          rimH.mul(sin(phiH)),
+        ),
+      );
+      delay.assign(s.z.mul(0.04));
+      speed.assign(s.x.mul(0.18).add(0.88));
+      strand.mulAssign(1.63);
+      gravity.mulAssign(1.24);
+      filament.mulAssign(1.34);
+      paint.assign(vec3(1, 0.69, 0.17));
+      ash.assign(mix(copper, honey, 0.62));
+    })
+      .ElseIf(variant.equal(int(1)), () => {
+        // A filled parachute-like cap. Outer stars leave fastest, burn
+        // longest and descend sooner than the feather-light central stars.
+        const edgeH = sqrt(s.x).toVar();
+        const highH = sqrt(s.x.oneMinus()).mul(0.82).sub(s.x.mul(0.11)).toVar();
+        dir.assign(
+          vec3(edgeH.mul(cos(angle)), highH, edgeH.mul(sin(angle))).add(
+            s.sub(0.5).mul(0.061),
+          ),
+        );
+        speed.assign(edgeH.mul(0.18).add(0.91));
+        gravity.mulAssign(s.x.mul(1.22).add(0.41));
+        life.mulAssign(edgeH.mul(0.27).add(0.74));
+        strand.mulAssign(s.x.mul(0.93).add(0.31));
+        tip.mulAssign(1.18);
+        filament.mulAssign(0.64);
+        paint.assign(mix(vec3(0.046, 0.37, 1), vec3(0.31, 0.82, 1), s.z));
+        ash.assign(vec3(0.046, 0.28, 1));
+      })
+      .ElseIf(variant.equal(int(2)), () => {
+        // A dark outward throw loses horizontal speed before the silver
+        // composition lights. Its wide suspended cloud rains straight down.
+        drag.assign(2.88);
+        const fallH = sqrt(s.x).toVar();
+        dir.assign(
+          vec3(
+            cos(angle).mul(fallH),
+            s.y.mul(0.18).add(0.22).sub(s.x.mul(0.31)),
+            sin(angle).mul(fallH),
+          ),
+        );
+        speed.assign(s.z.mul(0.13).add(1.03));
+        gravity.mulAssign(1.76);
+        strand.mulAssign(1.7);
+        life.assign(s.z.mul(0.98).add(2.42));
+        scatter.mulAssign(0.34);
+        tip.mulAssign(0.72);
+        paint.assign(mix(silverH, vec3(1), id));
+        ash.assign(silverH);
+        glitter.mulAssign(1.47);
+      })
+      .Else(() => {
+        paint.assign(silverH);
+        ash.assign(silverH);
+        If(star.lessThan(660), () => {
+          speed.assign(sqrt(id).mul(0.63).add(0.24));
+          tip.mulAssign(1.27);
+          strand.mulAssign(0.26);
+          filament.mulAssign(0.13);
+          paint.assign(vec3(0.99, 0.98, 0.93));
+          life.assign(s.y.mul(0.69).add(1.41));
+        }).Else(() => {
+          const spindleH = floor(star.sub(660).div(12));
+          const depthH = spindleH.add(0.5).div(17.5).sub(1);
+          const azH = noiseKey.add(spindleH.mul(2.399963));
+          dir.assign(
+            vec3(
+              vec2(cos(azH), sin(azH)).mul(sqrt(depthH.mul(depthH).oneMinus())),
+              depthH,
+            ),
+          );
+          s.x.assign(fract(spindleH.mul(0.754878).add(noiseKey.mul(0.017))));
+          s.z.assign(fract(spindleH.mul(0.56984).add(noiseKey.mul(0.081))));
+          speed.assign(s.x.mul(0.31).add(0.73));
+          delay.assign(s.z.mul(0.07));
+          gravity.mulAssign(0.55);
+          strand.mulAssign(0.47);
+          scatter.mulAssign(0.48);
+          life.assign(s.z.mul(0.58).add(1.68));
+        });
+      });
+  },
+  motion({
+    variant,
+    q,
+    s,
+    dir,
+    radius,
+    angle,
+    id,
+    pos,
+    coast,
+    paint,
+    ash,
+    star,
+    radialSpeed,
+  }) {
+    If(variant.equal(int(0)), () => {
+      const ageH = max(0, burst(q, s, dir)).toVar();
+      const outH = exp(ageH.mul(-3.7));
+      const jetH = radius
+        .mul(vec3(cos(angle), sin(angle), id.mul(2).sub(1)))
+        .mul(s.y.mul(0.081).add(0.043))
+        .toVar();
+      pos.addAssign(
+        jetH.mul(
+          outH.oneMinus().add(
+            outH
+              .mul(3.7)
+              .mul(coast)
+              .mul(smoothstep(0, 0.03, ageH)),
+          ),
+        ),
+      );
+      const glitterH = mix(
+        vec3(0.14, 1, 0.23),
+        vec3(1, 0.88, 0.14),
+        step(0.5, id),
+      ).toVar();
+      paint.assign(mix(paint, glitterH, smoothstep(0.09, 0.31, ageH)));
+      ash.assign(mix(ash, glitterH, smoothstep(0.21, 0.42, ageH).mul(0.79)));
+    }).ElseIf(variant.equal(int(3)).and(star.greaterThanEqual(660)), () => {
       // Each spinning charge turns about its own axis, with exhaust
       // inheriting tangential velocity at the moment of emission.
-      var acrossH: vec3f = normalize(vec3f(-dir.y,dir.x,0.));
-      var upH: vec3f = cross(dir,acrossH);
-      var spinH: f32 = (2.*step(0.5,s.x)-1.)*(10.+5.*s.z);
-      var decayH: f32 = exp(-0.86*q);
-      var phaseH: f32 = spinH*(1.-decayH)/0.86+6.28*s.x+0.48*(s.y-0.5);
-      var turnH: vec3f = acrossH*cos(phaseH)+upH*sin(phaseH);
-      var tangentH: vec3f = upH*cos(phaseH)-acrossH*sin(phaseH);
-      var plumeH: f32 = radius*(0.086+0.068*s.y);
-      var slipH: vec3f = plumeH*decayH*(0.86*turnH+(1.-decayH)*spinH*tangentH);
-      pos += plumeH*(1.-decayH)*turnH+slipH*coast;
-      dir = dir*radialSpeed+slipH;
-      radialSpeed = 1.;
-    }
-  `,
-  burn: `
-    if(variant==0){
-      ${sparkle("q*(1.95+0.84*id)+s.y", 0.44)}
-      var splitH: f32 = ${burst};
-      var pulseH: f32 = smoothstep(-0.04,0.04,splitH)*(1.-smoothstep(0.04,0.13,splitH));
-      var leaderH: f32 = 1.-step(0.5,f32(u32(star)%6u));
-      power *= mix(1.54*leaderH,0.12+1.77*glow,smoothstep(0.,0.09,splitH))+0.79*pulseH;
-    } else if (variant==1) {
-      power *= 0.19+0.73*smoothstep(0.03,0.59,q);
-    } else if (variant==2) {
-      var rainH: f32 = 0.49+0.41*s.z+0.11*dir.x;
-      power *= (0.006+0.68*smoothstep(rainH,rainH+0.16,q))*(0.73+0.49*id);
-    } else if (star<660.) {
-      ${sparkle("q*(2.04+1.12*s.z)+id", 0.46)}
-      power *= (0.034+2.48*glow)*smoothstep(0.21,0.59,q);
-    } else {
-      power *= 0.36+0.18*smoothstep(0.32,0.86,q);
-    }
-  `,
+      const acrossH = normalize(vec3(dir.y.negate(), dir.x, 0)).toVar();
+      const upH = cross(dir, acrossH).toVar();
+      const spinH = step(0.5, s.x).mul(2).sub(1).mul(s.z.mul(5).add(10));
+      const decayH = exp(q.mul(-0.86));
+      const phaseH = spinH
+        .mul(decayH.oneMinus())
+        .div(0.86)
+        .add(s.x.mul(6.28))
+        .add(s.y.sub(0.5).mul(0.48));
+      const turnH = acrossH.mul(cos(phaseH)).add(upH.mul(sin(phaseH)));
+      const tangentH = upH.mul(cos(phaseH)).sub(acrossH.mul(sin(phaseH)));
+      const plumeH = radius.mul(s.y.mul(0.068).add(0.086));
+      const slipH = plumeH
+        .mul(decayH)
+        .mul(turnH.mul(0.86).add(decayH.oneMinus().mul(spinH).mul(tangentH)));
+      pos.addAssign(
+        plumeH.mul(decayH.oneMinus()).mul(turnH).add(slipH.mul(coast)),
+      );
+      dir.assign(dir.mul(radialSpeed).add(slipH));
+      radialSpeed.assign(1);
+    });
+  },
+  burn(particle) {
+    const { variant, q, id, s, dir, star, power } = particle;
+    If(variant.equal(int(0)), () => {
+      const glow = sparkle(
+        particle,
+        q.mul(id.mul(0.84).add(1.95)).add(s.y),
+        0.44,
+      );
+      const splitH = burst(q, s, dir);
+      const pulseH = smoothstep(-0.04, 0.04, splitH).mul(
+        smoothstep(0.04, 0.13, splitH).oneMinus(),
+      );
+      const leaderH = step(0.5, float(uint(star).mod(uint(6))))
+        .oneMinus()
+        .toVar();
+      power.mulAssign(
+        mix(
+          leaderH.mul(1.54),
+          glow.mul(1.77).add(0.12),
+          smoothstep(0, 0.09, splitH),
+        ).add(pulseH.mul(0.79)),
+      );
+    })
+      .ElseIf(variant.equal(int(1)), () => {
+        power.mulAssign(smoothstep(0.03, 0.59, q).mul(0.73).add(0.19));
+      })
+      .ElseIf(variant.equal(int(2)), () => {
+        const rainH = s.z.mul(0.41).add(0.49).add(dir.x.mul(0.11));
+        power.mulAssign(
+          smoothstep(rainH, rainH.add(0.16), q)
+            .mul(0.68)
+            .add(0.006)
+            .mul(id.mul(0.49).add(0.73)),
+        );
+      })
+      .ElseIf(star.lessThan(660), () => {
+        const glow = sparkle(
+          particle,
+          q.mul(s.z.mul(1.12).add(2.04)).add(id),
+          0.46,
+        );
+        power.mulAssign(
+          glow
+            .mul(2.48)
+            .add(0.034)
+            .mul(smoothstep(0.21, 0.59, q)),
+        );
+      })
+      .Else(() => {
+        power.mulAssign(smoothstep(0.32, 0.86, q).mul(0.18).add(0.36));
+      });
+  },
 };

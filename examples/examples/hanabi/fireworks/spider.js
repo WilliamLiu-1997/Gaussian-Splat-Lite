@@ -1,3 +1,21 @@
+import {
+  If,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  max,
+  mix,
+  normalize,
+  sin,
+  smoothstep,
+  sqrt,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
 // Fast, fine-spoked breaks. The sparks within one ray have a small spread
 // of launch velocities, giving each streak its own taper as it brakes.
 export default {
@@ -7,39 +25,87 @@ export default {
   gravity: 1.29,
   life: 2.7,
   trail: 1.43,
-  shape: `
-    var ray: f32 = floor(star/8.);
-    var a: f32 = ray*2.399963+noiseKey;
-    var depthS: f32 = (ray+0.5)/32.-1.;
-    var reach: f32 = 0.84+0.205*fract(5.723*ray+noiseKey*0.0421);
-    var ring: f32 = f32(u32(ray)%2u);
-    dir = normalize(vec3f(sqrt(1.-depthS*depthS)*vec2f(cos(a),sin(a)),depthS)+(s-0.5)*0.019);
-    speed = reach*(0.97+0.057*s.z);
-    delay = 0.017*s.y;
-    ash = mix(primary,vec3f(1.,0.74,0.42),0.34);
-    tip *= 0.71; scatter *= 0.34; filament *= 1.11;
-    if(variant==1){
-      speed *= 0.62+0.55*ring;
-      paint = mix(secondary,primary,ring); ash = paint*0.62;
-      life *= 0.81+0.23*ring;
-    } else if(variant==2){
-      speed *= 0.51+0.54*ring;
-      delay += (1.-ring)*0.46;
-      paint = mix(heart,primary,ring); ash = paint*0.76;
-      dir.y += 0.07*(1.-ring);
-    } else if(variant==3){
-      paint = honey; ash = copper; glitter *= 2.;
-      strand *= 1.24;
-    }
-  `,
-  motion: `
-    if(variant==3){
-      var splinter: f32 = max(q-0.71-0.18*id,0.);
-      pos += (s-0.5)*radius*0.18*(1.-exp(-2.1*(splinter+coast*smoothstep(0.,0.06,splinter))));
-    }
-  `,
-  burn: `
-    tint = mix(tint,secondary,smoothstep(0.47,0.74,phase)*hot);
-    power *= 1.-0.33*smoothstep(0.28,0.64,phase);
-  `,
+  shape({
+    star,
+    noiseKey,
+    dir,
+    s,
+    speed,
+    delay,
+    ash,
+    primary,
+    tip,
+    scatter,
+    filament,
+    variant,
+    paint,
+    secondary,
+    life,
+    heart,
+    honey,
+    copper,
+    glitter,
+    strand,
+  }) {
+    const ray = floor(star.div(8));
+    const a = ray.mul(2.399963).add(noiseKey);
+    const depthS = ray.add(0.5).div(32).sub(1);
+    const reach = fract(ray.mul(5.723).add(noiseKey.mul(0.0421)))
+      .mul(0.205)
+      .add(0.84);
+    const ring = float(uint(ray).mod(uint(2)));
+    dir.assign(
+      normalize(
+        vec3(
+          sqrt(depthS.mul(depthS).oneMinus()).mul(vec2(cos(a), sin(a))),
+          depthS,
+        ).add(s.sub(0.5).mul(0.019)),
+      ),
+    );
+    speed.assign(reach.mul(s.z.mul(0.057).add(0.97)));
+    delay.assign(s.y.mul(0.017));
+    ash.assign(mix(primary, vec3(1, 0.74, 0.42), 0.34));
+    tip.mulAssign(0.71);
+    scatter.mulAssign(0.34);
+    filament.mulAssign(1.11);
+    If(variant.equal(int(1)), () => {
+      speed.mulAssign(ring.mul(0.55).add(0.62));
+      paint.assign(mix(secondary, primary, ring));
+      ash.assign(paint.mul(0.62));
+      life.mulAssign(ring.mul(0.23).add(0.81));
+    })
+      .ElseIf(variant.equal(int(2)), () => {
+        speed.mulAssign(ring.mul(0.54).add(0.51));
+        delay.addAssign(ring.oneMinus().mul(0.46));
+        paint.assign(mix(heart, primary, ring));
+        ash.assign(paint.mul(0.76));
+        dir.y.addAssign(ring.oneMinus().mul(0.07));
+      })
+      .ElseIf(variant.equal(int(3)), () => {
+        paint.assign(honey);
+        ash.assign(copper);
+        glitter.mulAssign(2);
+        strand.mulAssign(1.24);
+      });
+  },
+  motion({ variant, q, id, pos, s, radius, coast }) {
+    If(variant.equal(int(3)), () => {
+      const splinter = max(q.sub(0.71).sub(id.mul(0.18)), 0);
+      pos.addAssign(
+        s
+          .sub(0.5)
+          .mul(radius)
+          .mul(0.18)
+          .mul(
+            exp(
+              splinter.add(coast.mul(smoothstep(0, 0.06, splinter))).mul(-2.1),
+            ).oneMinus(),
+          ),
+      );
+    });
+  },
+  burn({ tint, secondary, phase, hot, power }) {
+    tint.assign(mix(tint, secondary, smoothstep(0.47, 0.74, phase).mul(hot)));
+    power.mulAssign(smoothstep(0.28, 0.64, phase).mul(0.33).oneMinus());
+  },
 };

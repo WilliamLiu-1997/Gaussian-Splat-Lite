@@ -1,5 +1,25 @@
+import {
+  If,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  mix,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
+
 // A full chrysanthemum opens first. The concealed packets flower in its wake.
-const budAge = "q-(1.43+0.43*s.z+0.15*s.x)";
+function budAge(q, s) {
+  return q.sub(s.z.mul(0.43).add(1.43).add(s.x.mul(0.15)));
+}
 export default {
   variants: ["浮花锦心", "浮环彩冠", "弧上簪花", "落英浮绣"],
   stars: 972,
@@ -7,52 +27,132 @@ export default {
   gravity: 1.03,
   life: 3.42,
   trail: 0.96,
-  shape: `
-    if (star<396.) {
-      var z: f32 = (star+0.5)/198.-1.;
-      dir = vec3f(sqrt(1.-z*z)*vec2f(cos(angle),sin(angle)),z);
-      speed = 0.95+0.085*s.x;
-      life = 1.52+0.27*s.z;
-      ash = mix(honey,primary,0.43);
-      if (variant==3) { dir.y += 0.17; gravity *= 1.5; strand *= 1.76; }
-    } else {
-      var pod: f32 = floor((star-396.)/48.);
-      var a: f32 = pod*2.399963+noiseKey;
-      var depth: f32 = (pod+0.5)/6.-1.;
-      s.x = fract(0.754878*pod+0.013*noiseKey);
-      s.z = fract(0.56984*pod+0.081*noiseKey);
-      dir = vec3f(sqrt(1.-depth*depth)*vec2f(cos(a),sin(a)),depth);
-      speed = 0.56;
-      delay = 0.;
-      if (variant==1) { dir = vec3f(cos(a),sin(a),depth*0.43+0.33*sin(a)); speed = 0.73+0.17*s.z; }
-      if (variant==2) { dir = vec3f(depth,0.59-depth*depth,0.47*depth+0.38*cos(a)); speed = 0.91; }
-      if (variant==3) { speed = 0.78; delay += 0.36*(1.-dir.y); }
-      dir += vec3f(s.x-0.5,s.z-0.5,s.x-s.z)*0.122;
-      life = model.w*(0.83+0.15*s.y);
-      filament *= 0.35; strand *= 0.69;
-      tip *= 1.16;
-      paint = mix(secondary,heart,step(0.49,s.x));
-      ash = paint*0.68;
-    }
-  `,
-  motion: `
-    var bud: f32 = ${budAge};
-    if (star>=396. && bud>0.) {
-      var z: f32 = (f32(u32(star-396.)%48u)+0.5)/24.-1.;
-      var leaf: vec3f = vec3f(sqrt(1.-z*z)*vec2f(cos(angle),sin(angle)),z);
-      if (variant==1) { leaf *= 0.78+0.15*s.x; }
-      if (variant==2) { leaf *= 0.57+0.43*id; leaf.y += 0.23; }
-      if (variant==3) { leaf.y = 0.63*leaf.y-0.71; }
-      var jet: f32 = exp(-3.24*bud);
-      var spreadU: f32 = 0.142+0.071*s.z+0.042*s.y;
-      pos += leaf*radius*spreadU*(1.-jet+3.24*jet*coast*smoothstep(0.,0.055,bud));
-    }
-  `,
-  burn: `
-    if (star>=396.) {
-      var bloomU: f32 = ${budAge};
-      power *= smoothstep(0.,0.112,bloomU)*(1.12-0.44*smoothstep(0.62,1.31,bloomU));
-      tint = mix(tint,honey,0.43*smoothstep(0.48,1.1,bloomU)*id);
-    }
-  `,
+  shape({
+    star,
+    dir,
+    angle,
+    speed,
+    s,
+    life,
+    ash,
+    honey,
+    primary,
+    variant,
+    gravity,
+    strand,
+    noiseKey,
+    delay,
+    model,
+    filament,
+    tip,
+    paint,
+    secondary,
+    heart,
+  }) {
+    If(star.lessThan(396), () => {
+      const z = star.add(0.5).div(198).sub(1);
+      dir.assign(
+        vec3(sqrt(z.mul(z).oneMinus()).mul(vec2(cos(angle), sin(angle))), z),
+      );
+      speed.assign(s.x.mul(0.085).add(0.95));
+      life.assign(s.z.mul(0.27).add(1.52));
+      ash.assign(mix(honey, primary, 0.43));
+      If(variant.equal(int(3)), () => {
+        dir.y.addAssign(0.17);
+        gravity.mulAssign(1.5);
+        strand.mulAssign(1.76);
+      });
+    }).Else(() => {
+      const pod = floor(star.sub(396).div(48));
+      const a = pod.mul(2.399963).add(noiseKey);
+      const depth = pod.add(0.5).div(6).sub(1);
+      s.x.assign(fract(pod.mul(0.754878).add(noiseKey.mul(0.013))));
+      s.z.assign(fract(pod.mul(0.56984).add(noiseKey.mul(0.081))));
+      dir.assign(
+        vec3(
+          sqrt(depth.mul(depth).oneMinus()).mul(vec2(cos(a), sin(a))),
+          depth,
+        ),
+      );
+      speed.assign(0.56);
+      delay.assign(0);
+      If(variant.equal(int(1)), () => {
+        dir.assign(vec3(cos(a), sin(a), depth.mul(0.43).add(sin(a).mul(0.33))));
+        speed.assign(s.z.mul(0.17).add(0.73));
+      });
+      If(variant.equal(int(2)), () => {
+        dir.assign(
+          vec3(
+            depth,
+            float(0.59).sub(depth.mul(depth)),
+            depth.mul(0.47).add(cos(a).mul(0.38)),
+          ),
+        );
+        speed.assign(0.91);
+      });
+      If(variant.equal(int(3)), () => {
+        speed.assign(0.78);
+        delay.addAssign(dir.y.oneMinus().mul(0.36));
+      });
+      dir.addAssign(vec3(s.x.sub(0.5), s.z.sub(0.5), s.x.sub(s.z)).mul(0.122));
+      life.assign(model.w.mul(s.y.mul(0.15).add(0.83)));
+      filament.mulAssign(0.35);
+      strand.mulAssign(0.69);
+      tip.mulAssign(1.16);
+      paint.assign(mix(secondary, heart, step(0.49, s.x)));
+      ash.assign(paint.mul(0.68));
+    });
+  },
+  motion({ q, s, star, angle, variant, id, pos, radius, coast }) {
+    const bud = budAge(q, s);
+    If(star.greaterThanEqual(396).and(bud.greaterThan(0)), () => {
+      const z = float(uint(star.sub(396)).mod(uint(48)))
+        .add(0.5)
+        .div(24)
+        .sub(1)
+        .toVar();
+      const leaf = vec3(
+        sqrt(z.mul(z).oneMinus()).mul(vec2(cos(angle), sin(angle))),
+        z,
+      ).toVar();
+      If(variant.equal(int(1)), () => {
+        leaf.mulAssign(s.x.mul(0.15).add(0.78));
+      });
+      If(variant.equal(int(2)), () => {
+        leaf.mulAssign(id.mul(0.43).add(0.57));
+        leaf.y.addAssign(0.23);
+      });
+      If(variant.equal(int(3)), () => {
+        leaf.y.assign(leaf.y.mul(0.63).sub(0.71));
+      });
+      const jet = exp(bud.mul(-3.24));
+      const spreadU = s.z.mul(0.071).add(0.142).add(s.y.mul(0.042));
+      pos.addAssign(
+        leaf
+          .mul(radius)
+          .mul(spreadU)
+          .mul(
+            jet.oneMinus().add(
+              jet
+                .mul(3.24)
+                .mul(coast)
+                .mul(smoothstep(0, 0.055, bud)),
+            ),
+          ),
+      );
+    });
+  },
+  burn({ star, q, s, power, tint, honey, id }) {
+    If(star.greaterThanEqual(396), () => {
+      const bloomU = budAge(q, s);
+      power.mulAssign(
+        smoothstep(0, 0.112, bloomU).mul(
+          float(1.12).sub(smoothstep(0.62, 1.31, bloomU).mul(0.44)),
+        ),
+      );
+      tint.assign(
+        mix(tint, honey, smoothstep(0.48, 1.1, bloomU).mul(0.43).mul(id)),
+      );
+    });
+  },
 };

@@ -1,3 +1,4 @@
+import { If, int, mix, smoothstep, sqrt, vec3 } from "three/tsl";
 import { sparkle } from "../engine/shaders/sparkle.js";
 import { streamerBurn, streamerFlight } from "../engine/shaders/streamer.js";
 // Thin silver branches. Older detached embers fall more slowly, tracing the crown.
@@ -16,40 +17,86 @@ export default {
       ),
     };
   },
-  shape: `
-    dir.y = 0.004+0.79*dir.y;
-    life = model.w*(0.73+0.37*s.y+0.035*dir.y);
-    fadeStart = 0.79;
-    if (variant==3) { coolingTail = 0.42+0.46*s.y; }
-    drag *= 1.01+0.17*s.z;
-    speed *= 0.75+0.28*sqrt(s.x);
-    if (variant==1 && id<0.43) {
-      speed *= 0.59; delay += 0.45;
-      gravity *= 1.29;
-    }
-    if (variant==2) { dir.x -= 0.14*(dir.y-0.34); }
-    if (variant==3) { dir.y -= 0.14; scatter *= 1.41; }
-    paint = mix(vec3f(0.92,0.95,1.),primary,0.32+0.41*s.y);
-    ash = mix(paint,honey,0.11);
-    scatter *= 0.28;
-    filament *= 1.11;
-    tip *= 0.84;
-    glitter *= 1.36;
-  `,
-  motion: `
-    ${streamerFlight}
-    pos.x += advect*(0.37*dir.y+0.29*dir.z);
-    if (variant==2) { pos.x += (1.82+0.64*dir.y)*advect; }
-    if (variant==3) {
-      pos += ((s-0.5)*1.23+(u-0.5)*smoothstep(0.,0.42,dt))*smoothstep(1.74,2.83,q);
-    }
-  `,
-  burn: `
-    ${streamerBurn}
-    tint = mix(tint,secondary,hot*smoothstep(0.57,0.78,phase));
-    if (variant==3) {
-      ${sparkle("q*(1.67+1.16*s.x)+id+0.08*history", 0.49)}
-      power *= mix(1.,0.062+2.17*glow,smoothstep(1.49,2.39,q));
-    }
-  `,
+  shape({
+    dir,
+    life,
+    model,
+    s,
+    fadeStart,
+    variant,
+    coolingTail,
+    drag,
+    speed,
+    id,
+    delay,
+    gravity,
+    scatter,
+    paint,
+    primary,
+    ash,
+    honey,
+    filament,
+    tip,
+    glitter,
+  }) {
+    dir.y.assign(dir.y.mul(0.79).add(0.004));
+    life.assign(model.w.mul(s.y.mul(0.37).add(0.73).add(dir.y.mul(0.035))));
+    fadeStart.assign(0.79);
+    If(variant.equal(int(3)), () => {
+      coolingTail.assign(s.y.mul(0.46).add(0.42));
+    });
+    drag.mulAssign(s.z.mul(0.17).add(1.01));
+    speed.mulAssign(sqrt(s.x).mul(0.28).add(0.75));
+    If(variant.equal(int(1)).and(id.lessThan(0.43)), () => {
+      speed.mulAssign(0.59);
+      delay.addAssign(0.45);
+      gravity.mulAssign(1.29);
+    });
+    If(variant.equal(int(2)), () => {
+      dir.x.subAssign(dir.y.sub(0.34).mul(0.14));
+    });
+    If(variant.equal(int(3)), () => {
+      dir.y.subAssign(0.14);
+      scatter.mulAssign(1.41);
+    });
+    paint.assign(mix(vec3(0.92, 0.95, 1), primary, s.y.mul(0.41).add(0.32)));
+    ash.assign(mix(paint, honey, 0.11));
+    scatter.mulAssign(0.28);
+    filament.mulAssign(1.11);
+    tip.mulAssign(0.84);
+    glitter.mulAssign(1.36);
+  },
+  motion(particle) {
+    const { pos, advect, dir, variant, s, u, dt, q } = particle;
+    streamerFlight(particle);
+    pos.x.addAssign(advect.mul(dir.y.mul(0.37).add(dir.z.mul(0.29))));
+    If(variant.equal(int(2)), () => {
+      pos.x.addAssign(dir.y.mul(0.64).add(1.82).mul(advect));
+    });
+    If(variant.equal(int(3)), () => {
+      pos.addAssign(
+        s
+          .sub(0.5)
+          .mul(1.23)
+          .add(u.sub(0.5).mul(smoothstep(0, 0.42, dt)))
+          .mul(smoothstep(1.74, 2.83, q)),
+      );
+    });
+  },
+  burn(particle) {
+    const { tint, secondary, hot, phase, variant, q, s, id, history, power } =
+      particle;
+    streamerBurn(particle);
+    tint.assign(mix(tint, secondary, hot.mul(smoothstep(0.57, 0.78, phase))));
+    If(variant.equal(int(3)), () => {
+      const glow = sparkle(
+        particle,
+        q.mul(s.x.mul(1.16).add(1.67)).add(id).add(history.mul(0.08)),
+        0.49,
+      );
+      power.mulAssign(
+        mix(1, glow.mul(2.17).add(0.062), smoothstep(1.49, 2.39, q)),
+      );
+    });
+  },
 };

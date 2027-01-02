@@ -1,3 +1,16 @@
+import {
+  If,
+  cos,
+  float,
+  int,
+  mix,
+  normalize,
+  sin,
+  sqrt,
+  step,
+  vec2,
+  vec3,
+} from "three/tsl";
 import { colourChange, ringFinish } from "../engine/shaders/sparkle.js";
 
 const rim = colourChange(1.41, 1.99, 0.24);
@@ -19,48 +32,108 @@ export default {
       return rim.light([0.86, 0.94, 1], [1, 0.21, 0.02], elapsed);
     return rim.light(variant === 3 ? [0.26, 0.57, 0.94] : outer, core, elapsed);
   },
-  shape: `
-    var bandK: f32 = step(56.,star)+step(184.,star)+step(408.,star);
-    var zK: f32 = (star+0.5)/28.-1.;
-    if (bandK==1.) { zK=(star-55.5)/64.-1.; }
-    if (bandK==2.) { zK=(star-183.5)/112.-1.; }
-    if (bandK==3.) { zK=(star-407.5)/216.-1.; }
-    dir=normalize(vec3f(sqrt(1.-zK*zK)*vec2f(cos(angle),sin(angle)),zK)+(s-0.5)*0.041);
-    speed = (0.183+0.213*bandK+0.178*step(3.,bandK))*(0.985+0.03*s.x);
-    if (variant==2) { delay+=0.27*bandK; }
-    var finishK: f32 = model.w;
-    if (variant==2) { finishK -= 0.084*(3.-bandK); }
-    ${ringFinish("finishK", 0.62)}
-    scatter*=0.52;
-    paint=mix(vec3f(1.,0.84,0.56),heart,step(1.,bandK));
-    if (bandK==2.) { paint=secondary; }
-    if (bandK==3.) {
-      paint=primary;
-      if(variant==1) { paint=vec3f(0.86,0.94,1.); }
-      if(variant==3) {
-        paint=mix(vec3f(0.03,0.91,0.87),vec3f(0.58,0.09,1.),step(0.42,s.y));
-        strand*=1.34; glitter*=1.63;
-      }
-    }
-    ash=mix(copper,paint,0.74);
-    strand*=0.38+0.22*bandK;
-    filament*=0.29+0.226*bandK;
-  `,
-  burn: `
-    if (star>=408.) {
-      var elapsedK: f32 = q+delay;
-      if (variant==2) { elapsedK -= ${chaseOffset}; }
-      var shiftK: f32 = ${rim.shader("elapsedK")};
-      var endK: vec3f = heart;
-      if(variant==1) { endK=vec3f(1.,0.21,0.02); }
-      tint=mix(tint,endK*(0.64+0.36*hot),shiftK);
-    } else if (variant==0 || variant==2) {
+  shape(particle) {
+    const {
+      star,
+      dir,
+      angle,
+      s,
+      speed,
+      variant,
+      delay,
+      model,
+      scatter,
+      paint,
+      heart,
+      secondary,
+      primary,
+      strand,
+      glitter,
+      ash,
+      copper,
+      filament,
+    } = particle;
+    const bandK = step(56, star).add(step(184, star)).add(step(408, star));
+    const zK = star.add(0.5).div(28).sub(1).toVar();
+    If(bandK.equal(1), () => {
+      zK.assign(star.sub(55.5).div(64).sub(1));
+    });
+    If(bandK.equal(2), () => {
+      zK.assign(star.sub(183.5).div(112).sub(1));
+    });
+    If(bandK.equal(3), () => {
+      zK.assign(star.sub(407.5).div(216).sub(1));
+    });
+    dir.assign(
+      normalize(
+        vec3(
+          sqrt(zK.mul(zK).oneMinus()).mul(vec2(cos(angle), sin(angle))),
+          zK,
+        ).add(s.sub(0.5).mul(0.041)),
+      ),
+    );
+    speed.assign(
+      bandK
+        .mul(0.213)
+        .add(0.183)
+        .add(step(3, bandK).mul(0.178))
+        .mul(s.x.mul(0.03).add(0.985)),
+    );
+    If(variant.equal(int(2)), () => {
+      delay.addAssign(bandK.mul(0.27));
+    });
+    const finishK = model.w.toVar();
+    If(variant.equal(int(2)), () => {
+      finishK.subAssign(float(3).sub(bandK).mul(0.084));
+    });
+    ringFinish(particle, finishK, 0.62);
+    scatter.mulAssign(0.52);
+    paint.assign(mix(vec3(1, 0.84, 0.56), heart, step(1, bandK)));
+    If(bandK.equal(2), () => {
+      paint.assign(secondary);
+    });
+    If(bandK.equal(3), () => {
+      paint.assign(primary);
+      If(variant.equal(int(1)), () => {
+        paint.assign(vec3(0.86, 0.94, 1));
+      });
+      If(variant.equal(int(3)), () => {
+        paint.assign(
+          mix(vec3(0.03, 0.91, 0.87), vec3(0.58, 0.09, 1), step(0.42, s.y)),
+        );
+        strand.mulAssign(1.34);
+        glitter.mulAssign(1.63);
+      });
+    });
+    ash.assign(mix(copper, paint, 0.74));
+    strand.mulAssign(bandK.mul(0.22).add(0.38));
+    filament.mulAssign(bandK.mul(0.226).add(0.29));
+  },
+  burn({ star, q, delay, variant, s, heart, tint, hot, secondary, primary }) {
+    If(star.greaterThanEqual(408), () => {
+      const elapsedK = q.add(delay).toVar();
+      If(variant.equal(int(2)), () => {
+        elapsedK.subAssign(chaseOffset);
+      });
+      const shiftK = rim.shader(elapsedK, s);
+      const endK = heart.toVar();
+      If(variant.equal(int(1)), () => {
+        endK.assign(vec3(1, 0.21, 0.02));
+      });
+      tint.assign(mix(tint, endK.mul(hot.mul(0.36).add(0.64)), shiftK));
+    }).ElseIf(variant.equal(int(0)).or(variant.equal(int(2))), () => {
       // Work outwards through the pistils. The travelling stars own the
       // colour transition, so earlier grains keep their old hue.
-      var stepK: f32 = step(56.,star)+step(184.,star);
-      var waveK: f32 = q+delay-0.17*stepK;
-      var nextK: vec3f = mix(mix(heart,secondary,step(1.,stepK)),primary,step(2.,stepK));
-      tint = mix(tint,nextK,${pistil.shader("waveK")}*(0.52+0.48*hot));
-    }
-  `,
+      const stepK = step(56, star).add(step(184, star));
+      const waveK = q.add(delay).sub(stepK.mul(0.17));
+      const nextK = mix(
+        mix(heart, secondary, step(1, stepK)),
+        primary,
+        step(2, stepK),
+      );
+      tint.assign(
+        mix(tint, nextK, pistil.shader(waveK, s).mul(hot.mul(0.48).add(0.52))),
+      );
+    });
+  },
 };

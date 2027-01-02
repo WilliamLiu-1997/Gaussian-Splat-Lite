@@ -1,6 +1,28 @@
+import {
+  If,
+  cos,
+  cross,
+  exp,
+  float,
+  floor,
+  fract,
+  max,
+  mix,
+  normalize,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uint,
+  vec2,
+  vec3,
+} from "three/tsl";
+
 // Three differently coloured cores behind 96 silver comets. Each comet opens
 // tangentially in flight, carrying its own velocity into a shower of sparks.
-const split = "q - (0.76 + 0.43*s.z - 0.19*dir.y)";
+function split(q, s, dir) {
+  return q.sub(s.z.mul(0.43).add(0.76).sub(dir.y.mul(0.19)));
+}
 export default {
   variants: ["三重芯锦先蓝银乱"],
   stars: 1200,
@@ -8,51 +30,128 @@ export default {
   gravity: 1.24,
   life: 3.07,
   trail: 0.91,
-  shape: `
-    if(star<432.) {
-      var deep: f32 = 1.-(star+0.5)/216.;
-      dir = vec3f(vec2f(cos(angle),sin(angle))*sqrt(1.-deep*deep),deep);
-      speed = (0.19+0.19*step(0.15,id)+0.19*step(0.47,id))*(0.987+0.026*s.x);
-      strand *= 0.39;
-      paint = mix(mix(honey,secondary,step(0.15,id)),primary,step(0.47,id)); ash = 0.51*paint;
-      tip *= 1.38; filament *= 0.29;
-      life = 2.56+0.075*s.z; fadeStart=0.86;
-    } else {
-      var carrierS: f32 = floor((star-432.)/8.);
-      var azS: f32 = 2.399963*carrierS+noiseKey;
-      var highS: f32 = (carrierS+0.5)/48.-1.;
-      var rimS: f32 = sqrt(1.-highS*highS);
-      dir = vec3f(cos(azS)*rimS,highS,sin(azS)*rimS);
-      s.x = fract(0.7548777*carrierS+0.17);
-      s.z = fract(0.5698403*carrierS+0.07*noiseKey);
-      speed = 0.947+0.046*s.x; delay = 0.019*s.z;
-      paint = honey; ash = mix(copper,honey,0.58);
-      life = 2.49+0.62*s.y;
-      scatter *= 0.65;
-    }
-  `,
-  motion: `
-    if(star>=432.) {
-      var ageS: f32 = max(0.,${split});
-      var tangentS: vec3f = normalize(vec3f(-dir.z,0.,dir.x));
-      var bitangentS: vec3f = cross(dir,tangentS);
-      var turnS: f32 = 0.785398*f32(u32(star)%8u)+6.283185*s.x+0.45*(s.y-0.5);
-      var brakeS: f32 = exp(-2.25*ageS);
-      var throwS: f32 = 1.-brakeS+2.25*brakeS*coast*smoothstep(0.,0.045,ageS);
-      var sprayS: vec3f = tangentS*cos(turnS)+bitangentS*sin(turnS);
-      pos += radius*throwS*(sprayS*(0.048+0.079*s.y)+dir*(0.06+0.12*id));
-      paint = mix(honey,mix(heart,primary,step(0.51,id)),smoothstep(0.,0.16,ageS));
-      ash = mix(ash,paint,smoothstep(0.073,0.21,ageS));
-      tip *= 1.34-0.39*smoothstep(0.,0.21,ageS);
-    }
-  `,
-  burn: `
-    if (star>=432.) {
-      var openedS: f32 = smoothstep(0.,0.13,${split});
-      var firstS: f32 = 1.-step(0.5,f32(u32(star)%8u));
-      power *= mix(firstS*1.64,0.89,openedS);
-    } else {
-      power *= 0.11+1.33*smoothstep(0.32,0.76,q);
-    }
-  `,
+  shape({
+    star,
+    dir,
+    angle,
+    speed,
+    id,
+    s,
+    strand,
+    paint,
+    honey,
+    secondary,
+    primary,
+    ash,
+    tip,
+    filament,
+    life,
+    fadeStart,
+    noiseKey,
+    delay,
+    copper,
+    scatter,
+  }) {
+    If(star.lessThan(432), () => {
+      const deep = star.add(0.5).div(216).oneMinus();
+      dir.assign(
+        vec3(
+          vec2(cos(angle), sin(angle)).mul(sqrt(deep.mul(deep).oneMinus())),
+          deep,
+        ),
+      );
+      speed.assign(
+        step(0.15, id)
+          .mul(0.19)
+          .add(0.19)
+          .add(step(0.47, id).mul(0.19))
+          .mul(s.x.mul(0.026).add(0.987)),
+      );
+      strand.mulAssign(0.39);
+      paint.assign(
+        mix(mix(honey, secondary, step(0.15, id)), primary, step(0.47, id)),
+      );
+      ash.assign(paint.mul(0.51));
+      tip.mulAssign(1.38);
+      filament.mulAssign(0.29);
+      life.assign(s.z.mul(0.075).add(2.56));
+      fadeStart.assign(0.86);
+    }).Else(() => {
+      const carrierS = floor(star.sub(432).div(8));
+      const azS = carrierS.mul(2.399963).add(noiseKey);
+      const highS = carrierS.add(0.5).div(48).sub(1);
+      const rimS = sqrt(highS.mul(highS).oneMinus());
+      dir.assign(vec3(cos(azS).mul(rimS), highS, sin(azS).mul(rimS)));
+      s.x.assign(fract(carrierS.mul(0.7548777).add(0.17)));
+      s.z.assign(fract(carrierS.mul(0.5698403).add(noiseKey.mul(0.07))));
+      speed.assign(s.x.mul(0.046).add(0.947));
+      delay.assign(s.z.mul(0.019));
+      paint.assign(honey);
+      ash.assign(mix(copper, honey, 0.58));
+      life.assign(s.y.mul(0.62).add(2.49));
+      scatter.mulAssign(0.65);
+    });
+  },
+  motion({
+    star,
+    q,
+    s,
+    dir,
+    coast,
+    pos,
+    radius,
+    id,
+    paint,
+    honey,
+    heart,
+    primary,
+    ash,
+    tip,
+  }) {
+    If(star.greaterThanEqual(432), () => {
+      const ageS = max(0, split(q, s, dir));
+      const tangentS = normalize(vec3(dir.z.negate(), 0, dir.x)).toVar();
+      const bitangentS = cross(dir, tangentS);
+      const turnS = float(uint(star).mod(uint(8)))
+        .mul(0.785398)
+        .add(s.x.mul(6.283185))
+        .add(s.y.sub(0.5).mul(0.45))
+        .toVar();
+      const brakeS = exp(ageS.mul(-2.25));
+      const throwS = brakeS.oneMinus().add(
+        brakeS
+          .mul(2.25)
+          .mul(coast)
+          .mul(smoothstep(0, 0.045, ageS)),
+      );
+      const sprayS = tangentS.mul(cos(turnS)).add(bitangentS.mul(sin(turnS)));
+      pos.addAssign(
+        radius
+          .mul(throwS)
+          .mul(
+            sprayS
+              .mul(s.y.mul(0.079).add(0.048))
+              .add(dir.mul(id.mul(0.12).add(0.06))),
+          ),
+      );
+      paint.assign(
+        mix(
+          honey,
+          mix(heart, primary, step(0.51, id)),
+          smoothstep(0, 0.16, ageS),
+        ),
+      );
+      ash.assign(mix(ash, paint, smoothstep(0.073, 0.21, ageS)));
+      tip.mulAssign(float(1.34).sub(smoothstep(0, 0.21, ageS).mul(0.39)));
+    });
+  },
+  burn({ star, q, s, dir, power }) {
+    If(star.greaterThanEqual(432), () => {
+      const openedS = smoothstep(0, 0.13, split(q, s, dir));
+      const firstS = step(0.5, float(uint(star).mod(uint(8)))).oneMinus();
+      power.mulAssign(mix(firstS.mul(1.64), 0.89, openedS));
+    }).Else(() => {
+      power.mulAssign(smoothstep(0.32, 0.76, q).mul(1.33).add(0.11));
+    });
+  },
 };

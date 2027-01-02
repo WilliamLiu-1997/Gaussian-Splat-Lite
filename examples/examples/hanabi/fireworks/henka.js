@@ -1,3 +1,14 @@
+import {
+  If,
+  abs,
+  dot,
+  float,
+  floor,
+  int,
+  mix,
+  smoothstep,
+  vec3,
+} from "three/tsl";
 import { ringFinish } from "../engine/shaders/sparkle.js";
 
 // Time-shifted henka-giku. The colour boundary travels over a three-dimensional
@@ -9,27 +20,60 @@ export default {
   gravity: 0.9,
   life: 3.28,
   trail: 1.61,
-  shape: `
-    speed = 0.985+0.032*s.x;
-    ${ringFinish("model.w", 0.65)}
-    scatter = 0.52;
-    if (variant==0 && id<0.21) { speed *= 0.47; strand *= 0.61; }
-    if (variant==1) { strand *= 1.16; }
-    if (variant==2) { filament *= 0.84; }
-    if (variant==3) {
-      speed *= 0.95+0.09*s.z;
-      strand *= 0.77;
-    }
-  `,
-  motion: `
-    var path: f32 = 0.5-0.46*dir.y;
-    if (variant==0 && id<0.21) { path = 1.-path; }
-    if (variant==1) { path = abs(0.88*dir.x+0.47*dir.y); }
-    if (variant==2) { path = floor((1.-abs(dir.y))*7.)/6.; }
-    if (variant==3) { path = 0.5+0.48*dot(dir,vec3f(0.72,-0.54,0.43)); }
-    var localAge: f32 = q-0.87*path-0.09*(s.z-0.5);
-    var tone: vec3f = mix(primary,secondary,smoothstep(0.32,0.84,localAge));
-    paint = mix(tone,heart,smoothstep(1.14,1.70,localAge));
-    ash = mix(copper,paint,0.83*smoothstep(0.18,0.4,q));
-  `,
+  shape(particle) {
+    const { speed, s, model, scatter, variant, id, strand, filament } =
+      particle;
+    speed.assign(s.x.mul(0.032).add(0.985));
+    ringFinish(particle, model.w, 0.65);
+    scatter.assign(0.52);
+    If(variant.equal(int(0)).and(id.lessThan(0.21)), () => {
+      speed.mulAssign(0.47);
+      strand.mulAssign(0.61);
+    });
+    If(variant.equal(int(1)), () => {
+      strand.mulAssign(1.16);
+    });
+    If(variant.equal(int(2)), () => {
+      filament.mulAssign(0.84);
+    });
+    If(variant.equal(int(3)), () => {
+      speed.mulAssign(s.z.mul(0.09).add(0.95));
+      strand.mulAssign(0.77);
+    });
+  },
+  motion({
+    dir,
+    variant,
+    id,
+    q,
+    s,
+    primary,
+    secondary,
+    paint,
+    heart,
+    ash,
+    copper,
+  }) {
+    const path = float(0.5).sub(dir.y.mul(0.46)).toVar();
+    If(variant.equal(int(0)).and(id.lessThan(0.21)), () => {
+      path.assign(path.oneMinus());
+    });
+    If(variant.equal(int(1)), () => {
+      path.assign(abs(dir.x.mul(0.88).add(dir.y.mul(0.47))));
+    });
+    If(variant.equal(int(2)), () => {
+      path.assign(floor(abs(dir.y).oneMinus().mul(7)).div(6));
+    });
+    If(variant.equal(int(3)), () => {
+      path.assign(
+        dot(dir, vec3(0.72, -0.54, 0.43))
+          .mul(0.48)
+          .add(0.5),
+      );
+    });
+    const localAge = q.sub(path.mul(0.87)).sub(s.z.sub(0.5).mul(0.09));
+    const tone = mix(primary, secondary, smoothstep(0.32, 0.84, localAge));
+    paint.assign(mix(tone, heart, smoothstep(1.14, 1.7, localAge)));
+    ash.assign(mix(copper, paint, smoothstep(0.18, 0.4, q).mul(0.83)));
+  },
 };
